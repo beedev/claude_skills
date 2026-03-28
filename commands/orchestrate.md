@@ -14,8 +14,10 @@ The standard: **not just working — insanely great.**
 - `--base <branch>` — base branch (default: main)
 - `--no-git` — skip all git operations
 - `--tools <list|auto>` — comma-separated tools to activate: `ultrathink`, `c7`, `stitch`, `playwright`, `seq` (default: `auto`)
+- `--lane <name>` — force a specific lane (default: auto-detect)
+- `--skip-intake` — skip lane CLI intake questions
 
-Special: `list` · `show <branch>` · `status`
+Special: `list` · `show <branch>` · `status` · `resume`
 
 ---
 
@@ -65,20 +67,52 @@ This `TOOL_STACK` and `TOOL_RATIONALE` is injected into every agent prompt below
 
 ---
 
+## Lane System
+
+Lanes inject task-type-specific guidance into every phase. See @orchestrate:detect for full detection algorithm.
+
+### Lane Auto-Detection
+
+| Lane | Trigger Keywords | Lane Skill |
+|------|-----------------|------------|
+| `feature` | add, implement, build, create, new endpoint | @orchestrate:lanes:feature |
+| `bugfix` | fix, bug, broken, error, failing, regression | @orchestrate:lanes:bugfix |
+| `greenfield` | new project, scaffold, bootstrap, from scratch | @orchestrate:lanes:greenfield |
+| `refactor` | refactor, restructure, clean up, extract | @orchestrate:lanes:refactor |
+| `performance` | slow, optimize, bottleneck, latency, profile | @orchestrate:lanes:performance |
+| `security` | vulnerability, CVE, audit, harden, OWASP | @orchestrate:lanes:security |
+
+**Algorithm**: Match task against triggers. Multiple lanes can be active. Highest confidence = primary lane. If `--lane` flag given, use that lane as primary.
+
+### What Lanes Control Per Phase
+
+| Phase | Lane provides |
+|-------|-------------|
+| Phase 0 | CLI intake questions, foundation depth |
+| Phase 1 | Approval gate type (RCA / module design / architecture / refactor plan / profile-first / threat assessment) |
+| Phase 2 | Generation gates, quality standards |
+| Phase 3 | Validation criteria (what "done" means) |
+| Phase 5 | Lane-specific review focus |
+| Phase 6 | Commit format, deploy expectations |
+
+---
+
 ## Workflow
 
-### 0 · Initialize
+### 0 · Initialize + Lane Foundation
 
 Set up todo tracking:
 
 ```
 TodoWrite([
+  "Phase 0 — Lane Detection + Foundation",
   "Phase 1 — Ultrathink & Plan",
   "Phase 2 — Craft",
   "Phase 3 — Prove It Works",
   "Phase 4 — Security Scan",
   "Phase 5 — Leave It Better",
-  "Phase 6 — Ship"
+  "Phase 6 — Ship",
+  "Phase 7 — Learn"
 ])
 ```
 
@@ -89,30 +123,86 @@ START_LABEL=$(date '+%Y-%m-%d %H:%M')
 BRANCH_NAME="orchestrator/<dev>/<slug>-$(date +%Y%m%d-%H%M)"
 ```
 
+**Lane detection**: Match task against lane triggers (see Lane System above). Load the primary lane skill file. Log: `Lane: <name> (confidence: X.X) — loading @orchestrate:lanes:<name>`
+
+**GATE CHECK**: Read `@orchestrate:rules § Gate: foundation/baseline` — apply any learned rules.
+
+**Lane CLI intake** (unless `--skip-intake`):
+Read the active lane's "CLI Intake" section. Ask the lane-specific questions via `AskUserQuestion`. Write responses to `TASK_BRIEF.md` in working directory.
+
+Skip intake when:
+- `--skip-intake` flag given
+- User request already contains sufficient detail for all lane questions
+- Task is simple (single-file, obvious change)
+
+**Baseline capture** (per @orchestrate:foundation):
+```bash
+# Always
+git status --short
+git branch --show-current
+
+# Moderate+ complexity
+# Run project linter, typecheck, tests — capture pass/fail counts
+# Auto-detect commands from package.json / pyproject.toml / pom.xml
+```
+
 Surface parallel work before touching anything:
 ```bash
 git branch -r --list 'origin/orchestrator/*' 2>/dev/null
 ```
 
-Create an isolated feature branch:
+**Write ORCHESTRATOR_CONTEXT.md** (checkpoint — see @orchestrate:checkpoint):
+```markdown
+# Orchestrator Context
+## Identity
+- project: <name> | branch: <BRANCH_NAME> | working_dir: <path> | timestamp: <ISO>
+## Task
+- description: <task> | lane: <detected lane(s)> | complexity: <level> | tool_stack: <TOOL_STACK>
+## Baseline
+- lint: <result> | typecheck: <result> | tests: <N pass, M fail> | git_status: <clean/dirty>
+## Task Brief
+<key points from lane intake>
+## Progress
+- current_phase: 0-initialize | next_action: create branch, begin planning
+## Blockers
+(none)
+## Resume Instruction
+Run Phase 1 — Ultrathink & Plan for task: <task>
+```
+
+Create an isolated feature branch (unless `--no-git`):
 ```bash
 git checkout <base> && git pull origin <base>
 git checkout -b $BRANCH_NAME
 ```
 
+**Mark Phase 0 complete.** Update ORCHESTRATOR_CONTEXT.md progress.
+
 ---
 
 ### 1 · Ultrathink & Plan
 
-**Mark Phase 1 in_progress.**
+**Mark Phase 1 in_progress.** Update ORCHESTRATOR_CONTEXT.md.
+
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation` — apply any learned rules to the plan agent prompt.
+
+**Lane-specific approval gate**: Before planning, check what the active lane requires:
+- **bugfix lane**: RCA gate is MANDATORY. Present Root Cause Analysis per @orchestrate:lanes:bugfix before ANY planning. Wait for "yes".
+- **greenfield lane**: Architecture gate. Plan MUST include full module design per @orchestrate:lanes:greenfield.
+- **performance lane**: Profile-first gate. MUST profile and present measured data per @orchestrate:lanes:performance before proposing optimizations.
+- **security lane**: Threat assessment per @orchestrate:lanes:security before remediation planning.
+- **feature lane**: Module design gate (if new modules) per @orchestrate:lanes:feature.
+- **refactor lane**: Refactor plan per @orchestrate:lanes:refactor.
 
 Spawn a Plan agent — subagent_type: `Explore`, thoroughness: `very thorough`:
 
 ```
 Analyze this codebase deeply for the following task: <task>
 
+Active lane: <lane> — follow guidance from @orchestrate:lanes:<name>
 Active tool stack: <TOOL_STACK>
 Rationale: <TOOL_RATIONALE>
+Task brief: <TASK_BRIEF.md contents>
 
 Produce a precise implementation plan:
 - Every file to touch (exact paths)
@@ -146,21 +236,26 @@ Check the plan against these gap categories — flag any that are unaddressed:
 - Missing test coverage
 - Operational concerns (logging, monitoring)
 - Tool/MCP dependencies not accounted for
+- Lane-specific concerns (from active lane's quality standards)
 
-Score must reach ≥95% coverage before proceeding.
+Score must reach >=95% coverage before proceeding.
 
-**APPROVAL GATE — present plan + SRC gap analysis + tool stack. Use AskUserQuestion:**
-> Approve this plan? → Approve / Revise / Cancel
+**APPROVAL GATE — present plan + SRC gap analysis + tool stack + lane. Use AskUserQuestion:**
+> Approve this plan? -> Approve / Revise / Cancel
 
 Do not write a single line of code until explicitly approved.
 
-**Mark Phase 1 complete.**
+**Mark Phase 1 complete.** Update ORCHESTRATOR_CONTEXT.md.
 
 ---
 
 ### 2 · Craft
 
-**Mark Phase 2 in_progress.**
+**Mark Phase 2 in_progress.** Update ORCHESTRATOR_CONTEXT.md.
+
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation` — apply any learned rules.
+
+Read active lane's "Generation Gates" section for lane-specific coding standards.
 
 Spawn an Implementation agent — subagent_type: `general-purpose`, isolation: `worktree`:
 
@@ -169,12 +264,13 @@ Implement this approved plan with craftsmanship:
 
 <plan>
 
+Active lane: <lane> — follow generation gates from @orchestrate:lanes:<name>
 Active tool stack: <TOOL_STACK>
 Tool instructions:
-- If c7 in stack: use Context7 (resolve-library-id → get-library-docs) before implementing any external library usage
+- If c7 in stack: use Context7 (resolve-library-id -> get-library-docs) before implementing any external library usage
 - If chub in stack: run `chub get <provider>/<api> --lang <lang>` before implementing any external API call — use the returned doc as the authoritative reference for request/response shapes, auth headers, and error codes. Run `chub search <term>` first if unsure of the exact ID.
-- If figma in stack: use Figma MCP (get_design_context → get_screenshot) to pull design specs and implement with 1:1 fidelity. Adapt output to project stack/components.
-- If paper in stack: design in Paper BEFORE writing code — get_basic_info → get_selection → write_html iteratively (one visual group per call) → get_screenshot after every 2-3 changes → finish_working_on_nodes when done. Then implement from the Paper design.
+- If figma in stack: use Figma MCP (get_design_context -> get_screenshot) to pull design specs and implement with 1:1 fidelity. Adapt output to project stack/components.
+- If paper in stack: design in Paper BEFORE writing code — get_basic_info -> get_selection -> write_html iteratively (one visual group per call) -> get_screenshot after every 2-3 changes -> finish_working_on_nodes when done. Then implement from the Paper design.
 - If stitch in stack (and paper/figma not in stack): use Stitch to generate UI screens/components before hand-coding them
 - If magic in stack (and paper/figma not in stack): use Magic for UI component generation
 - If playwright in stack: write Playwright tests alongside implementation
@@ -196,28 +292,43 @@ Commit:
 git add -A && git commit -m "orchestrator(craft): <task-slug>"
 ```
 
-**Mark Phase 2 complete.**
+**Mark Phase 2 complete.** Update ORCHESTRATOR_CONTEXT.md with files_modified.
 
 ---
 
 ### 3 · Prove It Works
 
-**Mark Phase 3 in_progress.**
+**Mark Phase 3 in_progress.** Update ORCHESTRATOR_CONTEXT.md.
+
+**GATE CHECK**: Read `@orchestrate:rules § Gate: validate/checks` — apply any learned rules.
+
+Read active lane's "Validation Criteria" section — this defines what "done" means for this task type.
 
 Spawn a Test agent — subagent_type: `testing-suite:test-engineer`:
 
 ```
 Run the full test suite. Task just implemented: <task>
+Lane: <lane> — validation criteria from @orchestrate:lanes:<name>
 
 Active tool stack: <TOOL_STACK>
 - If playwright in stack: run E2E tests and capture screenshots
 - If seq in stack: use Sequential for systematic failure analysis
 
+Lane-specific checks:
+- bugfix: Does the original bug still reproduce? (it should NOT)
+- feature: Do the acceptance criteria from TASK_BRIEF.md pass?
+- refactor: Are ALL baseline tests still passing? (behavior preserved)
+- performance: Have metrics improved vs baseline?
+- security: Is the vulnerability resolved?
+- greenfield: Does the core MVP flow work end-to-end?
+
 Report: PASSED or FAILED with exact failures and root cause per failure.
 Do NOT fix anything — diagnose only.
 ```
 
-**If FAILED — Bharath RCA protocol:**
+**If FAILED — verify-fix-recheck loop** (per @orchestrate:validate):
+
+**GATE CHECK**: Read `@orchestrate:rules § Gate: validate/fix` — apply any learned rules.
 
 Present failure summary. Spawn a Fix agent — subagent_type: `general-purpose`:
 
@@ -242,9 +353,14 @@ Commit fix:
 git add -A && git commit -m "orchestrator(fix): <root-cause-summary>"
 ```
 
-Re-run tests. **Maximum 3 fix cycles.** If still failing: stop, surface the failures clearly, and ask the user how to proceed. Never ship broken code.
+Re-run tests. **Maximum 3 fix cycles.** If still failing: stop, surface the failures clearly, update ORCHESTRATOR_CONTEXT.md with blockers, and ask the user how to proceed. Never ship broken code.
 
-**Mark Phase 3 complete.**
+**Regression guard** (from @orchestrate:validate):
+- If fix introduced NEW failures not in baseline -> revert the fix
+- If test count dropped -> investigate
+- If lint errors increased -> fix before proceeding
+
+**Mark Phase 3 complete.** Update ORCHESTRATOR_CONTEXT.md.
 
 ---
 
@@ -263,6 +379,7 @@ Spawn a Security Scan agent — subagent_type: `general-purpose`:
 You are a security engineer. Scan this diff for vulnerabilities.
 
 Task context: <task>
+Lane: <lane>
 Diff:
 <diff>
 
@@ -355,7 +472,7 @@ If "Abort": stop orchestration.
 
 MEDIUM/LOW manual findings are documented in the audit trail but don't block.
 
-**Mark Phase 4 complete.**
+**Mark Phase 4 complete.** Update ORCHESTRATOR_CONTEXT.md.
 
 ---
 
@@ -368,10 +485,13 @@ Get the full diff:
 git diff <base>...HEAD
 ```
 
+Read active lane's "Quality Standards" section for lane-specific review focus.
+
 Spawn a Review agent — subagent_type: `code-reviewer`:
 
 ```
 Review this diff with a senior engineer's eye. Task: <task>
+Lane: <lane> — apply quality standards from @orchestrate:lanes:<name>
 
 <diff>
 
@@ -387,6 +507,7 @@ Assess:
 - Convention and style consistency
 - Test coverage adequacy
 - Tool usage correctness (are MCP tools used appropriately?)
+- Lane-specific quality standards (from active lane file)
 
 Return: APPROVED · APPROVED_WITH_NOTES · CHANGES_REQUESTED
 
@@ -416,11 +537,15 @@ Format: clean markdown table per category. Append to existing file if it exists,
 Commit message: orchestrator(docs): tool usage for <task-slug>
 ```
 
-**Mark Phase 5 complete.**
+**Mark Phase 5 complete.** Update ORCHESTRATOR_CONTEXT.md.
 
 ---
 
 ### 6 · Ship
+
+**Mark Phase 6 in_progress.**
+
+**GATE CHECK**: Read `@orchestrate:rules § Gate: deploy/commit` — apply any learned rules.
 
 **Gather run metrics:**
 
@@ -436,6 +561,16 @@ Pull session summary:
 mcp__simple-ai-provenance__get_session_summary
 ```
 
+**Generate lane-specific completion report** (per @orchestrate:report):
+
+Read active lane's report additions:
+- **feature**: Acceptance criteria checklist
+- **bugfix**: RCA summary (problem, root cause, fix, regression risk)
+- **performance**: Before/after metrics table
+- **security**: Vulnerability status table
+- **refactor**: Behavior preservation proof
+- **greenfield**: Architecture conformance check
+
 Write audit trail:
 ```bash
 mkdir -p .claude/runs
@@ -444,6 +579,7 @@ cat > .claude/runs/<branch-slug>.md << EOF
 
 **Branch**: <branch>
 **Developer**: <dev>
+**Lane**: <lane>
 **Started**: <START_LABEL>
 **Duration**: ~<DURATION> min
 
@@ -452,12 +588,16 @@ cat > .claude/runs/<branch-slug>.md << EOF
 <TOOL_RATIONALE>
 
 ## Phases
-- Phase 1 — Plan: ✅ SRC validated, approved
-- Phase 2 — Craft: ✅ <commit count> commits
-- Phase 3 — Test: ✅ (or: ⚠️ <N> fix cycles needed)
-- Phase 4 — Security: ✅ CLEAN (or: <N> fixed, <N> acknowledged)
-- Phase 5 — Review: ✅ <APPROVED / APPROVED_WITH_NOTES>
-- Phase 6 — Ship: ✅
+- Phase 0 — Foundation: Lane=<lane>, intake=<yes/skipped>
+- Phase 1 — Plan: SRC validated, approved
+- Phase 2 — Craft: <commit count> commits
+- Phase 3 — Test: <pass or: N fix cycles needed>
+- Phase 4 — Security: <CLEAN or: N fixed, N acknowledged>
+- Phase 5 — Review: <APPROVED / APPROVED_WITH_NOTES>
+- Phase 6 — Ship: complete
+
+## Lane Report
+<lane-specific report content>
 
 ## Security Scan
 - Result: CLEAN | <N> findings fixed, <N> acknowledged
@@ -480,34 +620,35 @@ git add .claude/runs/ && git commit -m "orchestrator(audit): run trail for <task
 **Final APPROVAL GATE — show the user:**
 
 ```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ✅ Ready to ship
+---
+  Ready to ship
 
   Branch:   <branch>
   Base:     <base>
+  Lane:     <lane>
 
-  📦 Changes
+  Changes
   <git log <base>...HEAD --oneline>
   <git diff <base>...HEAD --stat>
 
-  🔧 Tool Stack
+  Tool Stack
   <TOOL_STACK> — <TOOL_RATIONALE>
 
-  🛡️ Security
+  Security
   <CLEAN or: N fixed, N acknowledged>
 
-  📊 Run Summary
-  Agents spawned:  5–8
+  Run Summary
+  Agents spawned:  5-8
   MCPs used:       <from TOOL_STACK>
   Files modified:  <count>
   Commits:         <COMMIT_COUNT>
   Duration:        ~<DURATION> min
   Prompts sent:    <from provenance>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+---
 ```
 
 **Use AskUserQuestion:**
-> Ready to ship? → Push branch / Create PR / Hold / Abort
+> Ready to ship? -> Push branch / Create PR / Hold / Abort
 
 On **Push**:
 ```bash
@@ -515,6 +656,9 @@ git push -u origin <branch>
 ```
 
 On **Create PR** (or `--pr` flag):
+
+Read active lane's deploy expectations for commit format. Generate PR description with lane-specific sections (per @orchestrate:deploy).
+
 ```bash
 sap-pr --base <base>
 # If running from outside the git root, add: --repo <path-to-git-root>
@@ -522,15 +666,91 @@ sap-pr --base <base>
 
 Note: `sap-pr` creates the PR via `gh` and automatically pre-fills the body with AI provenance (session prompts, files changed). The audit trail is already committed to `.claude/runs/` and will appear in the diff.
 
-**Mark Phase 6 complete.** Print:
+**Mark Phase 6 complete.** Update ORCHESTRATOR_CONTEXT.md: current_phase=complete.
+
+---
+
+### 7 · Learn
+
+**Learning capture** (per @orchestrate:learn):
+
+After ship completes, reflect on the session:
+
+1. **Identify learnings**: What went wrong? What worked? User corrections?
+2. **Classify**: `systemic` (will recur) vs `one-off` (project-specific)
+3. **Update `@orchestrate:rules`**:
+   - Existing rule triggered -> increment `hit_count`, update `last_triggered`
+   - New systemic pattern -> add to appropriate gate section with `hit_count: 1`, tagged with lane
+   - Bloat guard: if > 30 rules, remove lowest `hit_count`
+4. **Demotion check**: Rules not triggered in 10 sessions -> move to Demoted section
+
+Print: `Rules: N active, M new, K updated`
+
+**Clean up**: Delete ORCHESTRATOR_CONTEXT.md (task complete). Delete TASK_BRIEF.md (consumed).
+
+**Mark Phase 7 complete.** Print:
 ```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ✅ Orchestration complete
+---
+  Orchestration complete
   Branch:  <branch>
+  Lane:    <lane>
   Commits: <count>
   PR:      <url or N/A>
   Audit:   .claude/runs/<branch-slug>.md
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Rules:   <N active, M new, K updated>
+---
+```
+
+---
+
+## Shared Artifacts
+
+| Artifact | Created By | Used By | Purpose |
+|----------|-----------|---------|---------|
+| `ORCHESTRATOR_CONTEXT.md` | Phase 0 | all phases | Checkpoint — survives `/clear` |
+| `TASK_BRIEF.md` | Phase 0 (lane intake) | Phase 1-3 | CLI intake responses |
+| `COMPLETION_REPORT.md` | Phase 6 (complex tasks) | deploy | Structured summary |
+| `rules.md` | Phase 7 (learn) | all phases (at GATE CHECK points) | Learned rules |
+
+---
+
+## Resource Management
+
+| Zone | Threshold | Action |
+|------|-----------|--------|
+| Green | 0-60% | Full operations |
+| Yellow | 60-75% | Suggest `--uc`, optimize caching |
+| Orange | 75-85% | Defer non-critical, warn user |
+| Red | 85-95% | Force efficiency, block heavy ops |
+| Critical | 95%+ | Essential only |
+
+---
+
+## Error Recovery
+
+| Failure | Recovery |
+|---------|----------|
+| MCP timeout | Fallback server or native tools |
+| Token limit | Activate `--uc` compression |
+| Tool failure | Alternative tool |
+| Validation fails 3x | Stop, report to user, update checkpoint |
+| Context lost (`/clear`) | Resume from ORCHESTRATOR_CONTEXT.md |
+
+---
+
+## Configuration
+
+```yaml
+orchestrate:
+  enable_caching: true
+  parallel_operations: true
+  max_parallel: 5
+  confidence_threshold: 0.7
+  learning_enabled: true
+  token_reserve: 10%
+  max_fix_rounds: 3
+  checkpoint_max_lines: 80
+  rules_max_count: 30
 ```
 
 ---
@@ -541,9 +761,11 @@ These apply at every phase without exception:
 
 | Rule | Why |
 |------|-----|
-| Resolve tool stack before planning | Wrong tools = wrong plan |
+| Detect lane before planning | Wrong lane = wrong gates = wrong quality |
+| Lane CLI intake before planning | Context gathered upfront saves wasted cycles |
+| Gate checks at every GATE CHECK point | Learned rules prevent repeated mistakes |
 | Plan approved before a single line of code | A bad plan produces bad code |
-| SRC ≥95% before approval gate | Prevents gaps that surface in production |
+| SRC >=95% before approval gate | Prevents gaps that surface in production |
 | Read before edit — always | Understand before you touch |
 | Pass tool stack to every agent | Consistent tooling across the run |
 | Tests must pass before Phase 6 | Never ship broken code |
@@ -553,6 +775,8 @@ These apply at every phase without exception:
 | If something goes sideways — stop and re-plan | Don't push through confusion |
 | Minimal scope — agents touch only what the plan specifies | Prevent accidental regressions |
 | Use chub before any external API integration | Wrong request shape or auth header silently breaks in production |
+| Checkpoint after every phase | Complex tasks survive `/clear` |
+| Learn after every run | The system improves with every task |
 | The codebase must be better than you found it | Leave a dent |
 
 ---
@@ -572,4 +796,15 @@ cat .claude/runs/<branch-slug>.md 2>/dev/null
 ```
 
 **`/orchestrate status`**
-Show current TodoRead state, active phase, and resolved tool stack.
+Show current TodoRead state, active phase, lane, and resolved tool stack.
+If ORCHESTRATOR_CONTEXT.md exists, show checkpoint status.
+
+**`/orchestrate resume`**
+Resume from checkpoint (per @orchestrate:checkpoint):
+1. `Glob: **/ORCHESTRATOR_CONTEXT.md` in working directory
+2. If found: Read -> extract all fields (task, lane, phase, progress, tool stack)
+3. If multiple: `AskUserQuestion` — which task to resume?
+4. Validate: branch still exists? files still present? git status consistent?
+5. Reload lane skill file and TASK_BRIEF.md
+6. Follow `Resume Instruction` field — dispatch to correct phase
+7. Print: `Resuming: <task> | Lane: <lane> | Phase: <current_phase> | Next: <next_action>`
