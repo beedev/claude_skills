@@ -1,0 +1,33 @@
+# Migration Lane Index
+
+Lanes inject domain-specific knowledge into the migration pipeline.
+Auto-detected by `/migrate init` based on source language and framework.
+Multiple lanes can be active simultaneously.
+
+## Available Lanes
+
+| Lane | Source | Target | File | Confidence Trigger |
+|------|--------|--------|------|--------------------|
+| **Mainframe** | COBOL, PL/1, JCL, CICS | Java, Python, .NET | `mainframe.md` | cobol/pli/jcl files detected |
+| **Mainframe Transform** | (sub-lane) | — | `mainframe-transform.md` | Loaded during `/migrate run` |
+| **Mainframe Compare** | (sub-lane) | — | `mainframe-compare.md` | Loaded during `/migrate compare` |
+| **.NET Upgrade** | .NET Framework 4.6, ASP.NET Core 1.x-3.x | .NET 10 | `dotnet-upgrade.md` | csharp + old TFMs detected |
+| **SQL Server → PostgreSQL** | SQL Server, T-SQL | PostgreSQL, Cloud SQL | `sqlserver-to-postgres.md` | sql stored_procedures detected |
+| **Stored Proc → ORM** | Stored Procedures | Spring Data JPA / EF Core | `storedproc.md` | stored_procedure units detected |
+| **Struts → Spring Boot** | Apache Struts | Spring Boot | `struts.md` | struts config detected |
+| **VB.NET → C#** | VB.NET, WebForms | C# ASP.NET Core MVC | `vbnet.md` | vbnet files detected |
+
+## How Lanes Are Loaded
+
+1. `/migrate init` Step 3: `codeloom_get_project_intel` returns `detected_lanes`
+2. Lanes with confidence > 0.3 are activated
+3. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2)
+4. Each lane provides: transform tables, quality gates, per-MVP guidance, approval gates
+
+## Adding a New Lane
+
+1. Create `<lane-name>.md` in this folder
+2. Follow the structure of an existing lane (mainframe.md is the most comprehensive)
+3. Add detection triggers + transform tables + quality gates + per-MVP guidance
+4. Update this INDEX.md
+5. Update `migrate.md` dispatcher's Lane Auto-Detection table

@@ -1,0 +1,138 @@
+# /migrate compare — Source-First Accuracy Comparison
+
+Phase skill for `/migrate compare [--mvp <name>] [--refactor]`. No approval gates.
+
+**Lane loading**: If mainframe detected, also read @lanes/mainframe-compare.md
+
+---
+
+## NON-NEGOTIABLE: Source-First Methodology
+
+NEVER score accuracy by reading only target files. The process is:
+1. Pull ALL source units via `codeloom_get_source_unit`
+2. Count every source construct (paragraph, function, validator)
+3. For each source construct, find the target equivalent
+4. Score only after completing FULL paragraph-by-paragraph comparison
+
+Scoring without source comparison produces hallucinated numbers.
+
+**Conservative scoring**: When unsure between Correct and Gap, classify as Gap. False negatives (flagging correct code as a gap) are far less costly than missing real deficiencies.
+
+---
+
+## Step 1 — Load Context
+
+If no active plan:
+1. `codeloom_list_projects` → find project
+2. `codeloom_get_project_intel` → pick most recent plan
+3. `codeloom_list_mvps(plan_id)` → load MVPs and output_dir
+
+If `--mvp <name>`: scope to that MVP only. Otherwise: all completed MVPs.
+
+Read CHECKPOINT.md `## Knowledge Notebooks` — if `project_notebook_id` exists AND has content (file_count > 0):
+- `codeloom_search_knowledge(project_notebook_id, "acceptance criteria validation rules")` — grounds comparison in actual requirements, not just code parity
+- These passages inform whether a GAP is truly a gap (requirement not met) or acceptable (requirement doesn't apply)
+- If project notebook is empty or absent → skip, compare proceeds on source-target parity alone
+
+Print: `→ Running accuracy comparison for <project_name> (N MVPs)`
+
+## Step 2 — Build Comparison Map
+
+1. Read SYMBOLS.md — source→target symbol mapping
+2. For each MVP: get source_file_paths from `codeloom_list_mvps`
+3. For each source file: find target file(s) via SYMBOLS.md or naming convention
+4. Build pairs: `[(source_file, [target_files])]`
+
+## Step 3 — Per-File Comparison (SOURCE-FIRST)
+
+For each (source_file, target_files) pair:
+
+1. `codeloom_get_source_unit(unit_id)` — pull ALL source units for this file
+2. **Count source constructs** — every paragraph, function, validation routine. Write the count.
+3. Read each target file via Read tool
+4. **For each source construct**, find its target equivalent. No equivalent = Gap.
+5. For each matched pair, check:
+
+```
+CHECK A — Presence:   target function covers this source construct?
+CHECK B — Branching:  all IF/EVALUATE/ON branches represented?
+CHECK C — Boundaries: comparison operators correct? (>= vs >, <= vs <)
+CHECK D — Calls:      CALL/PERFORM → correct target function calls?
+CHECK E — Data:       field/variable references → correct attributes?
+CHECK F — Returns:    RETURN-CODE / output fields → exceptions or return values?
+```
+
+Classify each:
+- `✅ Correct` — logic match confirmed
+- `⚠️ Gap` — no equivalent in target
+- `❌ Bug` — wrong logic (wrong operator, wrong call, missing branch)
+- `📝 Deviation` — intentional architectural change (document reason)
+
+## Step 4 — Score and Write Report
+
+**GATE CHECK**: Read `@migrate/rules.md § Gate: compare/scoring` + `§ Gate: compare/report` — verify all items.
+
+**Scoring weights**: main paragraphs ×3, entry points ×2, utility paragraphs ×1
+
+**Score** = (correct + deviation) / total_weighted_constructs × 100
+
+Write `<output_dir>/MIGRATION_ACCURACY.md` using **MANDATORY UI FORMAT**:
+
+```markdown
+# Migration Accuracy Report
+Generated: <timestamp>
+Overall Score: XX/100
+
+### MVP N: Name
+#### PROGRAM_NAME → `target/file/path.java`
+| Paragraph | Status | Note |
+|-----------|--------|------|
+| MAIN-PARA | ✅ Correct | description |
+| EDIT-FIELD | ⚠️ Gap | what's missing |
+| PROCESS-X  | ❌ Bug | what's wrong |
+| SEND-MAP   | 📝 Deviation | why it changed |
+| FIXED-ITEM | ✅ **FIXED** | what was fixed |
+
+**Bugs:**
+- [SEVERITY] unfixed bug description
+- ~~[SEVERITY] fixed bug description~~ ✅ **FIXED**
+
+## Fixes Applied
+| # | File | Source | Issue | Fix | Status |
+
+## Remaining Manual Items
+| # | File | Issue | Priority |
+```
+
+**FORMAT RULES** (parser contract — do NOT deviate):
+- `### MVP N: Name` for MVP sections (H3)
+- `#### PROGRAM → \`target\`` for program headers (H4 with arrow and backtick path)
+- Status tokens: `✅ Correct`, `⚠️ Gap`, `❌ Bug`, `📝 Deviation`, `✅ **FIXED**`
+- Bug items: `- [SEVERITY]` prefix, strikethrough `~~...~~` for fixed
+- NO `---` horizontal rules inside program blocks (parser treats as bug item)
+
+## Step 5 — Auto-Fix + Re-Migration Flagging
+
+**First**: Check per-program scores. Any program below 40% → flag for re-migration. List flagged programs with scores and construct counts. Instruct user to update SPEC.md with paragraph mapping tables (per lane guidance) before re-running `/migrate run --mvp "<name>"`.
+
+For programs above 40%, apply fixes:
+
+1. **Surgical** (auto-apply): ≤ 3 lines, deterministic (wrong operator, wrong name, missing raise)
+2. **Structural** (manual): new function needed, multi-paragraph rewrite
+
+Apply surgical fixes: Read → Edit → compile check → mark FIXED or ATTEMPTED.
+Report structural fixes with instructions.
+
+Rewrite MIGRATION_ACCURACY.md with FIXED markers and revised score.
+
+## Step 6 — Persist to CodeLoom
+
+`codeloom_save_accuracy_report`: plan_id, overall_score, fixed_score, fixes_applied, fixes_pending, report_markdown, per_mvp breakdown.
+
+Update CHECKPOINT.md with accuracy section.
+
+Print: `→ Score: XX → YY/100 | Fixed: N | Manual: M`
+
+## Step 7 — Dispatch to Refactor (if --refactor flag)
+
+If `--refactor` set (or called from `/migrate run`): invoke @refactor.md

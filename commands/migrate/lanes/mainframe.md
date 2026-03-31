@@ -3,6 +3,19 @@
 Framework-specific migration guidance for IBM mainframe codebases
 (COBOL, PL/1, JCL, VSAM, IMS DL/I, CICS) to Python/Java/.NET.
 
+## Knowledge Base Integration
+
+When a knowledge project matching the source language exists (e.g., "PL1 Manual", "COBOL Reference", "CICS Redbook"), query it during transform for authoritative syntax/semantics:
+
+| Source Language | Recommended Knowledge Queries |
+|-----------------|-------------------------------|
+| PL/I | `PL/I <construct> syntax semantics` — pointer/based variables, ON conditions, file I/O, built-in functions, DECLARE attributes |
+| COBOL | `COBOL <verb> <clause>` — COMPUTE precision, PERFORM THRU, STRING/UNSTRING, INSPECT TALLYING |
+| CICS | `CICS <command>` — EXEC CICS SEND/RECEIVE MAP, LINK/XCTL, SYNCPOINT, HANDLE |
+| JCL | `JCL <statement>` — DD statements, PROC parameters, COND/IF-THEN |
+
+**Priority**: Knowledge base content overrides LLM general knowledge for language-specific semantics. E.g., if the PL1 Manual says `FIXED BIN(31)` maps to a 32-bit integer, use that — don't guess.
+
 ## Core Transform Table
 
 | Mainframe Concept | Python Equivalent | Java Equivalent | Notes |
@@ -113,6 +126,12 @@ Java: POJO/record with `fromLine(String)` and `toLine()` static methods.
 **OCCURS**: `05 ITEM PIC X(10) OCCURS 5 TIMES` → `List[str]` (Python) / `String[]` (Java)
 **REDEFINES**: `05 FIELD-B REDEFINES FIELD-A` → union type or separate parsing based on condition
 
+## Phase-Specific Lane Sub-Skills
+
+This file contains core reference tables loaded by all phases. Phase-specific rules are in:
+- **@lanes/mainframe-transform.md** — CICS rules, complexity audit, paragraph mapping, validation migration (loaded during `/migrate run`)
+- **@lanes/mainframe-compare.md** — accuracy methodology, scoring rules, re-migration triggers (loaded during `/migrate compare`)
+
 ## Quality Gate Checklist
 
 Before approving the transform phase, verify:
@@ -131,6 +150,13 @@ Before approving the transform phase, verify:
 - [ ] 88-level conditions → named constants or enum values
 - [ ] RETURN-CODE special register → proper exit codes
 - [ ] FILE STATUS codes → exception handling (not status code checking)
+- [ ] Complexity audit passed — every Complex program has a paragraph mapping table
+- [ ] Line ratio check — no target file is below 0.15× source lines without justification
+- [ ] Validation routines — count in source matches count in target (1:1 paragraph-to-method)
+- [ ] Optimistic concurrency — any READ UPDATE / CHECK-CHANGE-IN-REC → @Version or equivalent
+- [ ] Cycle counters reset to ZERO at end-of-cycle, not accumulated
+- [ ] No `.abs()` on amounts added to cycle counters unless source explicitly does ABS
+- [ ] Iteration model matches source — check which file is being iterated (TCATBAL vs ACCT etc.)
 
 ## Common Pitfalls
 
@@ -144,3 +170,8 @@ Before approving the transform phase, verify:
 8. **Copybook fan-out**: One copybook used by 20 programs. The target type definition MUST be shared (single source of truth), never duplicated per program.
 9. **CICS interactions**: If COBOL uses EXEC CICS, the program is online (not batch). Online programs need REST API endpoints, not batch scripts.
 10. **IMS DL/I hierarchy**: Segment navigation (GN/GNP) is hierarchical traversal. Don't flatten to SQL without preserving parent-child relationships.
+11. **Compressing complex programs**: A 4000-line COBOL program with 48 paragraphs and 17 validators migrated to 97 lines of Java is not a migration — it's a lossy summary. Every paragraph is a unit of business logic. If you can't account for where each paragraph went, the migration is incomplete.
+12. **Scoring without source**: NEVER assess migration accuracy by reading only the target code. Pull actual source paragraphs and compare 1:1. Target code that "looks reasonable" can be hiding 90% missing logic.
+13. **Cycle counter .abs()**: COBOL `ADD negative-amount TO debit-counter` does NOT take absolute value. Java `.abs()` changes the semantics. Only use abs() if the source explicitly computes it.
+14. **Iteration model substitution**: If source iterates TCATBAL file and you iterate the account table instead, you've lost per-category granularity. Always match the source's primary iteration file.
+15. **Validation collapse**: Replacing 17 EDIT-* paragraphs with 4 null checks is the single most common and severe migration deficiency. Each validator is a distinct business rule that must survive migration.
