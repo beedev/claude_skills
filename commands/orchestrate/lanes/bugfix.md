@@ -86,7 +86,7 @@ Proceed with fix? (yes/no/discuss more)
 5. **Blast Radius**: What else could be affected by this code path?
 
 ### Generation Gates
-**GATE CHECK**: Read `../rules.md § Gate: execute/generation`
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation`
 
 - Fix the ROOT CAUSE, not the symptom
 - Minimal change — touch only what's necessary

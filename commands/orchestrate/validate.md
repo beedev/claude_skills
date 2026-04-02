@@ -51,7 +51,7 @@ test_check:
 
 ### Lane-Specific Checks
 
-**GATE CHECK**: Read `rules.md` for lane-specific learned rules before proceeding.
+**GATE CHECK**: Read `@orchestrate:rules` for lane-specific learned rules before proceeding.
 
 - **Feature lane**: Manually verify the feature works (describe what was tested)
 - **Bugfix lane**: Reproduce original bug conditions — confirm it no longer occurs

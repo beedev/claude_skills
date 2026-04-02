@@ -67,7 +67,7 @@ Ask: "Does this look right? Approve for commit?"
 ## Phase-Specific Guidance
 
 ### Generation Gates
-**GATE CHECK**: Read `../rules.md § Gate: execute/generation`
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation`
 
 - Follow existing code patterns — new code should look like it belongs
 - Single Responsibility: each new function does ONE thing

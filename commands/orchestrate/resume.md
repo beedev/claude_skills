@@ -15,11 +15,14 @@ Resume an interrupted orchestration from its checkpoint.
    - Is git status consistent with checkpoint?
 6. Reload lane skill file and TASK_BRIEF.md if present
 7. Follow `Resume Instruction` field — dispatch to correct phase:
-   - `current_phase: foundation` → Re-run foundation (may have been interrupted)
-   - `current_phase: execute` → Continue from `last_completed` step
-   - `current_phase: validate` → Run validation
-   - `current_phase: report` → Generate report
-   - `current_phase: deploy` → Run deploy phase
+   - `current_phase: 0-initialize` → Re-run Phase 0 (may have been interrupted)
+   - `current_phase: 1-plan` → Run Phase 1 — Ultrathink & Plan
+   - `current_phase: 2-craft` → Run Phase 2 — Craft
+   - `current_phase: 3-prove` → Run Phase 3 — Prove It Works
+   - `current_phase: 4-security` → Run Phase 4 — Security Scan
+   - `current_phase: 5-review` → Run Phase 5 — Leave It Better
+   - `current_phase: 6-ship` → Run Phase 6 — Ship
+   - `current_phase: 7-learn` → Run Phase 7 — Learn
 
 ## Output
 

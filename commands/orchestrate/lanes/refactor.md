@@ -79,7 +79,7 @@ Show that behavior is preserved:
 ## Phase-Specific Guidance
 
 ### Generation Gates
-**GATE CHECK**: Read `../rules.md § Gate: execute/generation`
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation`
 
 - **CRITICAL**: Do NOT change functional behavior. Only change HOW logic is expressed.
 - Small, incremental changes — each individually verifiable

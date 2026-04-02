@@ -94,7 +94,7 @@ Show before/after metrics. Ask: "Results acceptable? Approve for commit?"
 5. **Re-measure**: Prove the improvement with same methodology.
 
 ### Generation Gates
-**GATE CHECK**: Read `../rules.md § Gate: execute/generation`
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation`
 
 - Optimize the CRITICAL PATH — the one thing that matters most
 - Algorithmic improvements > micro-optimizations

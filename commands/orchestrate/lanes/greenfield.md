@@ -87,7 +87,7 @@ Ask: "Does this structure feel right? Approve for commit?"
 ## Phase-Specific Guidance
 
 ### Generation Gates
-**GATE CHECK**: Read `../rules.md § Gate: execute/generation`
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation`
 
 - **Structure first**: Create directory layout and empty files before writing implementation
 - **Foundation layer**: Shared utilities, config, types — before domain code

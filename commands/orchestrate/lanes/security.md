@@ -93,7 +93,7 @@ Show that vulnerability is resolved AND no new issues introduced.
 9. **Logging**: Security events logged (without sensitive data)
 
 ### Generation Gates
-**GATE CHECK**: Read `../rules.md § Gate: execute/generation`
+**GATE CHECK**: Read `@orchestrate:rules § Gate: execute/generation`
 
 - **OWASP Top 10**: Every change checked against current OWASP Top 10
 - **Defense in depth**: Multiple layers — don't rely on single control
