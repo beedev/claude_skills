@@ -43,6 +43,8 @@ Not a speed multiplier. This is calibrated for getting things right the second t
 
 ## Install
 
+Three tiers, low to high commitment. For the full setup that mirrors the working environment (persona + skills + hooks + per-project manifest), see **[SETUP.md](SETUP.md)**.
+
 ### Tier 1 — persona only (no install risk, 80% of the value)
 
 ```bash
@@ -52,7 +54,7 @@ curl -o ~/.claude/CLAUDE.md \
 
 Work like that for a week. If it sticks, add tier 2.
 
-### Tier 2 — clone + symlink
+### Tier 2 — clone + symlink skills
 
 ```bash
 git clone https://github.com/beedev/claude_skills ~/claude_skills
@@ -72,13 +74,20 @@ ln -sf ~/claude_skills/commands/telegram-dispatch.md ~/.claude/commands/
 cd ~/claude_skills && git pull
 ```
 
-### Tier 3 — project-level (shared with your team)
+### Tier 3 — full harness (hooks + settings + per-project manifest)
+
+The harness adds lane auto-detection, test-run tracking, stop-guards, and the Two-Agent Initializer Pattern (project memory on disk). Full instructions: **[SETUP.md](SETUP.md)**.
+
+Quick version:
 
 ```bash
-mkdir -p .claude/commands
-cp    ~/claude_skills/CLAUDE.md       .claude/
-cp -r ~/claude_skills/commands/*      .claude/commands/
-git add .claude && git commit -m "feat: add claude skills"
+# After Tier 2:
+mkdir -p ~/.claude/hooks
+ln -sf ~/claude_skills/hooks/orchestrator ~/.claude/hooks/orchestrator
+chmod +x ~/.claude/hooks/orchestrator/*.sh
+
+# Then wire hooks in ~/.claude/settings.json — see SETUP.md Step 6
+# Then per-project: /orchestrate init
 ```
 
 ## Dependencies
@@ -89,6 +98,8 @@ Some skills use external CLI tools:
 # chub — fetches live API docs (used by /orchestrate and /migrate before any external API integration)
 npm install -g @aisuite/chub
 ```
+
+For the full dependency matrix (jq, node, MCP servers, optional CodeLoom), see [SETUP.md Prerequisites](SETUP.md#prerequisites).
 
 ## Usage
 
@@ -111,14 +122,20 @@ npm install -g @aisuite/chub
 ## `/orchestrate` workflow
 
 ```
-Phase 1 — Ultrathink & Plan    → Explore agent + SRC gap validation (≥95%) + approval gate
-Phase 2 — Craft                → Implementation agent in isolated worktree
-Phase 3 — Prove It Works       → Test engineer agent + RCA fix cycles (max 3)
-Phase 4 — Leave It Better      → Code reviewer agent
-Phase 5 — Ship                 → Final approval gate → push / PR
+Phase -1 — Project Memory Check → Read .claude/project/manifest.json → resolve task to feature
+Phase  0 — Foundation           → Lane detect + intake + baseline capture
+Phase  1 — Ultrathink & Plan    → Explore agent + SRC gap validation (≥95%) + approval gate
+Phase  2 — Craft                → Implementation agent in isolated worktree
+Phase  3 — Prove It Works       → Test engineer agent + RCA fix cycles (max 3)
+Phase  4 — Security Scan        → OWASP + secrets scan on the diff
+Phase  5 — Leave It Better      → Code reviewer agent + tool docs
+Phase  6 — Ship                 → Flip manifest `passes` → final approval → push / PR
+Phase  7 — Learn                → Capture rules from corrections; demote stale ones
 ```
 
-Non-negotiables: plan approved before code, tests pass before ship, root cause not symptoms, codebase better than you found it.
+Phase -1 implements the [Two-Agent Initializer Pattern](https://anthropic.com): project memory lives on disk, agents flip booleans only after Phase 3 + Phase 5 both green. See [`commands/orchestrate/manifest.md`](commands/orchestrate/manifest.md).
+
+Non-negotiables: project memory on disk not context, plan approved before code, tests pass before ship, root cause not symptoms, codebase better than you found it.
 
 ## License
 
