@@ -99,12 +99,67 @@ Lanes inject task-type-specific guidance into every phase. See @orchestrate:dete
 
 ## Workflow
 
+### -1 · Project Memory Check (Two-Agent Initializer Pattern)
+
+**Runs before anything else, every time, regardless of how `/orchestrate` was invoked.** This is the cross-session memory anchor — `.claude/project/manifest.json` is the ground truth that survives the context window.
+
+See `@orchestrate:manifest` for schema. See `@orchestrate:init` for the initializer role.
+
+**Step 1 — Detect manifest state:**
+
+```bash
+if [ -f .claude/project/manifest.json ]; then
+  MANIFEST_STATE=present
+  # Validate schema
+  jq -e '.schema_version == 1 and (.features | type == "array")' .claude/project/manifest.json >/dev/null \
+    || MANIFEST_STATE=corrupt
+else
+  MANIFEST_STATE=missing
+fi
+```
+
+**Step 2 — Branch on state:**
+
+| State | Action |
+|---|---|
+| `present` | Read manifest + progress.log. Proceed to Step 3. |
+| `missing` | If `--no-manifest` flag → proceed (escape hatch). Else: prompt via `AskUserQuestion` — `[Run /orchestrate init / Proceed without manifest / Cancel]`. If "Run init" → dispatch to `@orchestrate:init` and wait. |
+| `corrupt` | Halt. Print exact JSON error. Do not proceed. User fixes manually or runs `/orchestrate init --force`. |
+
+**Step 3 — Resolve task to manifest entry:**
+
+The user's `<task>` argument (or implicit task description) must resolve to a manifest entry:
+
+1. Search manifest for a `passes: false` entry whose `description` or `acceptance[]` semantically matches the task. Use seq tool for matching when stack is loaded.
+2. If single high-confidence match → `FEATURE_ID=<id>`, proceed.
+3. If multiple candidates → `AskUserQuestion` to pick.
+4. If no match → present the task and `AskUserQuestion`: `[Append as new feature #N / Match to existing #X / Cancel]`.
+5. On "Append": use the atomic append op from `@orchestrate:manifest`, commit immediately as `chore(manifest): register feature #N — <task slug>`, set `FEATURE_ID`.
+
+**Step 4 — Append to progress log:**
+
+```bash
+echo -e "$(date -u +%Y-%m-%dT%H:%M:%SZ)\tsession-start\tfeature=#${FEATURE_ID}\ttask=<slug>" \
+  >> .claude/project/progress.log
+```
+
+**Step 5 — Pass `FEATURE_ID` forward.** Every subsequent phase receives `FEATURE_ID` and uses it in:
+- Phase 1 plan (acceptance criteria from manifest entry → SRC validation input)
+- Phase 3 validation (must satisfy `acceptance[]`)
+- Phase 6 manifest flip (the bit being flipped is this specific entry)
+- Progress log entries
+
+If `--no-manifest` is set, `FEATURE_ID=null` and downstream phases skip the flip step — but everything else runs.
+
+---
+
 ### 0 · Initialize + Lane Foundation
 
 Set up todo tracking:
 
 ```
 TodoWrite([
+  "Phase -1 — Project Memory Check",
   "Phase 0 — Lane Detection + Foundation",
   "Phase 1 — Ultrathink & Plan",
   "Phase 2 — Craft",
@@ -547,6 +602,35 @@ Commit message: orchestrator(docs): tool usage for <task-slug>
 
 **GATE CHECK**: Read `@orchestrate:rules § Gate: deploy/commit` — apply any learned rules.
 
+**Manifest bit-flip — runs ONLY if Phase 3 (tests) AND Phase 5 (review) both green AND `FEATURE_ID` is set:**
+
+This is the single signal that says "feature is done." Verification is non-negotiable — no green light, no flip. See `@orchestrate:manifest` for the atomic operation.
+
+```bash
+if [ -n "$FEATURE_ID" ] && [ "$TESTS_PASSED" = "yes" ] && [ "$REVIEW_APPROVED" = "yes" ]; then
+  COMMIT_SHA=$(git rev-parse HEAD)
+  TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+  jq --arg id "$FEATURE_ID" --arg sha "$COMMIT_SHA" --arg ts "$TIMESTAMP" \
+     '(.features[] | select(.id == ($id | tonumber))) |=
+      (.passes = true | .verified_by = $sha | .verified_at = $ts | .commits += [$sha])
+      | .updated = ($ts | split("T")[0])' \
+     .claude/project/manifest.json > .claude/project/manifest.json.tmp
+  mv .claude/project/manifest.json.tmp .claude/project/manifest.json
+
+  echo -e "${TIMESTAMP}\tfeature-shipped\tid=${FEATURE_ID}\tcommit=${COMMIT_SHA}\tduration=${DURATION}min" \
+    >> .claude/project/progress.log
+
+  git add .claude/project/manifest.json .claude/project/progress.log
+  git commit -m "orchestrator(complete): flip feature #${FEATURE_ID} to passing
+
+Verified by: ${COMMIT_SHA}
+Tests: green | Review: approved"
+fi
+```
+
+If `FEATURE_ID` is null (e.g., `--no-manifest` was set): skip the flip. The audit trail still gets written.
+
 **Gather run metrics:**
 
 ```bash
@@ -688,6 +772,8 @@ Print: `Rules: N active, M new, K updated`
 
 **Clean up**: Delete ORCHESTRATOR_CONTEXT.md (task complete). Delete TASK_BRIEF.md (consumed).
 
+**DO NOT delete `.claude/project/`** — project memory persists across tasks. The manifest, bootstrap, progress log, and project README are cross-session ground truth, not per-run artifacts.
+
 **Mark Phase 7 complete.** Print:
 ```
 ---
@@ -705,12 +791,17 @@ Print: `Rules: N active, M new, K updated`
 
 ## Shared Artifacts
 
-| Artifact | Created By | Used By | Purpose |
-|----------|-----------|---------|---------|
-| `ORCHESTRATOR_CONTEXT.md` | Phase 0 | all phases | Checkpoint — survives `/clear` |
-| `TASK_BRIEF.md` | Phase 0 (lane intake) | Phase 1-3 | CLI intake responses |
-| `COMPLETION_REPORT.md` | Phase 6 (complex tasks) | deploy | Structured summary |
-| `rules.md` | Phase 7 (learn) | all phases (at GATE CHECK points) | Learned rules |
+| Artifact | Scope | Created By | Used By | Purpose |
+|----------|-------|-----------|---------|---------|
+| `.claude/project/manifest.json` | **project** (persistent) | `/orchestrate init` | Phase -1, Phase 6 | Ground truth — features, status, acceptance criteria |
+| `.claude/project/bootstrap.sh` | **project** (persistent) | `/orchestrate init` | Phase 0 baseline | Pinned env-up script |
+| `.claude/project/progress.log` | **project** (persistent) | `/orchestrate init`, every phase | all sessions | Cross-session append-only log |
+| `.claude/project/README.md` | **project** (persistent) | `/orchestrate init` | humans | Explains the memory contract |
+| `ORCHESTRATOR_CONTEXT.md` | task (per-run) | Phase 0 | all phases | Checkpoint — survives `/clear` |
+| `TASK_BRIEF.md` | task (per-run) | Phase 0 (lane intake) | Phase 1-3 | CLI intake responses |
+| `COMPLETION_REPORT.md` | task (per-run) | Phase 6 (complex tasks) | deploy | Structured summary |
+| `.claude/runs/<branch-slug>.md` | task (audit) | Phase 6 | future review | Per-run audit trail |
+| `rules.md` | skill | Phase 7 (learn) | all phases (at GATE CHECK points) | Learned rules |
 
 ---
 
@@ -761,6 +852,10 @@ These apply at every phase without exception:
 
 | Rule | Why |
 |------|-----|
+| Project memory on disk, not context — read `.claude/project/manifest.json` at Phase -1 of every run | Cross-session continuity. Agents have no memory; the disk does. Two-Agent Initializer Pattern. |
+| Agents flip booleans; humans edit structure | The manifest's value is its inviolability. Drift kills the pattern. |
+| `passes: true` flip requires Phase 3 green AND Phase 5 approved | Truth ≡ user surface works, not unit tests pass. Prevents premature-completion failure mode. |
+| One feature per session — work on exactly ONE manifest entry | Prevents "try to do everything" failure mode. The contract is the constraint. |
 | Detect lane before planning | Wrong lane = wrong gates = wrong quality |
 | Lane CLI intake before planning | Context gathered upfront saves wasted cycles |
 | Gate checks at every GATE CHECK point | Learned rules prevent repeated mistakes |

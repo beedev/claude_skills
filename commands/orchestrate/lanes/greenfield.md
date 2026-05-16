@@ -5,6 +5,18 @@ New project or module from scratch. Architecture-first, then build.
 
 ---
 
+## Manifest Integration (Two-Agent Initializer Pattern)
+
+**For greenfield, the first run must be `/orchestrate init` — not `/orchestrate <task>`.**
+
+Phase -1 of the orchestrate skill will detect a missing `.claude/project/manifest.json` and prompt to run init. Confirm.
+
+The initializer (`@orchestrate:init`) gathers the architecture via intake questions, writes `.claude/project/manifest.json` with the MVP feature list, and creates `bootstrap.sh`. The architecture approval gate below (Gate 1) becomes the manifest's `features[]` array — module designs become manifest entries.
+
+After init: subsequent `/orchestrate <task>` runs pick the next `passes: false` feature from the manifest, one at a time. No greenfield work proceeds without the manifest in place.
+
+---
+
 ## Detection
 
 ```yaml

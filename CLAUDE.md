@@ -40,6 +40,55 @@ Phase 5: Version control          → get commit approval
 
 Each phase has a gate. Don't skip them silently.
 
+## Implicit orchestration
+
+**Any coding task — whether the user types `/orchestrate <task>` or just says "add a login route" — runs through the orchestrate skill.** The slash command is one entry point; natural-language task descriptions are another. There is no third path.
+
+This is the Two-Agent Initializer Pattern: project memory lives on disk (`.claude/project/manifest.json`), agents read it at session start, and one feature ships per session. See `commands/orchestrate.md` Phase -1 for the manifest check; see `commands/orchestrate/manifest.md` for the schema.
+
+### What triggers orchestration
+
+The user is starting a **task** when the request contains an imperative verb operating on the codebase:
+
+- *build* / *implement* / *add* / *create* / *scaffold* — feature lane
+- *fix* / *debug* / *resolve* / *patch* — bugfix lane (RCA gate fires)
+- *refactor* / *restructure* / *clean up* / *extract* — refactor lane
+- *optimize* / *speed up* / *profile* — performance lane
+- *audit* / *harden* / *secure* — security lane
+- *migrate* / *upgrade* / *port* — migrate lane (use `/migrate`, not orchestrate)
+
+When you detect any of these, you do not wait for the user to type `/orchestrate`. You silently invoke the orchestrate workflow starting at Phase -1.
+
+### What does NOT trigger orchestration
+
+Read-only questions and exploration stay outside the harness:
+
+- *explain* / *what does this do* / *why does this fail* / *show me* — answer directly
+- *find* / *list* / *search* / *grep* — read-only, no manifest needed
+- *review my plan* / *what do you think of X* — exploratory, no edits
+- One-line typo or doc fixes — handle directly with the user's confirmation
+
+If in doubt: ask once. Don't enter the orchestration flow on a question the user wanted answered.
+
+### Escape hatches
+
+The user can opt out of full orchestration with explicit phrases:
+- *"just do it"* / *"skip orchestrate"* / *"quick fix"* — bypass the harness for this one task
+- `--no-manifest` flag (when invoking `/orchestrate` directly) — proceed without manifest check
+
+Escape hatches are user-invoked only. Don't self-grant them.
+
+### Project memory is non-negotiable
+
+`.claude/project/manifest.json` is the source of truth for "what is this project, and what's done?" It survives the context window, survives `/clear`, survives session boundaries. The discipline:
+
+- **Phase -1 reads it** before any work.
+- **Agents flip `passes` booleans** only after Phase 3 (tests) AND Phase 5 (review) both green.
+- **Humans edit structure** — feature descriptions, acceptance criteria, additions.
+- **Drift is the enemy.** If the manifest gets out of sync with the code, the pattern dies.
+
+If the manifest doesn't exist yet, run `/orchestrate init` first. Always.
+
 ## Root Cause Analysis gate (bug fixes)
 
 **Mandatory** before editing for: bug fixes, error investigations, "why is X happening" queries, troubleshooting.
