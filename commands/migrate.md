@@ -17,6 +17,7 @@ If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Cod
 /migrate run [--mvp <name>]  — Per-MVP transform loop (compile-gated)
 /migrate compare [--mvp <name>] [--refactor]  — Source-first accuracy comparison + auto-fix
 /migrate refactor            — Idiomatic target patterns + Pass 2
+/migrate rerun [--mvp <name>] — Re-migrate with updated lane instructions + delta report
 /migrate status              — Show plan/MVP status + accuracy score
 /migrate resume              — Checkpoint recovery, dispatch to correct phase
 ```
@@ -31,6 +32,7 @@ If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Cod
 - `run` → @migrate/run.md
 - `compare` → @migrate/compare.md
 - `refactor` → @migrate/refactor.md
+- `rerun` → @migrate/rerun.md
 - `status` → @migrate/status.md
 - `resume` → @migrate/resume.md
 
@@ -60,12 +62,14 @@ During init Step 3 and run Step 1, auto-detect and load lane sub-skills:
 | `struts_to_springboot` | @lanes/struts.md | — |
 | `storedproc_to_orm` OR sql stored_procedure | @lanes/storedproc.md | — |
 | `vbnet_to_dotnetcore` OR vbnet | @lanes/vbnet.md | — |
+| `cobol_to_pli` OR {cobol} + target=PL/I | @lanes/cobol-to-pli.md | — |
 
 **Algorithm**:
 1. Read `detected_lanes` from `codeloom_get_project_intel`
 2. Check `file_breakdown` for mainframe languages
-3. Load lanes with confidence > 0.3
-4. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2)
+3. If target brief mentions "PL/I" or "PL1" and source is COBOL: load `cobol-to-pli` lane
+4. Load lanes with confidence > 0.3
+5. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2)
 
 ---
 

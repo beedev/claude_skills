@@ -76,20 +76,22 @@ Generated: <date>
 - **Deployment**: <Q11>
 ```
 
-## Step 2.5 — Reverse Engineering Pre-Analysis (Blocking)
+## Step 2.5 — Reverse Engineering Pre-Analysis (Auto-Generate)
 
-Before gathering intelligence, ensure comprehensive reverse engineering documentation exists. This provides structured architecture knowledge that enriches all subsequent steps.
+Always generate a reverse engineering doc before migration. The 14-chapter analysis is vectorized into the RAG index, so every `codeloom_search_codebase` call during transform generation returns structured architecture knowledge alongside raw code — better context produces better migrations.
 
 1. Check if a reverse engineering doc exists: `codeloom_list_reverse_docs(project_id)`
 2. If no completed doc exists:
    a. Generate: `codeloom_generate_reverse_doc(project_id)` — blocks until complete (~60s)
    b. The doc is automatically vectorized into the RAG index for chat + search
-   c. Print: "-> Reverse engineering doc generated (14 chapters, N chars)"
+   c. Print: `→ Reverse engineering doc generated (14 chapters, N chars)`
+   d. If generation fails: print `⚠️ Reverse engineering doc generation failed. Migration will proceed but transform quality may be lower (no architecture enrichment in RAG) and accuracy report will lack risk cross-reference.` Continue to Step 3.
 3. If a completed doc exists:
-   a. Print: "-> Using existing reverse engineering doc (generated <date>)"
-   b. If older than 7 days, suggest regeneration
+   a. Print: `→ Using existing reverse engineering doc (generated <date>)`
+   b. If older than 7 days, regenerate automatically
+4. Store `reverse_doc_id` in CHECKPOINT.md under `## Reverse Engineering` for use by compare phase
 
-The vectorized chapters enrich Step 3's `codeloom_search_codebase` calls automatically — queries like "architecture overview" or "business rules" will now return structured analysis from the reverse engineering doc alongside raw code chunks.
+**How it helps migration**: Queries like "architecture overview", "business rules", "error handling patterns", or "integration boundaries" return pre-analyzed chapter content from the reverse doc alongside raw code chunks. This means Step 4 architecture reasoning and Step 6 transform generation receive richer context without extra MCP calls. Chapter 14 risks feed the risk cross-reference in `/migrate compare`.
 
 ## Step 3 — Intelligence Gathering
 
@@ -110,15 +112,35 @@ After gathering:
 
 7. **Check existing asset strategies**: If most recent plan has `asset_strategies`, extract and honor them.
 
-8. **Auto-detect migration lanes**: Check `detected_lanes` (confidence > 0.3) and `file_breakdown` for mainframe languages. Load matching lane sub-skills. Log which lanes and why.
+8. **Auto-detect migration lanes**: Check `detected_lanes` (confidence > 0.3) and `file_breakdown` for mainframe languages or webmethods. Load matching lane sub-skills. Log which lanes and why.
 
-9. **Reverse engineering context** (from vectorized doc):
+9. **Lane external dependency scan**: If the active lane defines cross-package or external dependency detection rules, apply them against the gathered unit metadata now. Store results as `external_deps` grouped by target package with I/O contracts. These feed into Step 5 MVP clustering (Foundation MVP) and Step 4 architecture reasoning.
+
+10. **Shared Component Registry + Boomi Inventory** (webMethods lane only):
+
+    a. **Local registry**: Read `migration-output/shared-component-registry.json`. If not found,
+       scan all `migration-output/*/component-manifest.json` and `migration-output/*/src-boomi/component-manifest.json`
+       to bootstrap one.
+
+    b. **Cross-reference**: Match cross-package calls from Step 3.9 against registry component names.
+       Components found → record componentId for generation. Components NOT found → flag as unresolved.
+
+    c. **Boomi inventory** (optional, requires BOOMI_* env vars — skip if missing):
+       Run: `bash ~/.claude/plugins/cache/boomi-companion/bc-integration/1.0.0/skills/boomi-integration/scripts/boomi-component-search.sh --folder <folderId>`
+       Parse output → match unresolved components against Boomi inventory names.
+       Components found in Boomi but not in local registry → add with source="boomi-inventory".
+
+    d. Write matched shared components to CHECKPOINT.md `## Shared Components` table with componentIds.
+
+    e. Print: `→ Shared components: N from registry, M from Boomi inventory, K unresolved`
+
+11. **Reverse engineering context** (from vectorized doc):
    - `codeloom_search_codebase(project_id, "system architecture patterns processing")` — returns Ch 1+2 chunks
    - `codeloom_search_codebase(project_id, "error handling recovery patterns")` — returns Ch 9 chunks
    - `codeloom_search_codebase(project_id, "integration external systems")` — returns Ch 8 chunks
    These searches now return structured analysis alongside raw code, improving architecture reasoning.
 
-10. **Knowledge notebooks** (project-specific + reference docs):
+11. **Knowledge notebooks** (project-specific + reference docs):
 
     a. **Project notebook** (auto-created with every code project):
        - `GET /api/projects/{project_id}/migration-notebook` or scan `codeloom_list_projects` for `parent_project_id == project_id`
@@ -127,7 +149,18 @@ After gathering:
        - If found but empty: print `→ Project notebook exists but is empty. Upload project-specific docs (SOW, data models, business rules) to enrich migration.`
        - Always store the ID regardless — user may upload docs mid-migration
 
-    b. **Reference notebooks** (shared, user-selected):
+    b. **Reference notebooks** (shared — config-driven or user-selected):
+
+       **Config-driven auto-selection** (preferred):
+       - If `shared-component-registry.json` has a `reference_notebooks` section:
+         - For each notebook entry, check if any `auto_select_when` pattern matches
+           the source project name, detected cross-package dependencies (Step 3.9),
+           or detected lane
+         - Matching notebooks are auto-selected WITHOUT prompting the user
+         - Print: `→ Auto-selected reference notebook: "<name>" (matched: <pattern>)`
+         - Still show the full list so user can add more if desired
+
+       **Fallback (manual selection)**:
        - `codeloom_list_projects` — filter to `project_type: "knowledge"` AND `parent_project_id IS NULL` (excludes project notebooks)
        - If none exist → print `→ No reference notebooks available.` → skip selection.
        - Display available notebooks:
@@ -136,10 +169,15 @@ After gathering:
        Available reference notebooks:
          1. PL1 Manual           (525 chunks)   id=e6c53ae6-...
          2. IBM CICS Redbook      (803 chunks)   id=8208d164-...
-         3. AWS Well-Architected  (412 chunks)   id=a1b2c3d4-...
+       * 3. Gates Common Services (3 files)      id=c09c23c0-...  [auto-selected]
 
-       Select notebooks relevant to this migration (comma-separated numbers, or "none"):
+       Add more notebooks? (comma-separated numbers, or "none"):
        ```
+
+       **Auto-suggestion** (webMethods lane): If Step 3.9 detected cross-package
+       dependencies and a reference notebook name matches the external package name
+       (e.g., "Gates Common Services" matches GatesOracleBasware_Common calls),
+       mark it as `(Recommended)` in the selection list.
 
        - `AskUserQuestion` — user picks by number. E.g., `1, 2` or `all` or `none`.
 

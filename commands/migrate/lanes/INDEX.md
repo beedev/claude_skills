@@ -16,6 +16,8 @@ Multiple lanes can be active simultaneously.
 | **Stored Proc → ORM** | Stored Procedures | Spring Data JPA / EF Core | `storedproc.md` | stored_procedure units detected |
 | **Struts → Spring Boot** | Apache Struts | Spring Boot | `struts.md` | struts config detected |
 | **VB.NET → C#** | VB.NET, WebForms | C# ASP.NET Core MVC | `vbnet.md` | vbnet files detected |
+| **webMethods → Boomi** | webMethods IS (flow services, adapters, triggers) | Dell Boomi iPaaS | `webmethods.md` | language=webmethods detected |
+| **COBOL → PL/I** | COBOL programs, copybooks | Enterprise PL/I (z/OS) | `cobol-to-pli.md` | cobol files + target=PL/I |
 
 ## How Lanes Are Loaded
 

@@ -8,21 +8,21 @@ Prerequisite: Deep analysis must be complete for the project.
 /reverse-engineer status             -- Check generation progress
 /reverse-engineer view [chapter#]    -- View specific chapter (1-14)
 
-## Chapters
-1. System Overview & Processing Patterns
-2. Component Architecture & Module Dependencies
-3. Entry Points & API Surface
-4. Business Rules & Functional Specifications
-5. Data Architecture & Entity Model
-6. Database Architecture & SQL Patterns
-7. Processing Flow & Call Hierarchies
-8. Integration Architecture & External Systems
-9. Error Handling & Recovery Patterns
-10. Technology Stack & Platform Profile
-11. Performance & Scalability Characteristics
-12. Technical Debt & Complexity Assessment
-13. Non-Functional Requirements & Compliance
-14. Architecture Risks & Migration Gaps
+## Chapters (Arc42-based + RE enrichments)
+1. Introduction & System Context
+2. Constraints & Architecture Decisions
+3. Technology Landscape & Inventory
+4. Building Block View
+5. Entry Points & Invocation Surface
+6. Runtime View & Processing Flow
+7. Business Rules & Domain Logic
+8. Data Architecture & Persistence
+9. Integration Boundaries & External Contracts
+10. Cross-Cutting Concerns & Error Strategy
+11. Deployment View
+12. Quality Attributes & Performance Profile
+13. Risks, Technical Debt & Migration Readiness
+14. Glossary & Cross-References
 
 ## Flow
 
@@ -70,12 +70,12 @@ Prerequisite: Deep analysis must be complete for the project.
 4. If no chapter# specified:
    - Display table of contents:
      ```
-     Chapter  Title                                        Chars
-     -------  -------------------------------------------  ------
-     1        System Overview & Processing Patterns         4,521
-     2        Component Architecture & Module Dependencies  6,102
+     Chapter  Title                                            Chars
+     -------  ----------------------------------------------   ------
+     1        Introduction & System Context                      4,521
+     2        Constraints & Architecture Decisions               3,200
      ...
-     14       Architecture Risks & Migration Gaps           3,890
+     14       Glossary & Cross-References                        2,100
      ```
    - Ask user which chapter to view
 

@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  VALIDATED BOOMI PROCESS — Successfully pushed to Boomi API (componentId: 93bec710-c928-48b3-9d82-a6691df36701)
+  Use as structural reference for all generated process XML.
+
+  Pattern: Linear subprocess with Groovy scripts, process calls, and connector shapes.
+  Start: passthroughaction (subprocess). Stop: continue="true", empty dragpoints.
+  All branching in Groovy. No Decision/Branch/TryCatch shapes.
+-->
+<bns:Component xmlns:bns="http://api.platform.boomi.com/"
+               componentId=""
+               name="Gates-subprocess-processAccountCombinationData"
+               type="process"
+               folderId="Rjo4NTY5MjYw">
+  <bns:encryptedValues/>
+  <bns:description>Subprocess: Receives AccountCombination record, serializes to JSON, POSTs to Basware REST API, and updates Oracle batch tracking with success/failure status.</bns:description>
+  <bns:object>
+    <process xmlns="" allowSimultaneous="false" enableUserLog="true" processLogOnErrorOnly="false" purgeDataImmediately="false" stopProcessingIfZeroDocuments="true" updateRunDates="false" workload="general">
+      <shapes>
+        <shape image="start" name="shape1" shapetype="start" userlabel="" x="48.0" y="46.0">
+          <configuration>
+            <passthroughaction/>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape1.dragpoint1" toShape="shape2" x="257.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="dataprocess_icon" name="shape2" shapetype="dataprocess" userlabel="Serialize AccountCombination to JSON" x="273.0" y="46.0">
+          <configuration>
+            <dataprocess>
+              <step index="1" key="1" name="Custom Scripting" processtype="12">
+                <dataprocessscript language="groovy2" useCache="true">
+                  <script>import com.boomi.execution.ExecutionUtil
+import groovy.json.JsonBuilder
+import groovy.json.JsonSlurper
+
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) {
+    InputStream is = dataContext.getStream(i)
+    Properties props = dataContext.getProperties(i)
+    def slurper = new JsonSlurper()
+    def record = slurper.parse(is)
+    def payload = [:]
+    payload.externalCode = record.externalCode ?: ""
+    payload.text_1 = record.text_1 ?: ""
+    payload.companies = record.companies ?: []
+    def builder = new JsonBuilder(payload)
+    String jsonOutput = builder.toPrettyString()
+    is = new ByteArrayInputStream(jsonOutput.getBytes("UTF-8"))
+    dataContext.storeStream(is, props)
+}</script>
+                </dataprocessscript>
+              </step>
+            </dataprocess>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape2.dragpoint1" toShape="shape3" x="482.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="processcall_icon" name="shape3" shapetype="processcall" userlabel="Call getOAuthToken" x="498.0" y="46.0">
+          <configuration>
+            <processcall abort="true" processId="09783aed-4a72-4a03-b1db-e3493bc935d6" wait="true">
+              <parameters/>
+              <returnpaths/>
+            </processcall>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape3.dragpoint1" toShape="shape4" x="707.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="dataprocess_icon" name="shape4" shapetype="dataprocess" userlabel="Set Auth Header" x="723.0" y="46.0">
+          <configuration>
+            <dataprocess>
+              <step index="1" key="1" name="Custom Scripting" processtype="12">
+                <dataprocessscript language="groovy2" useCache="true">
+                  <script>import com.boomi.execution.ExecutionUtil
+String token = ExecutionUtil.getDynamicProcessProperty("accessToken")
+if (token == null || token.trim().isEmpty()) {
+    throw new Exception("OAuth token is null or empty.")
+}
+ExecutionUtil.setDynamicProcessProperty("authHeader", "Bearer " + token, false)
+ExecutionUtil.getBaseLogger().info("Authorization header set for Basware API call.")
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) {
+    InputStream is = dataContext.getStream(i)
+    Properties props = dataContext.getProperties(i)
+    dataContext.storeStream(is, props)
+}</script>
+                </dataprocessscript>
+              </step>
+            </dataprocess>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape4.dragpoint1" toShape="shape5" x="932.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="connectoraction_icon" name="shape5" shapetype="connectoraction" userlabel="POST AccountCombination to Basware" x="948.0" y="46.0">
+          <configuration>
+            <connectoraction actionType="SEND" allowDynamicCredentials="NONE" connectionId="0cd2cca3-368d-422a-9418-db046e849865" connectorType="officialboomi-X3979C-rest-prod" hideSettings="false" operationId="7469ca06-9c78-4f7d-bb30-69132624422f">
+              <parameters/>
+              <dynamicProperties>
+                <propertyvalue childKey="Authorization" key="requestHeaders" valueType="track">
+                  <trackparameter propertyId="dynamicdocument.authHeader"/>
+                </propertyvalue>
+              </dynamicProperties>
+            </connectoraction>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape5.dragpoint1" toShape="shape6" x="1157.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="dataprocess_icon" name="shape6" shapetype="dataprocess" userlabel="Parse Response Build Update Doc" x="1173.0" y="46.0">
+          <configuration>
+            <dataprocess>
+              <step index="1" key="1" name="Custom Scripting" processtype="12">
+                <dataprocessscript language="groovy2" useCache="true">
+                  <script>import com.boomi.execution.ExecutionUtil
+import groovy.json.JsonOutput
+
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) {
+    InputStream is = dataContext.getStream(i)
+    Properties props = dataContext.getProperties(i)
+    def httpStatus = props.getProperty("boomi.http.response.status") ?: "0"
+    def statusCode = httpStatus.toInteger()
+    def responseBytes = is.bytes
+    def responseStr = new String(responseBytes, "UTF-8")
+
+    String wmStatus, processedFlag, comments
+    int transactionStatus
+
+    if (statusCode &gt;= 200 &amp;&amp; statusCode &lt; 300) {
+        wmStatus = "C"
+        processedFlag = "Y"
+        comments = "Success"
+        transactionStatus = 1
+        ExecutionUtil.getBaseLogger().info("AccountCombination POST successful. HTTP " + statusCode)
+    } else {
+        wmStatus = "E"
+        processedFlag = "N"
+        comments = "HTTP " + statusCode + ": " + responseStr
+        if (comments.length() &gt; 500) comments = comments.substring(0, 500)
+        transactionStatus = 0
+        ExecutionUtil.getBaseLogger().severe("AccountCombination POST failed. " + comments)
+    }
+
+    def batchId = ExecutionUtil.getDynamicProcessProperty("dpp_batchId") ?: "0"
+
+    def updateDoc = [
+        WM_STATUS: wmStatus,
+        PROCESSED_FLAG: processedFlag,
+        COMMENTS: comments,
+        TRANSACTION_STATUS: transactionStatus,
+        BATCH_ID: batchId.toLong()
+    ]
+
+    def json = JsonOutput.toJson(updateDoc)
+    dataContext.storeStream(new ByteArrayInputStream(json.getBytes("UTF-8")), props)
+}</script>
+                </dataprocessscript>
+              </step>
+            </dataprocess>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape6.dragpoint1" toShape="shape7" x="1382.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="connectoraction_icon" name="shape7" shapetype="connectoraction" userlabel="UPDATE Batch Tracking" x="1398.0" y="46.0">
+          <configuration>
+            <connectoraction actionType="UPDATE" allowDynamicCredentials="NONE" connectionId="d182bdfc-34b6-49e4-b4ec-0d55785cf9a3" connectorType="officialboomi-X3979C-dbv2da-prod" hideSettings="false" operationId="6a50de30-927f-4db9-892a-68cdc519e6ac">
+              <parameters/>
+            </connectoraction>
+          </configuration>
+          <dragpoints>
+            <dragpoint name="shape7.dragpoint1" toShape="shape8" x="1607.0" y="56.0"/>
+          </dragpoints>
+        </shape>
+        <shape image="stop_icon" name="shape8" shapetype="stop" x="1623.0" y="46.0">
+          <configuration>
+            <stop continue="true"/>
+          </configuration>
+          <dragpoints/>
+        </shape>
+      </shapes>
+    </process>
+  </bns:object>
+  <bns:processOverrides/>
+</bns:Component>

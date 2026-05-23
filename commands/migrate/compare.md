@@ -125,14 +125,62 @@ Report structural fixes with instructions.
 
 Rewrite MIGRATION_ACCURACY.md with FIXED markers and revised score.
 
-## Step 6 — Persist to CodeLoom
+## Step 6 — Risk Cross-Reference (Mandatory)
 
-`codeloom_save_accuracy_report`: plan_id, overall_score, fixed_score, fixes_applied, fixes_pending, report_markdown, per_mvp breakdown.
+Cross-reference Chapter 14 risks from the reverse engineering doc against concrete migration evidence.
+
+1. Find reverse doc:
+   - Read `reverse_doc_id` from CHECKPOINT.md `## Reverse Engineering` section
+   - If not in checkpoint: `codeloom_list_reverse_docs(project_id)` → use latest completed doc
+   - If no reverse doc exists: print `⚠️ No reverse engineering doc found — risk cross-reference skipped` and continue to Step 7 (this shouldn't happen if init gate worked)
+
+2. Pull risks: `codeloom_get_reverse_doc(doc_id, chapter=14)` → parse risk table rows (area, description, severity)
+
+3. For each risk, cross-reference against Step 3's comparison evidence:
+   - Identify which migration output files and constructs address the risk
+   - Cite specific construct counts, architectural decisions, and verified patterns
+   - Classify:
+     - `✅ MITIGATED` — migration output directly addresses the risk with verified constructs
+     - `🔶 PARTIAL` — some aspects addressed, others need attention (list what's missing)
+     - `⚠️ OPEN` — risk not addressed by migration — requires action
+     - `🚫 ELIMINATED` — architecture change removed the risk category entirely
+
+4. Compute risk mitigation score: `addressed / total` (MITIGATED + ELIMINATED count as addressed)
+
+5. Append to `MIGRATION_ACCURACY.md` using this format:
+
+```markdown
+## Risk Cross-Reference
+
+Source: Reverse Engineering Doc Chapter 14 (<doc_id>)
+
+| Risk | Severity | Status | Evidence |
+|------|----------|--------|----------|
+| <area> | <sev> | <status> | <1-line summary citing files/constructs> |
+
+**Risk Score: X/Y addressed (Z%)**
+
+### Risk Details
+
+#### <Risk Area> (<Severity>) → <Status>
+- <specific evidence: files, construct counts, architectural decisions>
+- <what in the migration output proves this risk is handled>
+```
+
+**Scoring rules**:
+- High severity risks that are OPEN → flag prominently, recommend action items
+- PARTIAL risks → list exactly what's missing with file references
+- ELIMINATED risks → document the architectural decision that removed the category
+- Risk score feeds into the overall accuracy narrative but does NOT change the construct-level score
+
+## Step 7 — Persist to CodeLoom
+
+`codeloom_save_accuracy_report`: plan_id, overall_score, fixed_score, fixes_applied, fixes_pending, report_markdown, per_mvp breakdown, risk_score, risk_details.
 
 Update CHECKPOINT.md with accuracy section.
 
-Print: `→ Score: XX → YY/100 | Fixed: N | Manual: M`
+Print: `→ Score: XX → YY/100 | Fixed: N | Manual: M | Risks: X/Y addressed`
 
-## Step 7 — Dispatch to Refactor (if --refactor flag)
+## Step 8 — Dispatch to Refactor (if --refactor flag)
 
 If `--refactor` set (or called from `/migrate run`): invoke @refactor.md

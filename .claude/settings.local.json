@@ -26,7 +26,9 @@
       "Bash(rm -r /Users/bharath/.claude/orchestrator/)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(wc:*)"
+      "Bash(wc:*)",
+      "Bash(git push:*)",
+      "Skill(telegram:configure)"
     ]
   }
 }

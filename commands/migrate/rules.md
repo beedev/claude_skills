@@ -23,6 +23,20 @@
   - *Source*: Parallel agents chose different PK strategies (carddemo 2026-03-16)
   - *Hit count*: 1 | *Last triggered*: 2026-03-16
 
+## Gate: init/clustering
+
+- [ ] **R12: Cross-package stubs in Foundation MVP** — When lane detects external/cross-package dependencies (e.g., webMethods `active_calls` to other packages), generate interface stubs with documented I/O contracts and place them in MVP 0 (Foundation). Each stub MUST: (a) have input/output DPPs matching the caller's pipeline, (b) include the original qualified service name in comments, (c) compile so downstream MVPs can reference it. Never silently omit a cross-package call — stub it or document why it's excluded.
+  - *Source*: Invoice Transfer had 4 cross-package deps (getToken, createDefaultHeader, handleError, processInvoiceAcknowledgeData) — call trees terminated at package boundary without stubs (gates-invoice-transfer 2026-05-19)
+  - *Hit count*: 1 | *Last triggered*: 2026-05-19
+
+- [ ] **R13: Error handling parity for shared error handlers** — If source calls a cross-package error handler, generated Boomi process MUST include catcherrors shape. Catch path: Groovy(set dpp_errorMessage, dpp_sourceService) → processcall(handleError) → Stop(continue=false). A flat linear process omitting catcherrors when source has error handling is a BLOCKING defect.
+  - *Source*: processInvoiceAcknowledgeData generated without handleError (gates-invoice-acknowledge 2026-05-23)
+  - *Hit count*: 1 | *Last triggered*: 2026-05-23
+
+- [ ] **R14: Shared component IDs from registry** — Before generating Boomi XML, read `migration-output/shared-component-registry.json` or CHECKPOINT.md `## Shared Components`. Every processId, connectionId, and operationId for shared components must be resolved to real UUIDs. Empty string componentIds cause broken references at runtime.
+  - *Source*: postInvoiceAcknowledge had empty operationIds for 3 shared operations (gates-invoice-acknowledge 2026-05-23)
+  - *Hit count*: 1 | *Last triggered*: 2026-05-23
+
 ## Gate: run/compile
 
 - [ ] **R5: Foundation bootRun test** — For Foundation MVP (MVP 0) ONLY: after compile passes, also run the application (`bootRun` / `npm run dev`) to verify: Flyway migrations execute, Hibernate schema validation passes, application context loads, seed data accessible. Kill after successful startup. Compile cannot detect entity-schema mismatches.

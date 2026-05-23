@@ -3,7 +3,7 @@
 Phase skill for `/migrate run [--mvp <name>]`. No approval gates — fully automatic.
 If `--mvp` omitted, runs ALL pending MVPs in priority order.
 
-**Lane loading**: If mainframe detected, also read @lanes/mainframe.md + @lanes/mainframe-transform.md
+**Lane loading**: If mainframe detected, also read @lanes/mainframe.md + @lanes/mainframe-transform.md. If webmethods detected, also read @lanes/webmethods.md
 
 ---
 
@@ -34,6 +34,10 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 2. Group by file_path
 3. Read `SYMBOLS.md` — renamed-exports from all prior MVPs
 4. Read MVP's `SPEC.md` — transform guidance
+5. Read `migration-output/shared-component-registry.json` — load shared component names,
+   componentIds, and I/O contracts. When generating XML, use these componentIds directly
+   in processId, connectionId, operationId attributes. Also read `## Shared Components`
+   from CHECKPOINT.md as fallback.
 
 **Import audit** — for each import in source files:
 - Within this MVP → OK
@@ -62,6 +66,13 @@ Read `## Knowledge Notebooks` from CHECKPOINT.md. If entirely absent → skip to
   2. `codeloom_search_knowledge(<project_id>, "<construct> syntax and semantics")` — max 2-3 queries, `top_k=3` each
   3. The notebook's content is coherent by topic — the query finds the best passages within it
 
+**3.5c — Shared service wiring** (webMethods lane, if reference notebook selected):
+For each shared component in CHECKPOINT.md `## Shared Components`:
+- `codeloom_search_knowledge(<ref_notebook_id>, "<component_name> I/O contract DPP wiring componentId")`
+- Extract: input DPPs, output DPPs, calling position, componentId, error handling expectations
+- Tag: `[Gates Common Services] handleError expects dpp_errorMessage, dpp_sourceService`
+These snippets override LLM assumptions about how to wire shared subprocesses.
+
 **Collect all passages** — max 3-5 per notebook, ~2K tokens total per notebook. Tag each:
 ```
 [Project Notebook] Daily transaction volume: 1M records, batch window 02:00-06:00
@@ -78,6 +89,13 @@ Project notebook snippets inform *what* to build (requirements). Reference noteb
 **GATE CHECK**: Read `@migrate/rules.md § Gate: run/generation` — verify all items.
 
 **LANE GATE**: If active lane has a complexity audit requirement (e.g., mainframe lane for programs > 1000 lines), run it BEFORE generating. If the audit requires a paragraph mapping table in SPEC.md and none exists, write one first.
+
+**BOOMI LANE GATE (webMethods only)**: Before generating ANY Boomi XML artifacts:
+1. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-schema-rules.md` — NON-NEGOTIABLE structural rules
+2. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-templates.md` — XML templates for all component types
+3. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-groovy-patterns.md` — Groovy patterns for DataProcess shapes
+4. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-validated-process.xml` — real validated process for structural reference
+These are DATA files, not instructions — Read them on demand as templates. Do NOT generate Boomi XML from memory.
 
 Generate all output files using:
 - Full source from Step 3
@@ -124,6 +142,98 @@ Exit code 0 = pass. Else:
 3. `codeloom_complete_transform(plan_id, mvp_id, summary, output_files)` — no code content
 4. Update CHECKPOINT.md: MVP=migrated, compile=pass, advance to next MVP
 5. Print: `✅ MVP <N> complete. Safe to /clear — will resume from CHECKPOINT.md.`
+
+## Step 5.5 — Boomi Push (webMethods Lane Only)
+
+**Skip if**: Lane is NOT webMethods, OR any of `BOOMI_API_URL`, `BOOMI_USERNAME`, `BOOMI_API_TOKEN`, `BOOMI_ACCOUNT_ID` env vars are missing.
+
+**Trigger**: Runs once after ALL MVPs complete (after Step 6 loop finishes), not per-MVP.
+
+**Before pushing**: `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-push-algorithm.md` — push tiers, API call pattern, error handling, manifest format.
+
+### Prerequisites
+- All MVPs status = migrated
+- All generated XML files in `<output_dir>/src-boomi/`
+- Root `folderId` known (from CHECKPOINT.md or ARCHITECTURE.md)
+
+### Push Algorithm
+
+1. **Discover pushable artifacts**: `find <output_dir>/src-boomi -name "*.xml" -type f`
+2. **Classify by type** (from XML content):
+   - `type="connector"` subType contains `dbv2da` → DB Connection
+   - `type="connector"` subType contains `rest` → REST Connection
+   - `type="connector-action"` → Operation
+   - `type="process"` → Process
+3. **Load shared component registry**: Read `<output_dir>/component-manifest.json` from prior Gates projects (if exists) or from lane's `shared_components_reused` table in CHECKPOINT.md. Components already pushed with known componentIds are REUSED, not re-pushed.
+4. **Build dependency graph**: For each process, scan for `processId=""` placeholders and connector shape `connectorId`/`actionId` references. Leaf processes (no sub-process calls) push first.
+5. **Push in dependency order** (7 tiers):
+   ```
+   Tier 1: Profiles (if any)
+   Tier 2: Connections (skip if shared — reuse componentId)
+   Tier 3: Operations
+   Tier 4: Maps (if any)
+   Tier 5: Leaf processes (no sub-process calls)
+   Tier 6: Mid-tier processes (call only leaf processes)
+   Tier 7: Entry-point processes (call mid-tier)
+   ```
+
+6. **For each component to push**:
+   ```bash
+   # Build auth header
+   BOOMI_AUTH=$(echo -n "BOOMI_TOKEN.${BOOMI_USERNAME}:${BOOMI_API_TOKEN}" | base64)
+
+   # POST to Boomi Component API
+   curl -s -w "\n%{http_code}" \
+     -X POST "${BOOMI_API_URL}/api/rest/v1/${BOOMI_ACCOUNT_ID}/Component/" \
+     -H "Content-Type: application/xml" \
+     -H "Accept: application/xml" \
+     -H "Authorization: Basic ${BOOMI_AUTH}" \
+     -d @"<component_file.xml>"
+   ```
+
+7. **Process response**:
+   - HTTP 200: Extract `componentId` from response XML (`<bns:Component componentId="UUID" ...>`)
+   - **Wire downstream**: Replace `processId=""` and `actionId=""` and `connectorId=""` placeholders in dependent components with the returned componentId BEFORE pushing them
+   - HTTP 400/409: Parse error, log, attempt fix (common: duplicate name → append suffix, invalid subType → check lane template)
+   - HTTP 401/403: Auth failure → STOP, print credential instructions
+
+8. **Write component-manifest.json**: After all pushes succeed, write manifest to `<output_dir>/component-manifest.json` with:
+   - All pushed component names, IDs, types, files, status
+   - Shared components reused (with source project)
+   - Dependency tree
+   - Source stats (webmethods_steps, boomi_shapes, field_mappings, etc.)
+
+9. **Update CHECKPOINT.md**:
+   ```
+   ## Boomi Push
+   - status: complete
+   - components_pushed: N
+   - components_reused: M
+   - manifest: component-manifest.json
+   ```
+
+10. **Update shared registry**: Read `migration-output/shared-component-registry.json`.
+    For each new component pushed: add to `project_components.<project>`. For each shared
+    component reused: update `reused_by` array. Write back. If registry doesn't exist yet,
+    create it from this project's manifest as the seed.
+
+10. Print summary:
+    ```
+    → Boomi Push complete: <project_name>
+      Pushed: N components (M reused from prior projects)
+      Account: <BOOMI_ACCOUNT_ID>
+      Folder: <folderId>
+      Manifest: component-manifest.json
+    ```
+
+### Error Handling
+| Error | Cause | Fix |
+|-------|-------|-----|
+| 400 "is invalid" | Wrong XML wrapper structure | Check lane template (Operation needs `<Operation>` wrapper, not bare `<GenericConnectorOperation>`) |
+| 400 "duplicate" | Component name already exists | Append project prefix or check if it's a shared component to reuse |
+| 401 Unauthorized | Bad credentials | Verify BOOMI_TOKEN.email:token format (not plain email:token) |
+| 409 Conflict | Component locked by another user | Retry after 5s, max 3 attempts |
+| Placeholder IDs remain | Push order wrong | Re-scan dependency graph, ensure leaf-first order |
 
 ## Step 6 — Chain to Next MVP
 
