@@ -91,11 +91,12 @@ Project notebook snippets inform *what* to build (requirements). Reference noteb
 **LANE GATE**: If active lane has a complexity audit requirement (e.g., mainframe lane for programs > 1000 lines), run it BEFORE generating. If the audit requires a paragraph mapping table in SPEC.md and none exists, write one first.
 
 **BOOMI LANE GATE (webMethods only)**: Before generating ANY Boomi XML artifacts:
-1. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-schema-rules.md` — NON-NEGOTIABLE structural rules
-2. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-templates.md` — XML templates for all component types
-3. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-groovy-patterns.md` — Groovy patterns for DataProcess shapes
-4. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-validated-process.xml` — real validated process for structural reference
-These are DATA files, not instructions — Read them on demand as templates. Do NOT generate Boomi XML from memory.
+1. Resolve `<skill-path>` = `~/.claude/plugins/cache/boomi-companion/bc-integration/1.0.0/skills/boomi-integration`
+2. `Read: <skill-path>/references/BOOMI_THINKING.md` — NON-NEGOTIABLE development philosophy
+3. `Read: <skill-path>/references/components/process_component.md` — process XML structure
+4. Read component-specific reference for EACH artifact type being generated (see webmethods.md § Plugin Integration § Required Reading)
+5. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-groovy-patterns.md` — webMethods pub.* replacement patterns
+6. `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-validated-process.xml` — structural reference
 
 Generate all output files using:
 - Full source from Step 3
@@ -135,11 +136,34 @@ Exit code 0 = pass. Else:
 
 **Foundation MVP only**: After compile passes, also run the application (`bootRun` / `npm run dev`) to verify Flyway migrations, Hibernate schema validation, and seed data. Kill after successful startup.
 
+## Step 4.9 — Transform Completeness Gate
+
+**Every source file assigned to this MVP must be accounted for.** Before saving:
+
+1. Get MVP source files: query `functional_mvps.file_ids` for this MVP (these were assigned during init)
+2. Compare against output_files you generated
+3. For each source file with NO corresponding output artifact, classify as one of:
+   - **Dead code**: 0 steps, 0 calls, empty stub → add to CHECKPOINT.md "Dead Code" section
+   - **Config-only**: scheduling config, property files → document as "folded into [target component]"
+   - **Cross-package**: invokes/belongs to a different migration → document with package name
+   - **No target equivalent**: source platform concept with no target equivalent → document reason
+4. **All source files must be in one of**: output_files (migrated), dead code (excluded), or no-artifact (documented)
+5. If any source file is unaccounted for: STOP and resolve before proceeding
+
+Print reconciliation table:
+```
+Source files in MVP: N | Output artifacts: M | Excluded: K | Unaccounted: 0
+```
+
 ## Step 5 — Validate, Update Symbols, Save
 
 1. `codeloom_validate_output` — print warnings, don't pause
 2. Update SYMBOLS.md — replace placeholder for this MVP with actual renamed exports
-3. `codeloom_complete_transform(plan_id, mvp_id, summary, output_files)` — no code content
+3. `codeloom_complete_transform(plan_id, mvp_id, summary, output_files)` — no code content.
+   Each entry in `output_files` MUST include `source_path` set to the **`file_path`** returned by
+   `codeloom_get_source_unit` for the corresponding source unit — NOT the unit name. Example:
+   `{"file_path": "src/main/java/Foo.java", "language": "java", "source_path": "cbl/FOO.cbl"}`.
+   This enables the diff view to pair migrated files with their originals.
 4. Update CHECKPOINT.md: MVP=migrated, compile=pass, advance to next MVP
 5. Print: `✅ MVP <N> complete. Safe to /clear — will resume from CHECKPOINT.md.`
 
@@ -149,61 +173,58 @@ Exit code 0 = pass. Else:
 
 **Trigger**: Runs once after ALL MVPs complete (after Step 6 loop finishes), not per-MVP.
 
-**Before pushing**: `Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-push-algorithm.md` — push tiers, API call pattern, error handling, manifest format.
+**Pre-flight**: `bash <skill-path>/scripts/boomi-env-check.sh`
+
+### Credentials (.env)
+Plugin CLI tools require `.env` in the working directory (`pwd`). To avoid duplicating
+credentials across every project, keep ONE real `.env` at `migration-output/.env` and
+create a relative symlink in each project's workspace:
+```bash
+ln -s ../../.env <output_dir>/src-boomi/.env
+```
+The plugin's `load_env()` follows symlinks transparently. Never copy the file.
 
 ### Prerequisites
 - All MVPs status = migrated
-- All generated XML files in `<output_dir>/src-boomi/`
+- All generated XML files in `<output_dir>/src-boomi/` using plugin directory conventions
 - Root `folderId` known (from CHECKPOINT.md or ARCHITECTURE.md)
+- `<skill-path>` resolved (see BOOMI LANE GATE)
 
-### Push Algorithm
+### Push Workflow (Plugin CLI)
 
-1. **Discover pushable artifacts**: `find <output_dir>/src-boomi -name "*.xml" -type f`
-2. **Classify by type** (from XML content):
-   - `type="connector"` subType contains `dbv2da` → DB Connection
-   - `type="connector"` subType contains `rest` → REST Connection
-   - `type="connector-action"` → Operation
-   - `type="process"` → Process
-3. **Load shared component registry**: Read `<output_dir>/component-manifest.json` from prior Gates projects (if exists) or from lane's `shared_components_reused` table in CHECKPOINT.md. Components already pushed with known componentIds are REUSED, not re-pushed.
-4. **Build dependency graph**: For each process, scan for `processId=""` placeholders and connector shape `connectorId`/`actionId` references. Leaf processes (no sub-process calls) push first.
-5. **Push in dependency order** (7 tiers):
-   ```
-   Tier 1: Profiles (if any)
-   Tier 2: Connections (skip if shared — reuse componentId)
-   Tier 3: Operations
-   Tier 4: Maps (if any)
-   Tier 5: Leaf processes (no sub-process calls)
-   Tier 6: Mid-tier processes (call only leaf processes)
-   Tier 7: Entry-point processes (call mid-tier)
-   ```
-
-6. **For each component to push**:
+1. **Create project folder** (if needed):
    ```bash
-   # Build auth header
-   BOOMI_AUTH=$(echo -n "BOOMI_TOKEN.${BOOMI_USERNAME}:${BOOMI_API_TOKEN}" | base64)
-
-   # POST to Boomi Component API
-   curl -s -w "\n%{http_code}" \
-     -X POST "${BOOMI_API_URL}/api/rest/v1/${BOOMI_ACCOUNT_ID}/Component/" \
-     -H "Content-Type: application/xml" \
-     -H "Accept: application/xml" \
-     -H "Authorization: Basic ${BOOMI_AUTH}" \
-     -d @"<component_file.xml>"
+   bash <skill-path>/scripts/boomi-folder-create.sh "<ProjectName>" --parent-folder-id "<folderId>"
    ```
 
-7. **Process response**:
-   - HTTP 200: Extract `componentId` from response XML (`<bns:Component componentId="UUID" ...>`)
-   - **Wire downstream**: Replace `processId=""` and `actionId=""` and `connectorId=""` placeholders in dependent components with the returned componentId BEFORE pushing them
-   - HTTP 400/409: Parse error, log, attempt fix (common: duplicate name → append suffix, invalid subType → check lane template)
-   - HTTP 401/403: Auth failure → STOP, print credential instructions
+2. **Load shared component registry**: Read `migration-output/shared-component-registry.json`.
+   Components with existing componentIds are REUSED, not re-created.
 
-8. **Write component-manifest.json**: After all pushes succeed, write manifest to `<output_dir>/component-manifest.json` with:
-   - All pushed component names, IDs, types, files, status
-   - Shared components reused (with source project)
-   - Dependency tree
-   - Source stats (webmethods_steps, boomi_shapes, field_mappings, etc.)
+3. **Push in dependency order** (6 tiers):
+   ```
+   Tier 1: Profiles      → bash <skill-path>/scripts/boomi-component-create.sh <profile.xml>
+   Tier 2: Connections    → create OR reuse from registry (skip if shared componentId exists)
+   Tier 3: Operations     → create, wire connectionId from Tier 2
+   Tier 4: Maps           → create, wire fromProfileId/toProfileId from Tier 1
+   Tier 5: Leaf processes → create (no sub-process calls)
+   Tier 6: Entry processes → create (calls leaf processes via componentId)
+   ```
 
-9. **Update CHECKPOINT.md**:
+4. **After each create**: The CLI tool writes componentId back into the local XML file.
+   Read the updated file to extract the ID for wiring into downstream components.
+
+5. **For updates to existing components**: `bash <skill-path>/scripts/boomi-component-push.sh <file>`
+   (hash-based change detection, sync state management)
+
+6. **Write component-manifest.json**: After all pushes succeed, write manifest to
+   `<output_dir>/src-boomi/component-manifest.json` with all pushed component names, IDs, types, and dependency tree.
+
+7. **Update shared registry**: Read `migration-output/shared-component-registry.json`.
+   For each new component pushed: add to `project_components.<project>`.
+   For each shared component created: add to `shared_components` with componentId.
+   Write back.
+
+8. **Update CHECKPOINT.md**:
    ```
    ## Boomi Push
    - status: complete
@@ -212,28 +233,23 @@ Exit code 0 = pass. Else:
    - manifest: component-manifest.json
    ```
 
-10. **Update shared registry**: Read `migration-output/shared-component-registry.json`.
-    For each new component pushed: add to `project_components.<project>`. For each shared
-    component reused: update `reused_by` array. Write back. If registry doesn't exist yet,
-    create it from this project's manifest as the seed.
-
-10. Print summary:
-    ```
-    → Boomi Push complete: <project_name>
-      Pushed: N components (M reused from prior projects)
-      Account: <BOOMI_ACCOUNT_ID>
-      Folder: <folderId>
-      Manifest: component-manifest.json
-    ```
+9. Print summary:
+   ```
+   → Boomi Push complete: <project_name>
+     Pushed: N components (M reused from prior projects)
+     Account: <BOOMI_ACCOUNT_ID>
+     Folder: <folderId>
+     Manifest: component-manifest.json
+   ```
 
 ### Error Handling
 | Error | Cause | Fix |
 |-------|-------|-----|
-| 400 "is invalid" | Wrong XML wrapper structure | Check lane template (Operation needs `<Operation>` wrapper, not bare `<GenericConnectorOperation>`) |
-| 400 "duplicate" | Component name already exists | Append project prefix or check if it's a shared component to reuse |
-| 401 Unauthorized | Bad credentials | Verify BOOMI_TOKEN.email:token format (not plain email:token) |
-| 409 Conflict | Component locked by another user | Retry after 5s, max 3 attempts |
-| Placeholder IDs remain | Push order wrong | Re-scan dependency graph, ensure leaf-first order |
+| CLI "No such file" | Wrong skill-path | Re-resolve from SKILL.md location |
+| 400 "is invalid" | Wrong XML structure | Read plugin's component reference for correct structure |
+| 400 "duplicate" | Component name exists | Check if shared component to reuse, or append project prefix |
+| 401 Unauthorized | Bad credentials | Verify BOOMI_TOKEN.email:token format |
+| Placeholder IDs remain | Push order wrong | Re-scan dependency graph, ensure profiles-first order |
 
 ## Step 6 — Chain to Next MVP
 

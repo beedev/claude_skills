@@ -23,6 +23,10 @@
   - *Source*: Parallel agents chose different PK strategies (carddemo 2026-03-16)
   - *Hit count*: 1 | *Last triggered*: 2026-03-16
 
+- [ ] **R15: MAP component for field-heavy transformations** — When source has MAP steps with >5 field mappings (MAPCOPY/MAPSET operations), generate a Boomi MAP component with proper fromProfile/toProfile references — NOT a Groovy DataProcess. MAP components require: (1) source and target JSON Profiles pushed first with real componentIds, (2) field-level mappings using isMappable keys from profiles. Flattening MAPs to Groovy loses field traceability and Boomi GUI visibility.
+  - *Source*: Invoice transfer 62 MAP-COPY operations flattened to Groovy, 400 field mappings invisible in Boomi (gates-invoice-transfer 2026-05-23)
+  - *Hit count*: 2 | *Last triggered*: 2026-05-23
+
 ## Gate: init/clustering
 
 - [ ] **R12: Cross-package stubs in Foundation MVP** — When lane detects external/cross-package dependencies (e.g., webMethods `active_calls` to other packages), generate interface stubs with documented I/O contracts and place them in MVP 0 (Foundation). Each stub MUST: (a) have input/output DPPs matching the caller's pipeline, (b) include the original qualified service name in comments, (c) compile so downstream MVPs can reference it. Never silently omit a cross-package call — stub it or document why it's excluded.
@@ -31,11 +35,17 @@
 
 - [ ] **R13: Error handling parity for shared error handlers** — If source calls a cross-package error handler, generated Boomi process MUST include catcherrors shape. Catch path: Groovy(set dpp_errorMessage, dpp_sourceService) → processcall(handleError) → Stop(continue=false). A flat linear process omitting catcherrors when source has error handling is a BLOCKING defect.
   - *Source*: processInvoiceAcknowledgeData generated without handleError (gates-invoice-acknowledge 2026-05-23)
-  - *Hit count*: 1 | *Last triggered*: 2026-05-23
+  - *Hit count*: 2 | *Last triggered*: 2026-05-23
 
 - [ ] **R14: Shared component IDs from registry** — Before generating Boomi XML, read `migration-output/shared-component-registry.json` or CHECKPOINT.md `## Shared Components`. Every processId, connectionId, and operationId for shared components must be resolved to real UUIDs. Empty string componentIds cause broken references at runtime.
   - *Source*: postInvoiceAcknowledge had empty operationIds for 3 shared operations (gates-invoice-acknowledge 2026-05-23)
-  - *Hit count*: 1 | *Last triggered*: 2026-05-23
+  - *Hit count*: 2 | *Last triggered*: 2026-05-23
+
+## Gate: run/completeness
+
+- [ ] **R16: Transform completeness — every source file accounted for** — After generating output for an MVP, reconcile: every source file in `functional_mvps.file_ids` must map to either (a) an output artifact in output_files, (b) dead code in CHECKPOINT.md, or (c) a documented no-artifact exclusion with reason (empty stub, config-only, cross-package, no target equivalent). "Evaluate" is NOT a valid final state. Unaccounted source files silently deflate accuracy scores.
+  - *Source*: 4 active webMethods units (mapInvoiceLines, SchedulerService, 2 triggers) assigned to MVP but no output generated, left as "Evaluate" — discovered during post-push accuracy review (gates-invoice-transfer 2026-05-23)
+  - *Hit count*: 2 | *Last triggered*: 2026-05-23
 
 ## Gate: run/compile
 

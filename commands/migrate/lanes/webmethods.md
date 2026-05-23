@@ -5,24 +5,11 @@ to Dell Boomi AtomSphere integration platform.
 
 ## Reference Files (Read On Demand)
 
-Before generating ANY Boomi XML, you MUST Read the schema rules file:
-```
-Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-schema-rules.md
-```
-
-When generating Boomi components, Read the templates file for exact XML structure:
-```
-Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-templates.md
-```
+For all Boomi XML structure, component schemas, and push workflows, see **§ Boomi Companion Plugin Integration** below — the plugin is the primary authority.
 
 When writing Groovy scripts for DataProcess shapes, Read the patterns file:
 ```
 Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-groovy-patterns.md
-```
-
-During Step 5.5 (Boomi Push), Read the push algorithm:
-```
-Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-push-algorithm.md
 ```
 
 For structural reference of a validated process, Read:
@@ -49,6 +36,67 @@ Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-validated-process.xm
 | Pipeline variable | Process Property / DPP | Static → Process Property; dynamic → DPP |
 | pub.* services | Groovy scripts | See pub.* table in boomi-groovy-patterns.md |
 | Config service | Environment Extensions | Per-environment config |
+
+## Boomi Companion Plugin Integration (NON-NEGOTIABLE)
+
+The Boomi Companion plugin is the PRIMARY authority for all Boomi XML structure.
+This lane provides ONLY migration-specific knowledge:
+- Source→target mapping decisions (what webMethods concept becomes what Boomi concept)
+- Cross-package resolution and shared component wiring
+- Migration-specific Groovy patterns (pub.* replacements)
+- Error handling parity enforcement
+
+### Resolve Plugin Path
+At session start, resolve `<skill-path>`:
+```
+<skill-path> = ~/.claude/plugins/cache/boomi-companion/bc-integration/1.0.0/skills/boomi-integration
+```
+Verify: `ls <skill-path>/SKILL.md` must exist.
+
+### Required Reading Before Generating ANY Boomi XML
+1. `<skill-path>/references/BOOMI_THINKING.md` — development philosophy (ALWAYS read)
+2. `<skill-path>/references/components/process_component.md` — process XML structure (ALWAYS read)
+3. Component-specific reference for EACH artifact type being generated:
+   - JSON Profile: `<skill-path>/references/components/json_profile_component.md`
+   - MAP: `<skill-path>/references/components/map_component.md` + `map_component_functions.md`
+   - DB Connection: `<skill-path>/references/components/databasev2_connection_component.md`
+   - DB Operation: `<skill-path>/references/components/databasev2_connector_operation_component.md`
+   - REST Connection: `<skill-path>/references/components/rest_connection_component.md`
+   - REST Operation: `<skill-path>/references/components/rest_connector_operation_component.md`
+4. Step-specific reference for EACH step type used in processes:
+   - Try/Catch: `<skill-path>/references/steps/try_catch_step.md`
+   - Map Step: `<skill-path>/references/steps/map_step.md`
+   - Set Properties: `<skill-path>/references/steps/set_properties_step.md`
+   - Data Process: `<skill-path>/references/steps/data_process_step.md` + `data_process_groovy_step.md`
+   - Process Call: `<skill-path>/references/steps/process_call_step.md`
+   - Decision: `<skill-path>/references/steps/decision_step.md`
+   - DB Connector: `<skill-path>/references/steps/databasev2_connector_step.md`
+   - REST Connector: `<skill-path>/references/steps/rest_connector_step.md`
+
+### Profile-First Development (plugin philosophy)
+- Create JSON/XML profiles BEFORE creating MAP components
+- MAP components require `fromProfileId` and `toProfileId` as real pushed componentIds
+- Push profiles first, extract componentIds, then generate MAPs referencing them
+- Every Document Type in source (wm_record) → JSON Profile in Boomi
+
+### Push-as-you-go Workflow (replaces hand-rolled curl)
+Use plugin CLI tools:
+1. `bash <skill-path>/scripts/boomi-component-create.sh <file>` — blanks componentId, pushes, extracts ID, updates local XML
+2. `bash <skill-path>/scripts/boomi-component-push.sh <file>` — hash-based change detection for updates
+3. Push order: Profiles → Connections → Operations → Maps → Leaf Processes → Entry Processes
+4. After each push: componentId is written back into local XML by the CLI tool
+5. Wire downstream references using the returned componentId before pushing dependents
+
+### Workspace Organization (plugin convention)
+Output directory structure uses plugin's component-type identifiers:
+```
+src-boomi/
+├── profile.json/         ← JSON profiles
+├── connector-settings/   ← Connections
+├── connector-action/     ← Operations
+├── transform.map/        ← Maps
+└── process/              ← Processes
+```
 
 ## Flow Step → Boomi Shape Mapping
 
@@ -185,7 +233,11 @@ All cross-package stubs go in **Foundation MVP** (MVP 0) with:
 - [ ] NLS/locale settings preserved
 - [ ] Audit trail writes in error AND success paths
 - [ ] Backup/test services excluded
-- [ ] XML compliant (Read boomi-schema-rules.md to verify)
+- [ ] XML compliant (verify against plugin component references)
+- [ ] MAP components generated for field-heavy transforms (>5 mappings) — NOT flattened to Groovy
+- [ ] JSON Profiles created for all source document types (wm_record)
+- [ ] Profile-first: all MAP components have real fromProfileId/toProfileId (not empty)
+- [ ] Push uses plugin CLI tools (boomi-component-create.sh / boomi-component-push.sh)
 
 ## Error Handling Parity (NON-NEGOTIABLE)
 
@@ -195,7 +247,7 @@ If source flow service uses a cross-package error handler (handleError or equiva
    (b) processcall to handleError by componentId from registry/CHECKPOINT, (c) Stop(continue=false)
 3. Verify: grep XML for `shapetype="catcherrors"` — zero matches when source uses
    error handler = BLOCKING defect
-4. See boomi-templates.md for correct `catcherrors` XML structure (empty config, two dragpoints)
+4. See plugin reference `<skill-path>/references/steps/try_catch_step.md` for correct `catcherrors` XML structure (empty config, two dragpoints)
 
 ## Pre-Generation Shared Component Resolution
 
@@ -227,6 +279,3 @@ knowledge project and add it to the registry's `reference_notebooks` section.
 7. **Trigger dispatch** — Triggers dispatch via broker, not direct call. Becomes Start → Sub-Process pattern.
 8. **Try/Catch shapetype** — Boomi API uses `catcherrors` (NOT `trycatch`). Config `<catcherrors/>` must be EMPTY. Routing via shape dragpoints: first = try path, second = catch path.
 
-## Context7 Lookup Map
-
-When implementing, look up: `Dell Boomi Process components`, `Boomi Database Connector`, `Boomi HTTP Client Connector`, `Boomi Map shape`, `Boomi Flow Control`, `Boomi Process Properties`, `Groovy scripting Boomi`.
