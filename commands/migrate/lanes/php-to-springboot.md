@@ -1,0 +1,276 @@
+# Lane Knowledge: PHP (Laravel) → Java (Spring Boot)
+
+Framework-specific migration guidance for PHP applications — Laravel-first, with a dedicated section for legacy/procedural PHP (mixed HTML+PHP, include-based apps). CodeLoom is the knowledge source (AST/ASG/RAG via MCP); all transforms happen in Claude's context against the local codebase.
+
+## Detection Triggers
+
+- `codeloom_get_project_intel` → `file_breakdown` contains `php` (note: `detected_lanes` is registry-based and stays **empty** for PHP — detect from file_breakdown + markers below, same pattern as cobol-to-pli)
+- `composer.json` requiring `laravel/framework` (Laravel) or `artisan` file present
+- Directory markers: `app/Http/Controllers/`, `routes/web.php`, `routes/api.php`, `resources/views/*.blade.php`, `database/migrations/`
+- Unit markers: `#[Route]` annotations in unit metadata, `script` units with `is_procedural: true` (legacy)
+- Migration brief mentions "spring", "spring boot", "java"
+
+Confidence: php share > 30% + target mentions Spring → load this lane.
+
+## Frontend Strategy Gate (init Step 2 — MANDATORY before architecture)
+
+PHP apps are frequently view-coupled. The target frontend architecture is a **user decision**, not an LLM inference.
+
+**Coupling detection** (from CodeLoom intel):
+```
+blade_count = files matching resources/views/**/*.blade.php
+api_only    = routes/api.php exists AND blade_count == 0 AND no echo-HTML script units
+mixed_html  = script units with metadata.has_html == true (legacy pages)
+```
+
+| Detection result | Action |
+|------------------|--------|
+| `api_only` | **Skip the question.** Target = Spring Boot REST APIs only. Record `frontend_strategy: none (API-only)` in MIGRATION_BRIEF.md |
+| `blade_count > 0` OR `mixed_html` | **Ask the user** (AskUserQuestion, below) |
+
+**The question** (present during migration brief):
+
+> This PHP app serves coupled frontend+backend (N blade templates / M HTML-emitting pages). How should the Spring Boot target be structured?
+>
+> - **(A) Spring MVC + Thymeleaf** — keep frontend/backend coupled; blades become Thymeleaf templates; fastest parity, same deployment shape
+> - **(B) Spring Boot REST + React SPA** — decouple; blades become React components calling new REST endpoints; modernization, larger scope
+> - **(C) Spring Boot REST + Angular SPA** — decouple; blades become Angular components; same trade-offs as (B)
+
+**Record the choice**:
+- `MIGRATION_BRIEF.md` → `frontend_strategy: thymeleaf | react | angular | none`
+- `ARCHITECTURE.md` Migration Manifest rows:
+
+| Source Type | Strategy A | Strategy B/C |
+|-------------|-----------|--------------|
+| `blade_template` | Thymeleaf template ✅ Auto | SPA component + REST endpoint + DTO contract 🔍 Review |
+| `script` (has_html) | `@Controller` + Thymeleaf ✅ Auto | REST endpoint + SPA page 🔍 Review |
+| `routes/web.php` entry | `@Controller` (view-returning) ✅ | `@RestController` ✅ |
+
+- MVP clustering impact: Strategy B/C adds **REST contract first** (DTOs + endpoints land in backend MVPs), then **separate frontend MVPs** per feature area (see MVP Clustering Guidance).
+
+## CodeLoom Knowledge Base Integration
+
+CodeLoom is read-only intelligence. Use these at the noted steps:
+
+| MCP Tool | When | What it gives |
+|----------|------|---------------|
+| `codeloom_get_project_intel` | init Step 3 | `file_breakdown`, `source_type_inventory` (class/method/script/stored_procedure counts), ASG edge stats |
+| `codeloom_get_import_graph` | init Step 3 | use/require dependency graph → MVP clustering + Foundation detection (fan-in ≥ 3) |
+| `codeloom_get_source_unit` | run Step 3 | unit source + metadata: `parsed_params` (FQN types from php-analyzer bridge), `extends`, `implements`, `uses_traits`, `fields`, `thrown_exceptions`, `is_procedural`, `has_html` |
+| `codeloom_generate_reverse_doc` / `codeloom_get_reverse_doc` | init Step 5 | 14-chapter reverse engineering doc — Chapter 14 risks feed compare's risk cross-reference |
+| `codeloom_search_knowledge` | run Step 5 | project notebook (SOW, business rules, data models loaded by user — treat as **instructions**, not just context) + reference notebooks (Spring Boot/JPA semantics). Tag snippets `[notebook-name]` |
+| `codeloom_search_codebase` | any | RAG search when a construct's usage context is unclear |
+| ASG `calls_sp` edges (via unit detail) | init Step 3 | stored-procedure call inventory → JdbcTemplate/`@Procedure` work items |
+
+Reference notebooks to load before run (user loads into the project's paired Migration Notebook): Spring Boot 3 reference, Spring Data JPA guide, company coding standards, SOW/acceptance criteria. Notebook content **overrides LLM recall** when they conflict.
+
+## Core Transform Table — Routing & Controllers
+
+| Laravel Concept | Spring Boot Equivalent | Notes |
+|----------------|------------------------|-------|
+| `routes/web.php` `Route::get('/x', [C::class,'m'])` | `@GetMapping("/x")` on controller method | Strategy A: `@Controller` returning view name; B/C: `@RestController` |
+| `routes/api.php` entries | `@RestController` + `@RequestMapping("/api/...")` | Preserve the `/api` prefix unless brief says otherwise |
+| `#[Route('/x')]` PHP 8 attribute | `@RequestMapping("/x")` | Attribute args map 1:1 (path, methods) |
+| Route groups (`prefix`, `middleware`) | Class-level `@RequestMapping` + interceptor/Security config | Group middleware → see Middleware table |
+| Route model binding `fn (User $user)` | `@PathVariable Long id` + explicit service lookup | **Never** assume auto-fetch; add `findById().orElseThrow()` |
+| Controller (resource) | One `@RestController`, 7 verb methods | index→GET list, show→GET /{id}, store→POST, update→PUT/PATCH, destroy→DELETE |
+| FormRequest (`rules()`, `authorize()`) | DTO + Bean Validation + `@Valid` + BindingResult; `authorize()` → `@PreAuthorize` | See Validation Rules Map |
+| `request()->input('k')` / `$request->k` | `@RequestParam` / `@RequestBody` DTO field | Type it — no mixed bags |
+| `response()->json($x, 201)` | `ResponseEntity.status(201).body(dto)` | |
+| Redirects `redirect()->route('x')` | `"redirect:/x"` (A) or 3xx ResponseEntity (B/C) | |
+| `abort(404)` | `throw new ResponseStatusException(NOT_FOUND)` | Or domain exception + `@ControllerAdvice` |
+
+```php
+// routes/web.php
+Route::post('/users', [UserController::class, 'store'])->middleware('auth');
+```
+```java
+@RestController
+@RequestMapping("/users")
+public class UserController {
+    private final UserService userService;
+    public UserController(UserService userService) { this.userService = userService; }
+
+    @PostMapping
+    public ResponseEntity<UserResponse> store(@Valid @RequestBody CreateUserRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userService.create(request));
+    }
+}
+// 'auth' middleware → SecurityFilterChain: .requestMatchers(POST, "/users").authenticated()
+```
+
+## Core Transform Table — Eloquent → Spring Data JPA
+
+| Eloquent Concept | JPA Equivalent | Notes |
+|------------------|----------------|-------|
+| `class User extends Model` | `@Entity @Table(name="users")` | Table name: Laravel pluralizes by convention — make it explicit |
+| `$fillable` / `$guarded` | Explicit DTO→entity mapping in service | JPA has no mass-assignment; this is a **feature**, map field-by-field |
+| `$casts = ['active' => 'boolean']` | Typed fields / `@Convert` / `@Enumerated(EnumType.STRING)` | ASG `fields` metadata gives declared property types |
+| `$hidden` / `$appends` | Response DTO shaping (never expose entities) | |
+| `hasMany(Order::class)` | `@OneToMany(mappedBy="user")` | Default LAZY both sides; see Pitfall 5 |
+| `belongsTo(User::class)` | `@ManyToOne @JoinColumn(name="user_id")` | |
+| `belongsToMany(Role::class)` | `@ManyToMany @JoinTable(...)` | Pivot extra columns → dedicated join entity |
+| `morphTo()` / `morphMany()` | **No direct equivalent** — see Pitfall 1 | Single-table `@DiscriminatorColumn` or separate FK tables |
+| Query scopes `scopeActive($q)` | Repository method `findByActiveTrue()` or `Specification` | |
+| Accessors/mutators (`getXAttribute`) | Getters / `@Convert` / service-layer mapping | |
+| `SoftDeletes` trait | `@SQLDelete(sql="UPDATE ... SET deleted_at=now() ...")` + `@Where(clause="deleted_at IS NULL")` | Verify cascade semantics match |
+| `created_at`/`updated_at` | `@CreatedDate`/`@LastModifiedDate` + `@EnableJpaAuditing` | |
+| `Model::all()` / `find()` / `where()` | `JpaRepository<T, ID>` methods / derived queries | |
+| `DB::transaction(fn() => ...)` | `@Transactional` service method | `rollbackFor = Exception.class` when SP semantics demand |
+| Eager loading `with('orders')` | `@EntityGraph(attributePaths={"orders"})` or `JOIN FETCH` | Mandatory N+1 review — see Quality Gates |
+| Pagination `paginate(15)` | `Page<T>` + `Pageable` | |
+
+## Core Transform Table — Middleware, DI & Application Services
+
+| Laravel Concept | Spring Boot Equivalent | Notes |
+|----------------|------------------------|-------|
+| Middleware (`handle($req, $next)`) | `HandlerInterceptor` or `OncePerRequestFilter` | Order matters — preserve `$middleware` array order in interceptor registration |
+| `auth` / guards / Sanctum / Passport | Spring Security 6 `SecurityFilterChain` | Session guard → form login (A) or stateless JWT (B/C) |
+| Service container bindings (`bind`, `singleton`) | `@Bean` in `@Configuration` / `@Service` | Constructor injection only — no field `@Autowired` |
+| Service providers (`register`, `boot`) | `@Configuration` classes | `boot()` side effects → `@PostConstruct` or `ApplicationRunner` |
+| Facades (`Cache::`, `Log::`, `DB::`) | Injected beans (`CacheManager`, `Logger`, repository) | **Zero facades may survive** — static access is the #1 smell |
+| Jobs + queues (`dispatch()`) | `@Async` method / Spring `ApplicationEventPublisher` / message broker | Match original delivery guarantees; queued-with-retry → broker, fire-and-forget → `@Async` |
+| Scheduler (`Kernel::schedule`) | `@Scheduled(cron="...")` | Convert Laravel fluent schedule to cron expressions |
+| Events + listeners | `ApplicationEvent` + `@EventListener` | `ShouldQueue` listeners → `@Async @EventListener` |
+| Mail / notifications | `JavaMailSender` / dedicated service | chub: lookup current API before writing |
+| `Cache::remember(k, ttl, fn)` | `@Cacheable(cacheNames="k")` | TTL via cache manager config |
+| Traits (behavior mixins) | Composition: extract `@Component` collaborator or default interface methods | Bridge metadata `uses_traits` lists them per class |
+
+## Configuration & Environment
+
+| Laravel | Spring Boot |
+|---------|-------------|
+| `config/*.php` returning arrays | `application.yml` sections + `@ConfigurationProperties(prefix="...")` records |
+| `.env` + `env('KEY')` | `application.yml` placeholders `${KEY}` + environment variables |
+| `config('app.name')` | Injected `@ConfigurationProperties` bean (never `@Value` scattered) |
+| Per-env files (`.env.production`) | Spring profiles (`application-prod.yml`) |
+
+## Validation Rules Map (FormRequest → Bean Validation)
+
+| Laravel rule | Jakarta annotation |
+|--------------|--------------------|
+| `required` | `@NotNull` / `@NotBlank` (strings) |
+| `email` | `@Email` |
+| `max:255` / `min:3` | `@Size(max=255)` / `@Size(min=3)` |
+| `integer` / `numeric` | typed field + `@Digits` if needed |
+| `in:a,b` | enum-typed field or custom `@Pattern` |
+| `unique:users,email` | Service-layer check or custom validator (DB-dependent — NOT an annotation) |
+| `exists:users,id` | Service-layer `findById().orElseThrow()` |
+| `confirmed` | Cross-field custom validator on DTO |
+| `nullable` | No `@NotNull`; use `Optional`-friendly handling |
+| `date` / `after:today` | `LocalDate` typed + `@Future` |
+
+Custom rules / `withValidator` closures → `ConstraintValidator` implementations.
+
+## Blade Strategy Paths
+
+**Strategy A — Thymeleaf** (coupled parity):
+
+| Blade | Thymeleaf |
+|-------|-----------|
+| `@extends('layout')` + `@section` | Layout fragments: `th:replace="~{layout :: body}"` |
+| `@include('partials.x')` | `th:replace="~{partials/x}"` |
+| `{{ $var }}` | `th:text="${var}"` (escaped, same as blade) |
+| `{!! $html !!}` | `th:utext` — flag each one for XSS review |
+| `@foreach ($users as $u)` | `th:each="u : ${users}"` |
+| `@if` / `@unless` / `@empty` | `th:if` / `th:unless` |
+| `@csrf` | Spring Security auto-injects `_csrf` hidden input with `th:action` |
+| `@auth` / `@can` | `sec:authorize="isAuthenticated()"` / `hasAuthority(...)` |
+| `old('field')` + `@error` | `th:field` + `th:errors` with `BindingResult` model |
+
+**Strategy B/C — REST + SPA** (per blade template, produce three artifacts):
+1. **REST endpoint**: the controller method that previously rendered the blade now returns the view-model as JSON (`@RestController`)
+2. **DTO contract**: the blade's consumed variables become the response DTO — enumerate every `{{ }}` / `@foreach` source variable; that list IS the contract
+3. **Component skeleton**: React/Angular component fetching the endpoint; blade conditionals → component conditional rendering; forms → controlled components POSTing JSON (CSRF → token header or cookie-to-header)
+
+Frontend MVPs consume contracts only after the backend MVP exposing them compiles — REST contract first, always.
+
+## Raw SQL & Stored Procedures
+
+| PHP pattern | Spring equivalent |
+|-------------|-------------------|
+| `DB::select('select ...')` | Repository `@Query` (JPQL if entity-shaped, native if not) |
+| `$pdo->prepare("CALL usp_x(?)")` / `mysqli_query("CALL ...")` | `JdbcTemplate`/`SimpleJdbcCall` or `@Procedure` | 
+| Inline mysqli/PDO in pages (legacy) | Extract to `@Repository` class first, then map |
+
+Inventory comes from ASG `calls_sp` edges — every edge must appear in the work plan. If stored procedures are themselves being migrated, activate the `storedproc.md` lane alongside this one.
+
+## Database Migrations → Flyway
+
+- `database/migrations/*.php` (Schema builder) → `V{n}__description.sql` Flyway scripts
+- Order by Laravel migration timestamp prefix → Flyway version sequence
+- `database/seeders/` → `data.sql` / Flyway repeatable migrations (test data per brief)
+- Foundation MVP runs the app (`bootRun`) to validate Flyway + Hibernate `ddl-auto=validate` agree
+
+## Legacy / Procedural PHP (non-Laravel)
+
+CodeLoom marks these as `script` units (`metadata.is_procedural: true`, `has_html: true|false`). Treat each script as a use case, not a file copy.
+
+| Legacy pattern | Spring equivalent |
+|----------------|-------------------|
+| Mixed HTML+PHP page (`has_html`) | Strategy A: `@Controller` + Thymeleaf template; B/C: REST endpoint + SPA page |
+| `include`/`require` composition | Constructor-injected collaborators — the include graph (ASG `imports` edges) IS the dependency graph |
+| Global functions in included files | Utility `@Component`/`@Service` beans grouped by domain |
+| `$_GET['x']` / `$_POST['x']` | `@RequestParam` / `@ModelAttribute` DTO |
+| `$_SESSION` | `@SessionAttributes` (A) / stateless token claims (B/C) |
+| `$_FILES` | `MultipartFile` parameter |
+| `header('Location: x.php')` | `redirect:` or ResponseEntity 3xx |
+| Inline `mysqli_*`/`new PDO` per page | One shared `DataSource` + repositories — collapse duplicated connection code into Foundation |
+| `echo`-built HTML strings | Template/component per chosen strategy — never string-concatenate HTML in Java |
+| `die()`/`exit()` mid-page | Exceptions + `@ControllerAdvice` handlers |
+
+Page-to-endpoint naming: `report.php` → `ReportController` (`/report`). Querystring dispatch (`page.php?action=edit`) → separate handler methods per action value.
+
+## MVP Clustering Guidance
+
+- **Foundation (MVP 0)**: JPA entities + repositories (from Eloquent models), `application.yml` + `@ConfigurationProperties`, `SecurityFilterChain`, shared DTOs/mappers, Flyway baseline, exception handling (`@ControllerAdvice`). Importer fan-in ≥ 3 rule applies to traits/helpers too.
+- **Core domain MVPs**: controller+service+view slices grouped by route prefix or domain (users, orders, ...). Strategy A: blades ship in the same MVP as their controller. Strategy B/C: backend MVP ships REST contract; **paired frontend MVP** consumes it next.
+- **Integration MVPs**: jobs/queues, scheduler, mail, external API clients (chub before writing).
+- **Legacy scripts**: cluster by include-graph connectivity (ASG imports edges), not by directory.
+
+## Per-Phase Guidance
+
+**init**: Run the Frontend Strategy Gate before architecture reasoning. Migration Manifest must include per-source-type rows: `controller`, `eloquent_model`, `blade_template`, `script`, `stored_procedure`, `config`, `migration`, `formrequest`, `job`, `middleware`. Uncovered-file audit: `vendor/` is never migrated (composer deps → Maven/Gradle equivalents listed in ARCHITECTURE.md instead).
+
+**run**: GATE — read `frontend_strategy` from MIGRATION_BRIEF.md before generating any view/component artifact; blade transformed down the wrong path = re-migrate that MVP. Use bridge-enriched metadata (`parsed_params` FQN types, `uses_traits`, `thrown_exceptions`) for signatures instead of guessing from raw source. `composer.json` deps map to `pom.xml`/`build.gradle` once, in Foundation.
+
+**compare** (source-first): count per source file — routes defined, controller methods, Eloquent relations, blade variables consumed, validation rules, SP calls. Each must have a located target equivalent or an explicit Gap. Route parity table is mandatory: every `web.php`/`api.php`/`#[Route]` entry vs `@RequestMapping` inventory. Strategy B/C adds contract parity: blade consumed-variables vs response DTO fields.
+
+## Context7 Lookup Map
+
+When implementing, use Context7 to look up:
+- `Spring Boot 3 REST controllers` — `@RestController`, `@RequestMapping`, `ResponseEntity`
+- `Spring Data JPA` — repositories, derived queries, `@EntityGraph`, Specifications
+- `Spring Security 6` — `SecurityFilterChain` (lambda DSL — `WebSecurityConfigurerAdapter` is gone), JWT resource server
+- `Thymeleaf 3` — fragments, `th:field`, Spring Security dialect (Strategy A)
+- `React` / `Angular` — data fetching + form patterns (Strategy B/C)
+- `Flyway` — versioned migrations, Spring Boot integration
+
+## Quality Gate Checklist
+
+Before approving the transform phase, verify:
+- [ ] Route parity: every `routes/web.php` + `routes/api.php` + `#[Route]` entry maps to a `@RequestMapping`-family annotation (count them)
+- [ ] Every blade template accounted for per chosen strategy (Thymeleaf template OR component+endpoint+DTO triple)
+- [ ] Frontend strategy consistent across ALL MVPs — no mixed Thymeleaf/SPA output unless brief says hybrid
+- [ ] Eloquent relations preserved with explicit fetch strategy; N+1 reviewed (`@EntityGraph`/`JOIN FETCH` where `with()` existed)
+- [ ] Zero Laravel facades or static service access in generated Java — constructor injection everywhere
+- [ ] FormRequest rules fully mapped to Bean Validation (+ service-layer checks for `unique`/`exists`)
+- [ ] `DB::transaction` blocks → `@Transactional` with matching rollback semantics
+- [ ] All ASG `calls_sp` edges have a JdbcTemplate/`@Procedure` implementation
+- [ ] Auth guards/middleware → `SecurityFilterChain` with per-route rules matching original middleware groups
+- [ ] Soft-delete semantics preserved (`@SQLDelete` + `@Where`) where `SoftDeletes` trait existed
+- [ ] Config externalized: no hardcoded values that came from `.env`/`config/*.php`
+- [ ] Legacy scripts: every `script` unit migrated / marked dead / documented — include-graph collapsed into DI, no orphan globals
+
+## Common Pitfalls
+
+1. **Polymorphic relations (`morphTo`)**: no direct JPA equivalent. Choose `@DiscriminatorColumn` single-table or per-type FK tables — decide in ARCHITECTURE.md, never improvise per-MVP.
+2. **Magic methods (`__get`, `__call`)**: Eloquent attribute access is dynamic; the entity's real shape comes from migrations + ASG `fields` metadata, not from property declarations alone.
+3. **Associative arrays everywhere**: PHP passes shapeless arrays; Java needs typed DTOs. Define DTOs at boundaries (request, response, service I/O) — `Map<String,Object>` is a gap, not a migration.
+4. **`isset`/`empty`/falsy-coercion**: PHP treats `""`, `0`, `[]` as falsy. Java translation must be explicit (`Optional`, `StringUtils.hasText`) — blind `!= null` checks change behavior.
+5. **Eloquent lazy loading vs JPA**: Eloquent lazy-loads silently outside transactions; JPA throws `LazyInitializationException`. Audit every relation access in views/serializers — fetch eagerly into the DTO before the template/JSON layer.
+6. **Loose comparison (`==`)**: `"1" == 1` is true in PHP. Translate comparisons to type-aware `equals()`/`Objects.equals()` and verify business logic that relied on coercion.
+7. **Carbon → java.time**: timezone defaults differ (Laravel `app.timezone` config vs JVM default). Pin the zone in `application.yml` and use `ZonedDateTime`/`LocalDate` deliberately.
+8. **Route model binding silent 404s**: Laravel auto-404s when binding fails; replicate with `orElseThrow(() -> new ResponseStatusException(NOT_FOUND))`, not nullable returns.
+9. **Session-heavy flows in Strategy B/C**: flash messages, multi-step wizards, `$_SESSION` state don't translate to stateless REST — redesign as client state or short-lived server tokens, and say so in the SPEC.
+10. **Blade `{!! !!}` unescaped output**: each one is a potential XSS already; do not carry over via `th:utext`/`dangerouslySetInnerHTML` without flagging for review.
