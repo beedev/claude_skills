@@ -35,18 +35,21 @@ mixed_html  = script units with metadata.has_html == true (legacy pages)
 > - **(A) Spring MVC + Thymeleaf** — keep frontend/backend coupled; blades become Thymeleaf templates; fastest parity, same deployment shape
 > - **(B) Spring Boot REST + React SPA** — decouple; blades become React components calling new REST endpoints; modernization, larger scope
 > - **(C) Spring Boot REST + Angular SPA** — decouple; blades become Angular components; same trade-offs as (B)
+> - **(D) Spring Boot REST + Next.js SSR** — decouple; blades become Next.js pages/components calling new REST endpoints; SSR retained, so UX/SEO parity with server-rendered Blade is the closest of the decoupled paths
+
+If project documentation (TDD/architecture brief) names a frontend framework, mark that option **(Recommended)** when presenting — docs override default ordering.
 
 **Record the choice**:
-- `MIGRATION_BRIEF.md` → `frontend_strategy: thymeleaf | react | angular | none`
+- `MIGRATION_BRIEF.md` → `frontend_strategy: thymeleaf | react | angular | nextjs | none`
 - `ARCHITECTURE.md` Migration Manifest rows:
 
-| Source Type | Strategy A | Strategy B/C |
+| Source Type | Strategy A | Strategy B/C/D |
 |-------------|-----------|--------------|
 | `blade_template` | Thymeleaf template ✅ Auto | SPA component + REST endpoint + DTO contract 🔍 Review |
 | `script` (has_html) | `@Controller` + Thymeleaf ✅ Auto | REST endpoint + SPA page 🔍 Review |
 | `routes/web.php` entry | `@Controller` (view-returning) ✅ | `@RestController` ✅ |
 
-- MVP clustering impact: Strategy B/C adds **REST contract first** (DTOs + endpoints land in backend MVPs), then **separate frontend MVPs** per feature area (see MVP Clustering Guidance).
+- MVP clustering impact: Strategy B/C/D adds **REST contract first** (DTOs + endpoints land in backend MVPs), then **separate frontend MVPs** per feature area (see MVP Clustering Guidance).
 
 ## CodeLoom Knowledge Base Integration
 
@@ -68,7 +71,7 @@ Reference notebooks to load before run (user loads into the project's paired Mig
 
 | Laravel Concept | Spring Boot Equivalent | Notes |
 |----------------|------------------------|-------|
-| `routes/web.php` `Route::get('/x', [C::class,'m'])` | `@GetMapping("/x")` on controller method | Strategy A: `@Controller` returning view name; B/C: `@RestController` |
+| `routes/web.php` `Route::get('/x', [C::class,'m'])` | `@GetMapping("/x")` on controller method | Strategy A: `@Controller` returning view name; B/C/D: `@RestController` |
 | `routes/api.php` entries | `@RestController` + `@RequestMapping("/api/...")` | Preserve the `/api` prefix unless brief says otherwise |
 | `#[Route('/x')]` PHP 8 attribute | `@RequestMapping("/x")` | Attribute args map 1:1 (path, methods) |
 | Route groups (`prefix`, `middleware`) | Class-level `@RequestMapping` + interceptor/Security config | Group middleware → see Middleware table |
@@ -77,7 +80,7 @@ Reference notebooks to load before run (user loads into the project's paired Mig
 | FormRequest (`rules()`, `authorize()`) | DTO + Bean Validation + `@Valid` + BindingResult; `authorize()` → `@PreAuthorize` | See Validation Rules Map |
 | `request()->input('k')` / `$request->k` | `@RequestParam` / `@RequestBody` DTO field | Type it — no mixed bags |
 | `response()->json($x, 201)` | `ResponseEntity.status(201).body(dto)` | |
-| Redirects `redirect()->route('x')` | `"redirect:/x"` (A) or 3xx ResponseEntity (B/C) | |
+| Redirects `redirect()->route('x')` | `"redirect:/x"` (A) or 3xx ResponseEntity (B/C/D) | |
 | `abort(404)` | `throw new ResponseStatusException(NOT_FOUND)` | Or domain exception + `@ControllerAdvice` |
 
 ```php
@@ -125,7 +128,7 @@ public class UserController {
 | Laravel Concept | Spring Boot Equivalent | Notes |
 |----------------|------------------------|-------|
 | Middleware (`handle($req, $next)`) | `HandlerInterceptor` or `OncePerRequestFilter` | Order matters — preserve `$middleware` array order in interceptor registration |
-| `auth` / guards / Sanctum / Passport | Spring Security 6 `SecurityFilterChain` | Session guard → form login (A) or stateless JWT (B/C) |
+| `auth` / guards / Sanctum / Passport | Spring Security 6 `SecurityFilterChain` | Session guard → form login (A) or stateless JWT (B/C/D) |
 | Service container bindings (`bind`, `singleton`) | `@Bean` in `@Configuration` / `@Service` | Constructor injection only — no field `@Autowired` |
 | Service providers (`register`, `boot`) | `@Configuration` classes | `boot()` side effects → `@PostConstruct` or `ApplicationRunner` |
 | Facades (`Cache::`, `Log::`, `DB::`) | Injected beans (`CacheManager`, `Logger`, repository) | **Zero facades may survive** — static access is the #1 smell |
@@ -178,12 +181,18 @@ Custom rules / `withValidator` closures → `ConstraintValidator` implementation
 | `@auth` / `@can` | `sec:authorize="isAuthenticated()"` / `hasAuthority(...)` |
 | `old('field')` + `@error` | `th:field` + `th:errors` with `BindingResult` model |
 
-**Strategy B/C — REST + SPA** (per blade template, produce three artifacts):
+**Strategy B/C/D — REST + SPA/SSR** (per blade template, produce three artifacts):
 1. **REST endpoint**: the controller method that previously rendered the blade now returns the view-model as JSON (`@RestController`)
 2. **DTO contract**: the blade's consumed variables become the response DTO — enumerate every `{{ }}` / `@foreach` source variable; that list IS the contract
-3. **Component skeleton**: React/Angular component fetching the endpoint; blade conditionals → component conditional rendering; forms → controlled components POSTing JSON (CSRF → token header or cookie-to-header)
+3. **Component skeleton**: React/Angular/Next.js component fetching the endpoint; blade conditionals → component conditional rendering; forms → controlled components POSTing JSON (CSRF → token header or cookie-to-header)
 
-Frontend MVPs consume contracts only after the backend MVP exposing them compiles — REST contract first, always.
+**Next.js specifics (Strategy D)**:
+- Blade page → `app/` route rendered by a **server component** fetching the REST endpoint — SSR parity with Blade's server rendering
+- `@extends`/`@section` layout chains → Next.js nested layouts
+- Forms → server actions or client components POSTing JSON; `@csrf` → token header/cookie pattern
+- i18n-heavy apps (large `lang/` trees) → next-intl / i18n routing as the language-pack mapping target
+
+Frontend MVPs (React/Angular/Next.js per choice) consume contracts only after the backend MVP exposing them compiles — REST contract first, always.
 
 ## Raw SQL & Stored Procedures
 
@@ -208,11 +217,11 @@ CodeLoom marks these as `script` units (`metadata.is_procedural: true`, `has_htm
 
 | Legacy pattern | Spring equivalent |
 |----------------|-------------------|
-| Mixed HTML+PHP page (`has_html`) | Strategy A: `@Controller` + Thymeleaf template; B/C: REST endpoint + SPA page |
+| Mixed HTML+PHP page (`has_html`) | Strategy A: `@Controller` + Thymeleaf template; B/C/D: REST endpoint + SPA/SSR page |
 | `include`/`require` composition | Constructor-injected collaborators — the include graph (ASG `imports` edges) IS the dependency graph |
 | Global functions in included files | Utility `@Component`/`@Service` beans grouped by domain |
 | `$_GET['x']` / `$_POST['x']` | `@RequestParam` / `@ModelAttribute` DTO |
-| `$_SESSION` | `@SessionAttributes` (A) / stateless token claims (B/C) |
+| `$_SESSION` | `@SessionAttributes` (A) / stateless token claims (B/C/D) |
 | `$_FILES` | `MultipartFile` parameter |
 | `header('Location: x.php')` | `redirect:` or ResponseEntity 3xx |
 | Inline `mysqli_*`/`new PDO` per page | One shared `DataSource` + repositories — collapse duplicated connection code into Foundation |
@@ -224,7 +233,7 @@ Page-to-endpoint naming: `report.php` → `ReportController` (`/report`). Querys
 ## MVP Clustering Guidance
 
 - **Foundation (MVP 0)**: JPA entities + repositories (from Eloquent models), `application.yml` + `@ConfigurationProperties`, `SecurityFilterChain`, shared DTOs/mappers, Flyway baseline, exception handling (`@ControllerAdvice`). Importer fan-in ≥ 3 rule applies to traits/helpers too.
-- **Core domain MVPs**: controller+service+view slices grouped by route prefix or domain (users, orders, ...). Strategy A: blades ship in the same MVP as their controller. Strategy B/C: backend MVP ships REST contract; **paired frontend MVP** consumes it next.
+- **Core domain MVPs**: controller+service+view slices grouped by route prefix or domain (users, orders, ...). Strategy A: blades ship in the same MVP as their controller. Strategy B/C/D: backend MVP ships REST contract; **paired frontend MVP** consumes it next.
 - **Integration MVPs**: jobs/queues, scheduler, mail, external API clients (chub before writing).
 - **Legacy scripts**: cluster by include-graph connectivity (ASG imports edges), not by directory.
 
@@ -234,7 +243,7 @@ Page-to-endpoint naming: `report.php` → `ReportController` (`/report`). Querys
 
 **run**: GATE — read `frontend_strategy` from MIGRATION_BRIEF.md before generating any view/component artifact; blade transformed down the wrong path = re-migrate that MVP. Use bridge-enriched metadata (`parsed_params` FQN types, `uses_traits`, `thrown_exceptions`) for signatures instead of guessing from raw source. `composer.json` deps map to `pom.xml`/`build.gradle` once, in Foundation.
 
-**compare** (source-first): count per source file — routes defined, controller methods, Eloquent relations, blade variables consumed, validation rules, SP calls. Each must have a located target equivalent or an explicit Gap. Route parity table is mandatory: every `web.php`/`api.php`/`#[Route]` entry vs `@RequestMapping` inventory. Strategy B/C adds contract parity: blade consumed-variables vs response DTO fields.
+**compare** (source-first): count per source file — routes defined, controller methods, Eloquent relations, blade variables consumed, validation rules, SP calls. Each must have a located target equivalent or an explicit Gap. Route parity table is mandatory: every `web.php`/`api.php`/`#[Route]` entry vs `@RequestMapping` inventory. Strategy B/C/D adds contract parity: blade consumed-variables vs response DTO fields.
 
 ## Context7 Lookup Map
 
@@ -244,6 +253,7 @@ When implementing, use Context7 to look up:
 - `Spring Security 6` — `SecurityFilterChain` (lambda DSL — `WebSecurityConfigurerAdapter` is gone), JWT resource server
 - `Thymeleaf 3` — fragments, `th:field`, Spring Security dialect (Strategy A)
 - `React` / `Angular` — data fetching + form patterns (Strategy B/C)
+- `Next.js` — App Router, server components, server-side data fetching (Strategy D)
 - `Flyway` — versioned migrations, Spring Boot integration
 
 ## Quality Gate Checklist
@@ -272,5 +282,5 @@ Before approving the transform phase, verify:
 6. **Loose comparison (`==`)**: `"1" == 1` is true in PHP. Translate comparisons to type-aware `equals()`/`Objects.equals()` and verify business logic that relied on coercion.
 7. **Carbon → java.time**: timezone defaults differ (Laravel `app.timezone` config vs JVM default). Pin the zone in `application.yml` and use `ZonedDateTime`/`LocalDate` deliberately.
 8. **Route model binding silent 404s**: Laravel auto-404s when binding fails; replicate with `orElseThrow(() -> new ResponseStatusException(NOT_FOUND))`, not nullable returns.
-9. **Session-heavy flows in Strategy B/C**: flash messages, multi-step wizards, `$_SESSION` state don't translate to stateless REST — redesign as client state or short-lived server tokens, and say so in the SPEC.
+9. **Session-heavy flows in Strategy B/C/D**: flash messages, multi-step wizards, `$_SESSION` state don't translate to stateless REST — redesign as client state or short-lived server tokens, and say so in the SPEC. Next.js SSR adds a twist: server components must do auth-aware fetching (forward cookies/JWT server-side) — don't assume a browser-only auth context.
 10. **Blade `{!! !!}` unescaped output**: each one is a potential XSS already; do not carry over via `th:utext`/`dangerouslySetInnerHTML` without flagging for review.
