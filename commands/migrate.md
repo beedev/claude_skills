@@ -64,14 +64,16 @@ During init Step 3 and run Step 1, auto-detect and load lane sub-skills:
 | `vbnet_to_dotnetcore` OR vbnet | @lanes/vbnet.md | — |
 | `cobol_to_pli` OR {cobol} + target=PL/I | @lanes/cobol-to-pli.md | — |
 | `php_to_springboot` OR {php} + target mentions Spring | @lanes/php-to-springboot.md | — |
+| `mysql_to_postgres` OR mysql-dialect tables + target mentions Postgres | @lanes/mysql-to-postgres.md | — |
 
 **Algorithm**:
 1. Read `detected_lanes` from `codeloom_get_project_intel`
 2. Check `file_breakdown` for mainframe languages
 3. If target brief mentions "PL/I" or "PL1" and source is COBOL: load `cobol-to-pli` lane
 4. If `file_breakdown` contains php and target brief mentions "Spring" or "Java": load `php-to-springboot` lane (`detected_lanes` is registry-based and stays empty for PHP — detect from file_breakdown + composer.json/artisan/.blade.php markers)
-5. Load lanes with confidence > 0.3
-6. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2; php + stored procs for Laravel+MySQL SPs)
+5. If `table` units carry `dialect: mysql` (or DDL shows backticks/ENGINE=) and the target DB is PostgreSQL: load `mysql-to-postgres` lane
+6. Load lanes with confidence > 0.3
+7. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2; **php + mysql-to-postgres for Laravel+MySQL → Spring+PG**)
 
 ---
 

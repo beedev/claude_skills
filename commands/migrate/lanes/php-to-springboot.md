@@ -228,7 +228,75 @@ inline `<script>`). CodeLoom inventories this layer — use it, don't re-read by
 4. `ajax_calls` with `method: null` came from URL helpers — the HTTP verb lives in the route entry (`route_path` on the edge), trust that
 5. Multi-row inline editing (DataTables editor patterns) → explicit edit-state per row in the component; don't simulate the plugin
 
+## Auth: Laravel Guards → Keycloak + Spring Security
+
+When the target IdP is Keycloak (OIDC), the backend becomes an **OAuth2 Resource Server** — Laravel's session auth does not port, it gets replaced:
+
+| Laravel | Keycloak + Spring |
+|---------|-------------------|
+| `Auth::routes()` (login/register/reset controllers) | Keycloak realm flows — these controllers are NOT migrated as endpoints; mark `auth_scaffolding -> Keycloak` in the manifest |
+| `middleware('auth')` | `.anyRequest().authenticated()` / route rules on `SecurityFilterChain` + `oauth2ResourceServer(jwt)` |
+| Custom `RoleMiddleware` / role column checks | Realm/client roles → `@PreAuthorize("hasRole('...')")`; map the roles table → realm roles at import |
+| `Auth::user()` / `$request->user()` | `@AuthenticationPrincipal Jwt` / SecurityContext claims |
+| `users` table (bcrypt passwords) | **Keycloak user import — Laravel uses bcrypt and Keycloak supports imported bcrypt credentials: migrate hashes via Admin REST / partialImport JSON and users keep their passwords (NO forced reset)** |
+| Password reset / email verification flows | Keycloak built-in flows (SMTP config in realm) |
+| Session state / remember-me | Stateless JWT; SPA/SSR side uses oidc client (NextAuth/oidc-client-ts with Keycloak issuer) |
+| CSRF (`@csrf`, VerifyCsrfToken) | Disabled for stateless JWT APIs; SSR form posts use the framework's token pattern |
+
+Gate: every route's middleware list (from `routes` metadata) maps to an explicit SecurityFilterChain rule — no route silently loses protection. Local dev: Keycloak via docker compose + realm-export.json checked in.
+
+## Cloud Services (GCP target)
+
+Source Laravel apps are typically synchronous + S3; a GCP target adds redesign decisions — record them in ARCHITECTURE.md, don't improvise per-MVP:
+
+| Concern | Guidance |
+|---------|----------|
+| `Storage::disk('s3')` / flysystem | Spring Cloud GCP Storage (GCS) or S3 SDK per brief; pre-signed URL flows map to signed URLs — inventory `Storage::` call sites during transform |
+| Queues/events absent in source | Pub/Sub boundaries are NEW architecture (⚠️ User choice in manifest), not parity — propose only where the TDD names them |
+| Bulk/long-running controllers (e.g., 5K-LOC certificate/result generators) | Extract the pipeline into a worker module — Cloud Run job / Spring Batch; the web endpoint enqueues + reports status; never port a 10-minute request handler as-is |
+| Local file writes (`storage/`, `public/`) | Object storage; filesystem paths in code are a smell — flag each |
+| Scheduler (none in source) → Cloud Scheduler | Only if TDD adds scheduled jobs |
+
+## PHP Package → Java/Spring Equivalents (composer.json driven)
+
+| composer package | Java/Spring equivalent | Notes |
+|------------------|------------------------|-------|
+| `tcpdf` / `elibyy/tcpdf-laravel` / `setasign/fpdi` | OpenPDF / Apache PDFBox / iText (license check) | **Certificate generation = pixel-parity risk**: template coordinates don't port 1:1 — add a visual-diff gate on sample certificates |
+| `maatwebsite/excel` / `phpoffice/phpspreadsheet` | Apache POI (`SXSSFWorkbook` streaming) | Bulk uploads/exports: streaming mandatory per the 10K+ rows quality standard |
+| `captcha-com/laravel-captcha` | reCAPTCHA/hCaptcha (SPA widget + server-side verify) | Old image-captcha libs don't port; this is a swap |
+| `guzzlehttp/guzzle` | `RestClient` (Spring 6.1+) / `WebClient` | chub the current API before writing |
+| `league/flysystem-aws-s3-v3` | S3 SDK / Spring Cloud GCP Storage | See Cloud Services |
+| `laravel/ui` | nothing — auth scaffolding replaced by Keycloak | |
+| `fruitcake/laravel-cors` | `CorsConfigurationSource` bean | Origins from config, not code |
+| `doctrine/dbal` | Spring Data JPA / JdbcTemplate | Was used for schema ops — Flyway owns schema now |
+
+## Mail Templates (frontend strategy does NOT apply)
+
+Mailables and their blade templates stay **server-rendered** regardless of the chosen frontend strategy — never convert mail blades to SPA components:
+
+- `app/Mail/*` Mailables → `JavaMailSender` (or provider SDK per brief) + a `MailService`
+- `resources/views/mails/*.blade.php` → Thymeleaf/FreeMarker **email** templates (subject + HTML body); blade `{{ }}` vars become template model attributes — the consumed_vars list is still the contract
+- Mark mail blades in the Migration Manifest as `mail_template -> thymeleaf email template ✅` — EXCLUDE them from the blade tri-path counting
+- Inline styles/table layouts in mail HTML are intentional (email client compat) — port as-is, don't "modernize"
+- Gate: mailable count parity (every Mailable has a service method + template + trigger call site)
+
+## Localization (i18n)
+
+Multi-language apps (`resources/lang/{locale}/*.php` + `Localization` middleware):
+
+- Lang PHP arrays → backend: `messages_{locale}.properties` (MessageSource); SPA/SSR: JSON catalogs (next-intl / react-i18next / Angular i18n per strategy)
+- CodeLoom `i18n_keys` metadata (from `__()`/`trans()`/`@lang` across controllers + blades) is the **key-parity gate**: every referenced key exists in every shipped locale; report missing-per-locale
+- Laravel pluralization (`'apples' => 'apple|apples'`) → ICU plural syntax — not 1:1, convert deliberately
+- Locale resolution middleware → `LocaleResolver` + interceptor (backend) / i18n routing (Next.js)
+- Validation messages localize through the framework — wire MessageSource into Bean Validation
+
+## Inline Validation (no FormRequests)
+
+Legacy apps validate inline (`$request->validate([...])`, `Validator::make`). CodeLoom captures these as `validation_rules` metadata per method — use it as the DTO ground truth: each method's rules map to its request record's Bean Validation annotations (see Validation Rules Map). Gate: every method with `validation_rules` metadata has a DTO whose constraints cover every field rule (count them).
+
 ## Raw SQL & Stored Procedures
+
+CodeLoom captures every `DB::raw/select/statement` + `->whereRaw/selectRaw/...` literal as `raw_sql` metadata (with `mysql_functions` / `has_backticks` flags) — that list IS the conversion checklist; when the DB engine also changes, the mysql-to-postgres lane's function map applies to each entry.
 
 | PHP pattern | Spring equivalent |
 |-------------|-------------------|
@@ -277,7 +345,7 @@ Page-to-endpoint naming: `report.php` → `ReportController` (`/report`). Querys
 
 **run**: GATE — read `frontend_strategy` from MIGRATION_BRIEF.md before generating any view/component artifact; blade transformed down the wrong path = re-migrate that MVP. Use bridge-enriched metadata (`parsed_params` FQN types, `uses_traits`, `thrown_exceptions`) for signatures instead of guessing from raw source. `composer.json` deps map to `pom.xml`/`build.gradle` once, in Foundation.
 
-**compare** (source-first): count per source file — routes defined, controller methods, Eloquent relations, blade variables consumed, validation rules, SP calls. Each must have a located target equivalent or an explicit Gap. Route parity table is mandatory: every `web.php`/`api.php`/`#[Route]` entry vs `@RequestMapping` inventory. Strategy B/C/D adds contract parity: blade consumed-variables vs response DTO fields.
+**compare** (source-first): count per source file — routes defined, controller methods, Eloquent relations, blade variables consumed, validation rules, SP calls. Each must have a located target equivalent or an explicit Gap. Route parity table is mandatory: every `web.php`/`api.php`/`#[Route]` entry vs `@RequestMapping` inventory. Strategy B/C/D adds contract parity: blade consumed-variables vs response DTO fields. Additional parity gates from intel metadata: every `raw_sql` entry rewritten (engine-converted when mysql-to-postgres is active), every `validation_rules` field covered by a DTO constraint, `i18n_keys` present in every shipped locale, mailable count parity (mail templates excluded from the blade tri-path count).
 
 ## Context7 Lookup Map
 
@@ -289,6 +357,10 @@ When implementing, use Context7 to look up:
 - `React` / `Angular` — data fetching + form patterns (Strategy B/C)
 - `Next.js` — App Router, server components, server-side data fetching (Strategy D)
 - `Flyway` — versioned migrations, Spring Boot integration
+- `Spring Security OAuth2 Resource Server` + `Keycloak` — JWT validation, realm roles, user import (when Keycloak is the IdP)
+- `Spring Cloud GCP` — Pub/Sub, Storage (when GCP is the target platform)
+- `Apache POI` / `OpenPDF` — Excel streaming + PDF generation (package equivalence table)
+- `next-intl` — i18n routing + message catalogs (Strategy D, multi-locale apps)
 
 ## Quality Gate Checklist
 

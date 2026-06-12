@@ -15,7 +15,8 @@ Multiple lanes can be active simultaneously.
 | **SQL Server → PostgreSQL** | SQL Server, T-SQL | PostgreSQL, Cloud SQL | `sqlserver-to-postgres.md` | sql stored_procedures detected |
 | **Stored Proc → ORM** | Stored Procedures | Spring Data JPA / EF Core | `storedproc.md` | stored_procedure units detected |
 | **Struts → Spring Boot** | Apache Struts | Spring Boot | `struts.md` | struts config detected |
-| **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot 3 (+ Thymeleaf or React/Angular SPA) | `php-to-springboot.md` | php files + target mentions Spring |
+| **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot 3 (+ Thymeleaf or React/Angular/Next.js) | `php-to-springboot.md` | php files + target mentions Spring |
+| **MySQL → PostgreSQL** | MySQL/MariaDB schema + app SQL | PostgreSQL | `mysql-to-postgres.md` | table units dialect=mysql + target mentions Postgres |
 | **VB.NET → C#** | VB.NET, WebForms | C# ASP.NET Core MVC | `vbnet.md` | vbnet files detected |
 | **webMethods → Boomi** | webMethods IS (flow services, adapters, triggers) | Dell Boomi iPaaS | `webmethods.md` | language=webmethods detected |
 | **COBOL → PL/I** | COBOL programs, copybooks | Enterprise PL/I (z/OS) | `cobol-to-pli.md` | cobol files + target=PL/I |
