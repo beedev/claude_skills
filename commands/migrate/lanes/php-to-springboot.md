@@ -194,6 +194,40 @@ Custom rules / `withValidator` closures → `ConstraintValidator` implementation
 
 Frontend MVPs (React/Angular/Next.js per choice) consume contracts only after the backend MVP exposing them compiles — REST contract first, always.
 
+## jQuery → SPA/SSR Modernization (Strategy B/C/D)
+
+Legacy Laravel apps carry substantial behavior in jQuery (external `.js` + blade
+inline `<script>`). CodeLoom inventories this layer — use it, don't re-read by hand:
+
+**CodeLoom intel available**:
+- JS files produce `script` units (jQuery-style files with zero named declarations
+  are still ingested); metadata carries `ajax_calls`, `jquery_plugins`, `event_bindings`
+- Blade units carry the same keys for inline scripts — `{{ url('x') }}` /
+  `{{ route('name') }}` helper references are captured as endpoint refs (the
+  legacy bridge pattern: blade injects URLs into JS globals)
+- ASG `calls {via: "ajax"}` edges link JS/blade units → controller methods —
+  **this is the page's API contract**; cross-check against the route parity gate
+
+| jQuery pattern | Spring + SPA/SSR equivalent |
+|----------------|------------------------------|
+| `$.ajax/$.get/$.post` | Typed API client call (fetch/axios wrapper) to the migrated REST endpoint |
+| DataTables `serverSide: true` + `ajax:` | Table component (TanStack Table / Angular Material / Next.js server component) + paginated `Page<T>` endpoint |
+| jQuery Validate rules | react-hook-form/Formik + schema, or Angular reactive forms — **mirror the backend Bean Validation DTO**, one source of truth |
+| `select2` / `autocomplete` | react-select / MUI Autocomplete / Angular Material autocomplete; Google Places → official JS SDK loader |
+| `datepicker` / `datetimepicker` | Native `<input type=date>` or date-picker component; Carbon formats → ISO |
+| `.modal()` | Component-state-driven dialog (no DOM imperative calls) |
+| `$(document).ready(...)` | `useEffect`/`ngOnInit`/server-component fetch |
+| `.on('click', sel, fn)` delegation | Component event handlers; delegation lists → per-row handlers |
+| `$('#x').val()/.html()` DOM reads/writes | Component state — NEVER port direct DOM mutation |
+| CSRF meta-tag header | Token header/cookie pattern of the chosen stack |
+
+**Pitfalls**:
+1. Global state on `window`/jQuery objects → lift into component/page state or a store; hidden cross-file globals (blade defines, JS consumes) are the #1 breakage source — the captured endpoint refs expose them
+2. Inline `onclick=` handlers in blades don't appear in `.js` files — check blade `event_bindings` too
+3. jQuery animations/show-hide chains → CSS transitions/conditional rendering, not ported timers
+4. `ajax_calls` with `method: null` came from URL helpers — the HTTP verb lives in the route entry (`route_path` on the edge), trust that
+5. Multi-row inline editing (DataTables editor patterns) → explicit edit-state per row in the component; don't simulate the plugin
+
 ## Raw SQL & Stored Procedures
 
 | PHP pattern | Spring equivalent |
