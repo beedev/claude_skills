@@ -53,14 +53,16 @@ If project documentation (TDD/architecture brief) names a frontend framework, ma
 
 ## Backend Architecture Gate (init Step 2 — MANDATORY, after the Frontend Strategy Gate)
 
-The backend can land as a single Spring Boot app or as multiple services. Like the frontend choice, this is purely a **user decision** — always ASK, never infer or recommend. **Default = Monolith** (if the user gives no answer); Microservices is an additive opt-in that loads the `microservices-decomposition` lane.
+The backend can land as a single Spring Boot app or as multiple services. Like the frontend choice, this is a **user decision** — not inferred. **Default = Monolith** (if the user gives no answer); Microservices is an additive opt-in that loads the `microservices-decomposition` lane.
 
-**The question** (present during migration brief, right after the frontend choice — present both options neutrally, no recommendation):
+**The question** (present during migration brief, right after the frontend choice):
 
 > How should the Spring Boot backend be structured?
 >
 > - **(A) Monolithic Spring Boot** — one deployable, domain-organized packages in a single `src/`, one schema; fastest parity, simplest ops. *(default if unanswered)*
 > - **(B) Microservices** — per-service modules + databases, REST + async (Pub/Sub) boundaries, API gateway; independent scaling, larger scope. Loads the `microservices-decomposition` lane.
+
+If project documentation (TDD/architecture brief) names services or mandates microservices, mark **(B) (Recommended)** when presenting — docs override default ordering.
 
 **Record the choice**:
 - `MIGRATION_BRIEF.md` → `backend_architecture: monolith | microservices`
