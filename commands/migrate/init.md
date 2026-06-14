@@ -81,7 +81,7 @@ Generated: <date>
 Some lanes inject **architecture-strategy gates** here that tooling cannot infer — record each answer in `MIGRATION_BRIEF.md` and honor it in Step 4 (manifest) + Step 5 (clustering). They default safely if unanswered.
 - e.g., `php-to-springboot`: **Frontend Strategy Gate** (`frontend_strategy`: thymeleaf/react/angular/nextjs/none) and **Backend Architecture Gate** (`backend_architecture`: monolith/microservices).
 - If a gate selects an option that activates another lane (e.g., `backend_architecture: microservices` → load `@lanes/microservices-decomposition.md`), load it now so it shapes Step 3 intel-gathering, Step 4, and Step 5.
-- Auto-recommendation: if the project notebook / TDD names the option (a frontend framework, or specific services), mark it `(Recommended)`; docs override default ordering.
+- Each gate's own lane doc defines whether to present options neutrally or mark a `(Recommended)` default — follow the lane. (The Backend Architecture Gate is always a neutral user choice; no recommendation.)
 
 ## Step 2.5 — Reverse Engineering Pre-Analysis (Auto-Generate)
 
