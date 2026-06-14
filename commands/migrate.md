@@ -65,6 +65,7 @@ During init Step 3 and run Step 1, auto-detect and load lane sub-skills:
 | `cobol_to_pli` OR {cobol} + target=PL/I | @lanes/cobol-to-pli.md | — |
 | `php_to_springboot` OR {php} + target mentions Spring | @lanes/php-to-springboot.md | — |
 | `mysql_to_postgres` OR mysql-dialect tables + target mentions Postgres | @lanes/mysql-to-postgres.md | — |
+| `microservices-decomposition` — **gate-activated** (not file-detected): `backend_architecture: microservices` | @lanes/microservices-decomposition.md | — |
 
 **Algorithm**:
 1. Read `detected_lanes` from `codeloom_get_project_intel`
@@ -72,8 +73,9 @@ During init Step 3 and run Step 1, auto-detect and load lane sub-skills:
 3. If target brief mentions "PL/I" or "PL1" and source is COBOL: load `cobol-to-pli` lane
 4. If `file_breakdown` contains php and target brief mentions "Spring" or "Java": load `php-to-springboot` lane (`detected_lanes` is registry-based and stays empty for PHP — detect from file_breakdown + composer.json/artisan/.blade.php markers)
 5. If `table` units carry `dialect: mysql` (or DDL shows backticks/ENGINE=) and the target DB is PostgreSQL: load `mysql-to-postgres` lane
-6. Load lanes with confidence > 0.3
-7. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2; **php + mysql-to-postgres for Laravel+MySQL → Spring+PG**)
+6. If the Backend Architecture Gate records `backend_architecture: microservices`: load `microservices-decomposition` lane (gate-driven, not file-detected; if `monolith`, it stays inert and the app lane behaves as before)
+7. Load lanes with confidence > 0.3
+8. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2; **php + mysql-to-postgres + microservices-decomposition for Laravel+MySQL → Spring microservices + PG**)
 
 ---
 

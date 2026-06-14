@@ -51,6 +51,42 @@ If project documentation (TDD/architecture brief) names a frontend framework, ma
 
 - MVP clustering impact: Strategy B/C/D adds **REST contract first** (DTOs + endpoints land in backend MVPs), then **separate frontend MVPs** per feature area (see MVP Clustering Guidance).
 
+## Backend Architecture Gate (init Step 2 — MANDATORY, after the Frontend Strategy Gate)
+
+The backend can land as a single Spring Boot app or as multiple services. Like the frontend choice, this is a **user decision** — never inferred. **Default = Monolith** (the entire monolith path of this lane is unchanged); Microservices is an additive opt-in that loads the `microservices-decomposition` lane.
+
+**Recommendation signal** (from the project notebook, not the code):
+```
+codeloom_search_knowledge(project_notebook_id, "microservice service boundaries domain architecture")
+```
+- If the TDD / architecture brief **names services** (e.g., "Participant Service", "Certificate Service") or mandates microservices → mark **(B) (Recommended)**.
+- Else → present without a recommendation; Monolith is the safe default.
+
+**The question** (present during migration brief, right after the frontend choice):
+
+> How should the Spring Boot backend be structured?
+>
+> - **(A) Monolithic Spring Boot** — one deployable, domain-organized packages in a single `src/`, one schema; fastest parity, simplest ops. *(default)*
+> - **(B) Microservices** — per-service modules + databases, REST + async (Pub/Sub) boundaries, API gateway; independent scaling, larger scope. Loads the `microservices-decomposition` lane.
+
+If project documentation names services or mandates microservices, mark **(B) (Recommended)** — docs override the default ordering.
+
+**Record the choice**:
+- `MIGRATION_BRIEF.md` → `backend_architecture: monolith | microservices`
+- `ARCHITECTURE.md` Migration Manifest rows branch on the choice:
+
+| Source Type | Monolith (A) | Microservices (B) |
+|-------------|-------------|-------------------|
+| `controller` | `...essayevents.web` (single) ✅ Auto | per-service `...<service>.web` 🔍 Review |
+| `eloquent_model` → JPA | shared `...domain` ✅ Auto | owned by one service; cross-service refs → IDs + REST/event 🔍 Review |
+| `service_layer` | single `...service` ✅ Auto | per-service `...<service>.service` + inter-service clients 🔍 Review |
+| `routes` entry | one `SecurityFilterChain` ✅ Auto | API gateway routing + per-service chains 🔍 Review |
+| `stored_procedure` / raw SQL | shared data layer ✅ | owned by the data-owning service 🔍 Review |
+
+- MVP clustering impact: **Monolith** = single unified `src/` (current behavior — unchanged). **Microservices** = Foundation (shared contracts/events/config/gateway) → per-service MVPs → integration → frontend MVPs → tests (see the `microservices-decomposition` lane for the full clustering + contract-first rules).
+
+> **Monolith chosen → ignore everything microservices-specific in this lane and the decomposition lane; behave exactly as before.** The gate only ADDS the (B) branch.
+
 ## CodeLoom Knowledge Base Integration
 
 CodeLoom is read-only intelligence. Use these at the noted steps:
@@ -338,10 +374,11 @@ Page-to-endpoint naming: `report.php` → `ReportController` (`/report`). Querys
 - **Core domain MVPs**: controller+service+view slices grouped by route prefix or domain (users, orders, ...). Strategy A: blades ship in the same MVP as their controller. Strategy B/C/D: backend MVP ships REST contract; **paired frontend MVP** consumes it next.
 - **Integration MVPs**: jobs/queues, scheduler, mail, external API clients (chub before writing).
 - **Legacy scripts**: cluster by include-graph connectivity (ASG imports edges), not by directory.
+- **Microservices (backend_architecture = microservices)**: clustering switches from domain-packages-in-one-`src/` to one MVP **per service**; the `microservices-decomposition` lane owns those rules (Foundation = shared contracts/events/gateway, then per-service MVPs, contract-first).
 
 ## Per-Phase Guidance
 
-**init**: Run the Frontend Strategy Gate before architecture reasoning. Migration Manifest must include per-source-type rows: `controller`, `eloquent_model`, `blade_template`, `script`, `stored_procedure`, `config`, `migration`, `formrequest`, `job`, `middleware`. Uncovered-file audit: `vendor/` is never migrated (composer deps → Maven/Gradle equivalents listed in ARCHITECTURE.md instead).
+**init**: Run the Frontend Strategy Gate THEN the Backend Architecture Gate before architecture reasoning. If `backend_architecture = microservices`, load `@lanes/microservices-decomposition.md` and let it drive service identification + MVP clustering. Migration Manifest must include per-source-type rows: `controller`, `eloquent_model`, `blade_template`, `script`, `stored_procedure`, `config`, `migration`, `formrequest`, `job`, `middleware` (rows branch per backend choice). Uncovered-file audit: `vendor/` is never migrated (composer deps → Maven/Gradle equivalents listed in ARCHITECTURE.md instead).
 
 **run**: GATE — read `frontend_strategy` from MIGRATION_BRIEF.md before generating any view/component artifact; blade transformed down the wrong path = re-migrate that MVP. Use bridge-enriched metadata (`parsed_params` FQN types, `uses_traits`, `thrown_exceptions`) for signatures instead of guessing from raw source. `composer.json` deps map to `pom.xml`/`build.gradle` once, in Foundation.
 
