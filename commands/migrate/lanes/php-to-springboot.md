@@ -116,6 +116,9 @@ It drives **Foundation MVP (MVP 0)** build-file generation and the run-phase com
 | Compile gate | `./gradlew compileJava` | `mvn compile -q` |
 | Run (Foundation) | `./gradlew bootRun` | `mvn spring-boot:run` |
 | `composer.json` deps | map once in Foundation `build.gradle` | map once in Foundation `pom.xml` |
+| Wrapper | `gradlew` + `gradlew.bat` + `gradle/wrapper/gradle-wrapper.{jar,properties}` (pinned version) | `mvnw` + `mvnw.cmd` + `.mvn/wrapper/` (optional) |
+
+> **Gradle wrapper is mandatory output.** The Foundation MVP generates the Gradle **wrapper** (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` + `gradle-wrapper.properties` pinned to a Gradle version compatible with Spring Boot 3.3.x, e.g. Gradle 8.10). The project then builds with **only a JDK** — the wrapper downloads Gradle on first run, so no local/global Gradle install is ever needed. Every compile/run command uses `./gradlew …`, never a system `gradle`.
 
 > **run: GATE** — read `build_system` from `MIGRATION_BRIEF.md` before generating any build file or running the compile gate. Generating `pom.xml` when Gradle was chosen (or vice-versa) = re-do the Foundation MVP.
 
