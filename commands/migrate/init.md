@@ -79,7 +79,7 @@ Generated: <date>
 **Phase 2d — Lane Architecture Gates** (if the active lane defines them):
 
 Some lanes inject **architecture-strategy gates** here that tooling cannot infer — record each answer in `MIGRATION_BRIEF.md` and honor it in Step 4 (manifest) + Step 5 (clustering). They default safely if unanswered.
-- e.g., `php-to-springboot`: **Frontend Strategy Gate** (`frontend_strategy`: thymeleaf/react/angular/nextjs/none) and **Backend Architecture Gate** (`backend_architecture`: monolith/microservices).
+- e.g., `php-to-springboot`: **Frontend Strategy Gate** (`frontend_strategy`: thymeleaf/react/angular/nextjs/none), **Backend Architecture Gate** (`backend_architecture`: monolith/microservices), and **Build System Gate** (`build_system`: gradle/maven — default gradle; drives Foundation build-file generation + the compile gate).
 - If a gate selects an option that activates another lane (e.g., `backend_architecture: microservices` → load `@lanes/microservices-decomposition.md`), load it now so it shapes Step 3 intel-gathering, Step 4, and Step 5.
 - Auto-recommendation: if the project notebook / TDD names the option (a frontend framework, or specific services / a microservices mandate), mark it `(Recommended)` when presenting; docs override default ordering. The user still makes the final choice.
 
@@ -344,7 +344,7 @@ Ask:
 
 ## Step 7 — Save to CodeLoom DB + Write Artifacts
 
-1. `codeloom_save_plan(project_id, target_brief, target_stack_json, architecture_doc, discovery_doc, output_dir, migration_brief, target_manifest)` — include the confirmed migration manifest as JSON array
+1. `codeloom_save_plan(project_id, target_brief, target_stack_json, architecture_doc, discovery_doc, output_dir, migration_brief, target_manifest)` — include the confirmed migration manifest as JSON array. Carry the gate choices in `target_stack_json`, including `"build_system": "gradle|maven"` (default gradle), so the saved plan records the chosen build tool.
 2. `codeloom_save_mvps(plan_id, mvps[...])` — `{name, description, priority, source_file_paths, depends_on_names}`
 3. Write `SPEC.md` per MVP to `<output_dir>/<mvp-slug>/SPEC.md`
 4. Write `SYMBOLS.md` to `<output_dir>/SYMBOLS.md` with per-MVP placeholders

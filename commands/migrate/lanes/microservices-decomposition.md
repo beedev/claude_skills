@@ -36,7 +36,9 @@ Extract from the TDD: the service list, each service's responsibility, and any p
 Each service is an independent Spring Boot app that **internally follows `claude-instruction.md` verbatim** (layered Web→Service→Domain→Infra, DTOs, MapStruct, `@Transactional` on services, BaseEntity, etc.). The decomposition layer only adds what's *between* services.
 
 - Base package per service: `org.heartfulness.unifiedplatform.<service>` (e.g., `...participant`, `...certificate`).
-- One Maven/Gradle module per service (multi-module repo) OR repo-per-service per the brief; shared contracts in a `commons`/`contracts` module.
+- One build module per service (multi-module repo) OR repo-per-service per the brief; shared contracts in a `commons`/`contracts` module. Build layout follows the **Build System Gate** (`build_system` in MIGRATION_BRIEF.md):
+  - **Gradle (default)** — root `settings.gradle` lists every module (`include 'commons'`, `'api-gateway'`, `'<service>'`, …); root `build.gradle` holds shared config via `subprojects { … }` (Java/Spring plugins, repos, common deps, dependency-management BOM import); each service + `commons` + `api-gateway` has its own `build.gradle` (its deps + the Spring Boot plugin where it's an app). Foundation MVP (MVP 0) scaffolds `settings.gradle` + root `build.gradle` + the `commons`/gateway/discovery modules.
+  - **Maven** — parent `pom.xml` (`<packaging>pom</packaging>`, `<modules>`, `<dependencyManagement>` BOM import); each module a child `pom.xml` with `<parent>`. Foundation MVP scaffolds the parent + commons/gateway/discovery child poms.
 - Per-service `application.yml`, own Flyway (`db/migration` scoped to that service's schema), own `SecurityFilterChain`.
 - A service NEVER imports another service's entities/repositories — only its published DTOs/clients/events.
 

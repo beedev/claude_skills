@@ -80,6 +80,45 @@ If project documentation (TDD/architecture brief) names services or mandates mic
 
 > **Monolith chosen → ignore everything microservices-specific in this lane and the decomposition lane; behave exactly as before.** The gate only ADDS the (B) branch.
 
+## Build System Gate (init Step 2 — MANDATORY, after the Backend Architecture Gate)
+
+Spring Boot builds with either **Maven** or **Gradle**. This is a **user decision** — not inferred. **Default = Gradle** (current target standard); Maven is the explicit override.
+
+**Detection** (CodeLoom intel + docs):
+```
+gradle_* units (build.gradle/settings.gradle ingested) → Gradle signal
+xml_dependency units (pom.xml ingested)                → Maven signal
+TDD / brief names a build tool                         → mark it (Recommended)
+none                                                   → default Gradle
+```
+
+**The question** (present during the migration brief, right after the backend choice):
+
+> Which build system should the Spring Boot target use?
+>
+> - **(A) Gradle** — `build.gradle` (+ `settings.gradle` for multi-module); Spring Boot Gradle plugin; faster incremental builds, flexible tasks. *(default if unanswered)*
+> - **(B) Maven** — `pom.xml`; multi-module via parent `<modules>`; `spring-boot-maven-plugin`; declarative, widely supported.
+
+If project documentation names a build tool, mark that option **(Recommended)** — docs override the default.
+
+**Record the choice**:
+- `MIGRATION_BRIEF.md` → `build_system: gradle | maven`
+- `target_stack` (init Step 7) → `"build_system": "gradle"`
+
+It drives **Foundation MVP (MVP 0)** build-file generation and the run-phase compile gate:
+
+| Component | Gradle (default) | Maven |
+|-----------|------------------|-------|
+| Dependency file | `build.gradle` / `build.gradle.kts` | `pom.xml` |
+| Multi-module (microservices) | root `settings.gradle` `include`, per-service `build.gradle`, root `subprojects {}` | parent `pom.xml` `<modules>` + per-module child poms |
+| Spring Boot plugin | `id 'org.springframework.boot'` | `spring-boot-maven-plugin` |
+| Dependency mgmt (BOM) | `dependencyManagement { imports { mavenBom '...' } }` (or Spring dep-mgmt plugin) | `<dependencyManagement>` import scope |
+| Compile gate | `./gradlew compileJava` | `mvn compile -q` |
+| Run (Foundation) | `./gradlew bootRun` | `mvn spring-boot:run` |
+| `composer.json` deps | map once in Foundation `build.gradle` | map once in Foundation `pom.xml` |
+
+> **run: GATE** — read `build_system` from `MIGRATION_BRIEF.md` before generating any build file or running the compile gate. Generating `pom.xml` when Gradle was chosen (or vice-versa) = re-do the Foundation MVP.
+
 ## CodeLoom Knowledge Base Integration
 
 CodeLoom is read-only intelligence. Use these at the noted steps:
