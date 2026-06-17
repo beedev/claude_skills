@@ -15,7 +15,7 @@ Multiple lanes can be active simultaneously.
 | **SQL Server → PostgreSQL** | SQL Server, T-SQL | PostgreSQL, Cloud SQL | `sqlserver-to-postgres.md` | sql stored_procedures detected |
 | **Stored Proc → ORM** | Stored Procedures | Spring Data JPA / EF Core | `storedproc.md` | stored_procedure units detected |
 | **Struts → Spring Boot** | Apache Struts | Spring Boot | `struts.md` | struts config detected |
-| **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot 3 (+ Thymeleaf or React/Angular/Next.js) | `php-to-springboot.md` | php files + target mentions Spring |
+| **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot (current stable, via Spring Initializr) (+ Thymeleaf or React/Angular/Next.js) | `php-to-springboot.md` | php files + target mentions Spring |
 | **MySQL → PostgreSQL** | MySQL/MariaDB schema + app SQL | PostgreSQL | `mysql-to-postgres.md` | table units dialect=mysql + target mentions Postgres |
 | **Microservices Decomposition** | any monolith targeting Spring Boot | per-service Spring Boot + gateway + Pub/Sub | `microservices-decomposition.md` | **gate-activated**: `backend_architecture: microservices` (Backend Architecture Gate) |
 | **VB.NET → C#** | VB.NET, WebForms | C# ASP.NET Core MVC | `vbnet.md` | vbnet files detected |

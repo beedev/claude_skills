@@ -118,9 +118,41 @@ It drives **Foundation MVP (MVP 0)** build-file generation and the run-phase com
 | `composer.json` deps | map once in Foundation `build.gradle` | map once in Foundation `pom.xml` |
 | Wrapper | `gradlew` + `gradlew.bat` + `gradle/wrapper/gradle-wrapper.{jar,properties}` (pinned version) | `mvnw` + `mvnw.cmd` + `.mvn/wrapper/` (optional) |
 
-> **Gradle wrapper is mandatory output.** The Foundation MVP generates the Gradle **wrapper** (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` + `gradle-wrapper.properties` pinned to a Gradle version compatible with Spring Boot 3.3.x, e.g. Gradle 8.10). The project then builds with **only a JDK** — the wrapper downloads Gradle on first run, so no local/global Gradle install is ever needed. Every compile/run command uses `./gradlew …`, never a system `gradle`.
+> **Gradle wrapper is mandatory output.** The Spring Initializr skeleton (see the Target Platform Gate) ships the Gradle **wrapper** (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` + `gradle-wrapper.properties`) pinned to a Gradle version that matches the chosen Spring Boot release — so the project builds with **only a JDK** (the wrapper downloads Gradle on first run; no local/global Gradle install). Every compile/run command uses `./gradlew …`, never a system `gradle`.
 
 > **run: GATE** — read `build_system` from `MIGRATION_BRIEF.md` before generating any build file or running the compile gate. Generating `pom.xml` when Gradle was chosen (or vice-versa) = re-do the Foundation MVP.
+
+## Target Platform Gate (Spring Boot setup — generated via Spring Initializr)
+
+Spring Boot version, JDK, packaging, and config format **go stale if pinned** — never hardcode them. The Foundation (and each microservice) is **scaffolded by calling the Spring Initializr API** (`start.spring.io`), which always emits a current, internally-consistent skeleton: correct Boot version, a **matching Spring Cloud release train**, the build wrapper, and aligned plugin/BOM versions. The lane only collects the knobs + dependency list, then layers the CodeLoom-derived code into that skeleton.
+
+**The knobs** (ask during the migration brief; modern defaults; user overrides any):
+
+| Knob | Default | Options | Initializr param |
+|------|---------|---------|------------------|
+| Spring Boot version | **current latest stable** (never an EOL pin like 3.3.x) | any offered | `bootVersion` (**omit ⇒ latest**) |
+| Language | **Java** | java / kotlin / groovy | `language` |
+| JDK | **21 (LTS)** | 17 / 21 / 25 (≥ the Boot baseline) | `javaVersion` |
+| Packaging | **jar** | jar / war | `packaging` |
+| Build system | from Build System Gate (**gradle**) | gradle / maven | `type=gradle-project\|maven-project` |
+| Configuration | **YAML** | yaml / properties | *post-process (no Initializr param)* |
+
+**Record** in `MIGRATION_BRIEF.md`: `spring_boot_version` (or `latest`), `language`, `jdk`, `packaging`, `config_format` — and mirror into `target_stack`.
+
+**Scaffold command** (Foundation; per-service for microservices — see decomposition lane):
+```
+curl -fG https://start.spring.io/starter.zip \
+  -d type=gradle-project -d language=java -d javaVersion=21 -d packaging=jar \
+  -d groupId=<group> -d artifactId=<service> -d name=<service> -d packageName=<base.pkg> \
+  -d dependencies=web,data-jpa,validation,security,oauth2-resource-server,flyway,postgresql \
+  -o <service>.zip          # omit bootVersion ⇒ current latest stable
+```
+- **Microservices deps** by role: gateway → `cloud-gateway`; discovery → `cloud-eureka-server` (clients: `cloud-eureka`); central config → `cloud-config-server` / `cloud-config-client`; messaging → `cloud-stream` / GCP Pub/Sub. Initializr resolves the Spring Cloud train matching the chosen Boot version.
+- **config_format = yaml** (default): the zip ships `application.properties`; rename → `application.yml` (+ per-profile `application-<env>.yml`).
+- Pass `-d bootVersion=<v>` only if the user/TDD pinned one; otherwise omit for the current default.
+- Then **layer the CodeLoom-derived code** (JPA entities, repositories, REST controllers/DTOs, services, Flyway migrations from the schema, gateway routes, security config) into the generated skeleton — never hand-write the build files or wrapper.
+
+> If `start.spring.io` is unreachable at migrate-time, fall back to the Build System Gate table, defaulting the Boot version to the **latest stable** from `https://start.spring.io/metadata/client` — never an EOL pin.
 
 ## CodeLoom Knowledge Base Integration
 
@@ -136,7 +168,7 @@ CodeLoom is read-only intelligence. Use these at the noted steps:
 | `codeloom_search_codebase` | any | RAG search when a construct's usage context is unclear |
 | ASG `calls_sp` edges (via unit detail) | init Step 3 | stored-procedure call inventory → JdbcTemplate/`@Procedure` work items |
 
-Reference notebooks to load before run (user loads into the project's paired Migration Notebook): Spring Boot 3 reference, Spring Data JPA guide, company coding standards, SOW/acceptance criteria. Notebook content **overrides LLM recall** when they conflict.
+Reference notebooks to load before run (user loads into the project's paired Migration Notebook): Spring Boot reference (for the chosen version), Spring Data JPA guide, company coding standards, SOW/acceptance criteria. Notebook content **overrides LLM recall** when they conflict.
 
 ## Core Transform Table — Routing & Controllers
 
@@ -422,7 +454,7 @@ Page-to-endpoint naming: `report.php` → `ReportController` (`/report`). Querys
 ## Context7 Lookup Map
 
 When implementing, use Context7 to look up:
-- `Spring Boot 3 REST controllers` — `@RestController`, `@RequestMapping`, `ResponseEntity`
+- `Spring Boot REST controllers` — `@RestController`, `@RequestMapping`, `ResponseEntity`
 - `Spring Data JPA` — repositories, derived queries, `@EntityGraph`, Specifications
 - `Spring Security 6` — `SecurityFilterChain` (lambda DSL — `WebSecurityConfigurerAdapter` is gone), JWT resource server
 - `Thymeleaf 3` — fragments, `th:field`, Spring Security dialect (Strategy A)
