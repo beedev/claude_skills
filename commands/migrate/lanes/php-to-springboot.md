@@ -149,7 +149,7 @@ curl -fG https://start.spring.io/starter.zip \
 ```
 - **Microservices deps** by role: gateway → `cloud-gateway`; discovery → `cloud-eureka-server` (clients: `cloud-eureka`); central config → `cloud-config-server` / `cloud-config-client`; messaging → `cloud-stream` / GCP Pub/Sub. Initializr resolves the Spring Cloud train matching the chosen Boot version.
 - **config_format = yaml** (default): the zip ships `application.properties`; rename → `application.yml` (+ per-profile `application-<env>.yml`).
-- Pass `-d bootVersion=<v>` only if the user/TDD pinned one; otherwise omit for the current default.
+- Substitute **every gate choice** into the params (the command above shows defaults): `-d type=<gradle-project|maven-project>` (from Build System Gate), `-d language=<java|kotlin|groovy>`, `-d javaVersion=<17|21|25>`, `-d packaging=<jar|war>`. Pass `-d bootVersion=<v>` **only** if the user/TDD pinned one; otherwise **omit** it for the current latest stable.
 - Then **layer the CodeLoom-derived code** (JPA entities, repositories, REST controllers/DTOs, services, Flyway migrations from the schema, gateway routes, security config) into the generated skeleton — never hand-write the build files or wrapper.
 
 > If `start.spring.io` is unreachable at migrate-time, fall back to the Build System Gate table, defaulting the Boot version to the **latest stable** from `https://start.spring.io/metadata/client` — never an EOL pin.
