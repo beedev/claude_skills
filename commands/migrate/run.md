@@ -31,6 +31,13 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 ## Step 3 — Pull Source Units + Build Import Context
 
 1. For each unit_id in MVP: `codeloom_get_source_unit(unit_id)` → full source + file_path
+   - **Per-unit is the source of truth — it always returns FULL source.** Prefer it.
+   - If you instead pull a batch via `codeloom_get_compiled_context`, large units that
+     exceed the token budget are **not** silently dropped: they are listed in the response's
+     `deferred_units` array (and a `## DEFERRED UNITS` block in `context`). For **every**
+     deferred entry you **MUST** call `codeloom_get_source_unit(unit_id)` to fetch full
+     source before transforming that unit. **Never port a deferred unit from its signature
+     alone.** Use the exact `unit_id` from the table (not the qualified_name).
 2. Group by file_path
 3. Read `SYMBOLS.md` — renamed-exports from all prior MVPs
 4. Read MVP's `SPEC.md` — transform guidance
