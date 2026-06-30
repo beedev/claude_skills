@@ -31,6 +31,13 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 ## Step 3 — Pull Source Units + Build Import Context
 
 1. For each unit_id in MVP: `codeloom_get_source_unit(unit_id)` → full source + file_path
+   - **Per-unit is the source of truth — it always returns FULL source.** Prefer it.
+   - If you instead pull a batch via `codeloom_get_compiled_context`, large units that
+     exceed the token budget are **not** silently dropped: they are listed in the response's
+     `deferred_units` array (and a `## DEFERRED UNITS` block in `context`). For **every**
+     deferred entry you **MUST** call `codeloom_get_source_unit(unit_id)` to fetch full
+     source before transforming that unit. **Never port a deferred unit from its signature
+     alone.** Use the exact `unit_id` from the table (not the qualified_name).
 2. Group by file_path
 3. Read `SYMBOLS.md` — renamed-exports from all prior MVPs
 4. Read MVP's `SPEC.md` — transform guidance
@@ -127,6 +134,8 @@ Compile command by target stack:
 - **Java/Maven**: `mvn compile -q`
 - **.NET**: `dotnet build -q`
 
+> **Java build-system selection**: read `build_system` from `MIGRATION_BRIEF.md` — **Gradle (default)** → `./gradlew compileJava`; **Maven** → `mvn compile -q`. The generated build file must match the gate choice.
+
 **Pre-check**: Verify generated file count increased (`find src -name "*.java" | wc -l`). If count unchanged after generation, files may be in wrong directory.
 
 Exit code 0 = pass. Else:
@@ -134,7 +143,7 @@ Exit code 0 = pass. Else:
 2. Re-run (up to 3 rounds)
 3. If still failing: STOP chain. `codeloom_complete_transform` with status=failed. Update CHECKPOINT.md with blockers. Do not proceed.
 
-**Foundation MVP only**: After compile passes, also run the application (`bootRun` / `npm run dev`) to verify Flyway migrations, Hibernate schema validation, and seed data. Kill after successful startup.
+**Foundation MVP only**: After compile passes, also run the application (Java: `./gradlew bootRun` for Gradle | `mvn spring-boot:run` for Maven — per `build_system`; or `npm run dev`) to verify Flyway migrations, Hibernate schema validation, and seed data. Kill after successful startup.
 
 ## Step 4.9 — Transform Completeness Gate
 

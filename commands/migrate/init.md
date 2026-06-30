@@ -76,6 +76,13 @@ Generated: <date>
 - **Deployment**: <Q11>
 ```
 
+**Phase 2d — Lane Architecture Gates** (if the active lane defines them):
+
+Some lanes inject **architecture-strategy gates** here that tooling cannot infer — record each answer in `MIGRATION_BRIEF.md` and honor it in Step 4 (manifest) + Step 5 (clustering). They default safely if unanswered.
+- e.g., `php-to-springboot`: **Frontend Strategy Gate** (`frontend_strategy`: thymeleaf/react/angular/nextjs/none), **Backend Architecture Gate** (`backend_architecture`: monolith/microservices), **Build System Gate** (`build_system`: gradle/maven — default gradle), and **Target Platform Gate** (`spring_boot_version` default *latest*, `jdk` default 21, `packaging` default jar, `config_format` default yaml, `language` default java — the Foundation is scaffolded via the **Spring Initializr API**, so versions are never hardcoded and stay current).
+- If a gate selects an option that activates another lane (e.g., `backend_architecture: microservices` → load `@lanes/microservices-decomposition.md`), load it now so it shapes Step 3 intel-gathering, Step 4, and Step 5.
+- Auto-recommendation: if the project notebook / TDD names the option (a frontend framework, or specific services / a microservices mandate), mark it `(Recommended)` when presenting; docs override default ordering. The user still makes the final choice.
+
 ## Step 2.5 — Reverse Engineering Pre-Analysis (Auto-Generate)
 
 Always generate a reverse engineering doc before migration. The 14-chapter analysis is vectorized into the RAG index, so every `codeloom_search_codebase` call during transform generation returns structured architecture knowledge alongside raw code — better context produces better migrations.
@@ -206,7 +213,7 @@ After gathering:
 - If project notebook is empty → skip (no MCP call wasted)
 - If reference notebooks exist → `codeloom_search_knowledge(<ref_id>, "architecture patterns migration approach")` — inject reference guidance
 
-Read `MIGRATION_BRIEF.md` + intel from Step 3 + notebook passages. Produce architecture document covering:
+Read `MIGRATION_BRIEF.md` + intel from Step 3 + notebook passages. **Honor any lane architecture-gate choices** (Phase 2d) — e.g., `backend_architecture: microservices` makes the Migration Manifest per-service and adds a Service Catalog + Seam Report (per `@lanes/microservices-decomposition.md`); `monolith` keeps the single-`src/` manifest. Produce architecture document covering:
 
 **Enriched context**: If reverse engineering doc is available, architecture reasoning receives pre-analyzed knowledge about system patterns, component architecture, integration boundaries, error handling, and technology stack. If project notebook has content (SOW, data models), architecture decisions are grounded in actual project requirements rather than inferred from code alone.
 
@@ -257,6 +264,8 @@ Cluster based on:
 - Dependency order: independent first, orchestration last
 - Priority: Foundation -> Core Domain -> Integrations -> Orchestration -> Tests
 - Tests are a dedicated final MVP
+
+**Microservices mode** (`backend_architecture: microservices`): clustering is **one MVP per service** (from the Service Catalog), not domain-packages-in-one-`src/`. Foundation = shared contracts/events/gateway/config; then per-service MVPs ordered by the dependency DAG; contract-first (a consumer MVP waits for the producer's REST/event contract). `@lanes/microservices-decomposition.md` owns the full rules.
 
 **Asset-Strategy-Aware Clustering** (when asset_strategies exist):
 - `no_change` -> EXCLUDE from all MVPs
@@ -335,7 +344,7 @@ Ask:
 
 ## Step 7 — Save to CodeLoom DB + Write Artifacts
 
-1. `codeloom_save_plan(project_id, target_brief, target_stack_json, architecture_doc, discovery_doc, output_dir, migration_brief, target_manifest)` — include the confirmed migration manifest as JSON array
+1. `codeloom_save_plan(project_id, target_brief, target_stack_json, architecture_doc, discovery_doc, output_dir, migration_brief, target_manifest)` — include the confirmed migration manifest as JSON array. Carry the gate choices in `target_stack_json`, including `"build_system": "gradle|maven"` (default gradle) and the Target Platform knobs (`"spring_boot_version"` or `"latest"`, `"jdk"`, `"packaging"`, `"config_format"`, `"language"`), so the saved plan records the chosen build tool + platform.
 2. `codeloom_save_mvps(plan_id, mvps[...])` — `{name, description, priority, source_file_paths, depends_on_names}`
 3. Write `SPEC.md` per MVP to `<output_dir>/<mvp-slug>/SPEC.md`
 4. Write `SYMBOLS.md` to `<output_dir>/SYMBOLS.md` with per-MVP placeholders

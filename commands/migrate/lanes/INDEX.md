@@ -15,6 +15,9 @@ Multiple lanes can be active simultaneously.
 | **SQL Server → PostgreSQL** | SQL Server, T-SQL | PostgreSQL, Cloud SQL | `sqlserver-to-postgres.md` | sql stored_procedures detected |
 | **Stored Proc → ORM** | Stored Procedures | Spring Data JPA / EF Core | `storedproc.md` | stored_procedure units detected |
 | **Struts → Spring Boot** | Apache Struts | Spring Boot | `struts.md` | struts config detected |
+| **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot (current stable, via Spring Initializr) (+ Thymeleaf or React/Angular/Next.js) | `php-to-springboot.md` | php files + target mentions Spring |
+| **MySQL → PostgreSQL** | MySQL/MariaDB schema + app SQL | PostgreSQL | `mysql-to-postgres.md` | table units dialect=mysql + target mentions Postgres |
+| **Microservices Decomposition** | any monolith targeting Spring Boot | per-service Spring Boot + gateway + Pub/Sub | `microservices-decomposition.md` | **gate-activated**: `backend_architecture: microservices` (Backend Architecture Gate) |
 | **VB.NET → C#** | VB.NET, WebForms | C# ASP.NET Core MVC | `vbnet.md` | vbnet files detected |
 | **webMethods → Boomi** | webMethods IS (flow services, adapters, triggers) | Dell Boomi iPaaS | `webmethods.md` | language=webmethods detected |
 | **COBOL → PL/I** | COBOL programs, copybooks | Enterprise PL/I (z/OS) | `cobol-to-pli.md` | cobol files + target=PL/I |
@@ -22,6 +25,7 @@ Multiple lanes can be active simultaneously.
 ## How Lanes Are Loaded
 
 1. `/migrate init` Step 3: `codeloom_get_project_intel` returns `detected_lanes`
+   (lanes without a CodeLoom registry entry — e.g., PHP → Spring Boot — are detected skill-side from `file_breakdown` + repo markers instead)
 2. Lanes with confidence > 0.3 are activated
 3. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2)
 4. Each lane provides: transform tables, quality gates, per-MVP guidance, approval gates
