@@ -13,7 +13,7 @@ Multiple lanes can be active simultaneously.
 | **Mainframe Compare** | (sub-lane) | — | `mainframe-compare.md` | Loaded during `/migrate compare` |
 | **.NET Upgrade** | .NET Framework 4.6, ASP.NET Core 1.x-3.x | .NET 10 | `dotnet-upgrade.md` | csharp + old TFMs detected |
 | **SQL Server → PostgreSQL** | SQL Server, T-SQL | PostgreSQL, Cloud SQL | `sqlserver-to-postgres.md` | sql stored_procedures detected |
-| **Stored Proc → ORM** | Stored Procedures | Spring Data JPA / EF Core | `storedproc.md` | stored_procedure units detected |
+| **Stored Proc → ORM** | Stored Procedures, functions, triggers, views | Spring Data JPA / EF Core / Django / SQLAlchemy | `storedproc.md` | `stored_procedure`/`sql_function`/`trigger`/`view` units detected; branch on `unit_metadata.dialect` |
 | **Struts → Spring Boot** | Apache Struts | Spring Boot | `struts.md` | struts config detected |
 | **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot (current stable, via Spring Initializr) (+ Thymeleaf or React/Angular/Next.js) | `php-to-springboot.md` | php files + target mentions Spring |
 | **MySQL → PostgreSQL** | MySQL/MariaDB schema + app SQL | PostgreSQL | `mysql-to-postgres.md` | table units dialect=mysql + target mentions Postgres |
@@ -27,7 +27,7 @@ Multiple lanes can be active simultaneously.
 1. `/migrate init` Step 3: `codeloom_get_project_intel` returns `detected_lanes`
    (lanes without a CodeLoom registry entry — e.g., PHP → Spring Boot — are detected skill-side from `file_breakdown` + repo markers instead)
 2. Lanes with confidence > 0.3 are activated
-3. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2)
+3. Multiple lanes can be active (e.g., mainframe + stored procs for COBOL+DB2; or `storedproc` + an **engine** lane — `mysql-to-postgres` / `sqlserver-to-postgres` — co-activated by `unit_metadata.dialect` when the DB engine also changes)
 4. Each lane provides: transform tables, quality gates, per-MVP guidance, approval gates
 
 ## Adding a New Lane

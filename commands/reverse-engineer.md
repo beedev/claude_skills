@@ -93,5 +93,6 @@ All endpoints are under `/api/reverse-engineer/{projectId}/`:
 - Generation typically takes 2-5 minutes depending on codebase size
 - Each chapter is generated sequentially by the backend LLM pipeline
 - The backend uses deep analysis results + ASG data + source code to produce each chapter
+- SQL-aware chapters: when the project contains `.sql` units, **Chapter 8 (Data Architecture & Persistence)** incorporates table/FK relationships (ER) and proc→table read/write lineage, and **Chapter 6 (Runtime View)** incorporates the stored-procedure call graph (SP→SP edges). These derive from the SQL parser metadata (`reads_tables`/`writes_tables`, `foreign_keys`, `sp_calls`, `dialect`) and the SQL ASG edges — run `/migrate` `build-asg` first so the edges exist.
 - Re-generating overwrites the previous document (one active doc per project)
 - All 14 chapters are always generated; partial generation means the process is still running or failed
