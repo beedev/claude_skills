@@ -19,7 +19,8 @@ Four layers stack to produce the working environment. They are independent — i
 │  Layer 3: Harness (hooks + settings + MCP)                      │
 │  ~/.claude/hooks/orchestrator/*.sh                              │
 │  ~/.claude/settings.json (hook wiring, plugins, statusLine)     │
-│  ~/.claude/mcp.json (server registrations)                      │
+│  ~/.claude.json (MCP server registrations — managed by         │
+│   `claude mcp add` / `claude mcp list`)                         │
 ├─────────────────────────────────────────────────────────────────┤
 │  Layer 2: Skills + persona (this repo)                          │
 │  ~/.claude/CLAUDE.md  (persona)                                 │
@@ -247,35 +248,59 @@ Restart Claude Code after editing settings.json — hooks are loaded at session 
 
 ---
 
-## Step 7 — MCP servers (optional)
+## Step 7 — MCP servers
 
-MCP servers extend Claude with external tools. The harness itself doesn't require any, but several skills work better with them.
+MCP servers extend Claude with external tools. The harness itself doesn't require any, but several skills depend on them — `/migrate` and `/reverse-engineer` are the most important (they need CodeLoom).
 
-Add to `~/.claude/mcp.json` (or `~/.claude/settings.json` under `mcpServers`):
+**Important**: register MCP servers via the `claude mcp add` CLI, which writes to `~/.claude.json` (the actual config file). **Editing `~/.claude/mcp.json` by hand has no effect** — that path is read by older Claude Code versions and the proprietary CodeLoom `dev.sh setup-mcp` script, but it is **not** read by current Claude Code. If a tutorial or script tells you to edit `~/.claude/mcp.json`, treat it as outdated.
 
-### Recommended
+### CodeLoom (required for `/migrate` and `/reverse-engineer`)
 
-```json
-{
-  "mcpServers": {
-    "context7": {
-      "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp"]
-    },
-    "atlassian": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://mcp.atlassian.com/v1/sse"]
-    }
-  }
-}
+If your team runs a hosted CodeLoom instance with the MCP HTTP transport exposed (FastAPI mounts it at `/mcp` — see `codeloom/api/app.py`), register it at user scope so it works everywhere on this machine:
+
+```bash
+claude mcp add --transport http -s user codeloom https://your-codeloom-host.example.com/codeloom/mcp
 ```
 
-Context7 is referenced by `/orchestrate` when the task involves external libraries. Atlassian is optional — only if you use Jira/Confluence.
+Replace the URL with your team's endpoint. Verify:
 
-### Not portable
+```bash
+claude mcp list
+# Expect:
+#   codeloom: https://... (HTTP) - ✓ Connected
+```
 
-- **CodeLoom** — proprietary AST/ASG server that powers `/migrate` and `/reverse-engineer`. Not redistributable here.
-- **simple-ai-provenance** — used to capture session prompts into git commits via `sap-pr`. Set up separately if desired.
+The MCP becomes available without restarting the daemon for new sessions; existing Claude Code sessions started before the `add` need to be relaunched.
+
+**Multiple-scope warning**: if `claude mcp list` complains that `codeloom` is defined in multiple scopes with different endpoints, you have both a user-scope registration and a project-scope `.mcp.json` somewhere (the CodeLoom repo historically ships one with hard-coded local paths). Either align the endpoints in both, or remove one with `claude mcp remove codeloom -s project` (or `-s user`).
+
+### Other useful servers
+
+```bash
+# Context7 — referenced by /orchestrate when external libs are involved
+claude mcp add -s user context7 -- npx -y @upstash/context7-mcp
+
+# Atlassian — only if you use Jira/Confluence
+claude mcp add -s user atlassian -- npx -y mcp-remote https://mcp.atlassian.com/v1/sse
+```
+
+### `/migrate` namespace collision
+
+If your Claude Code install includes the Playwright migration skill (`~/.claude/skills/migrate/SKILL.md` — common, often comes from a plugin or marketplace), `/migrate` will resolve to that skill instead of this repo's CodeLoom command. Symptom: typing `/migrate status` loads the Cypress/Selenium-to-Playwright skill, not CodeLoom.
+
+Free the namespace by renaming the Playwright skill:
+
+```bash
+mv ~/.claude/skills/migrate ~/.claude/skills/migrate-to-playwright
+# Then edit ~/.claude/skills/migrate-to-playwright/SKILL.md, change:
+#   name: "migrate"   →   name: "migrate-to-playwright"
+```
+
+After the rename, `/migrate` resolves to the CodeLoom command, and the Playwright skill is still callable via the `Skill` tool with `skill="migrate-to-playwright"`.
+
+### Not redistributable here
+
+- **simple-ai-provenance** — captures session prompts into git commits via `sap-pr`. Set up separately if desired.
 
 ---
 
