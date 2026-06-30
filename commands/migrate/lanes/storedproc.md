@@ -1,6 +1,46 @@
 # Lane Knowledge: Stored Procedures → ORM
 
-Framework-specific migration guidance for stored procedure / JDBC-heavy code to modern ORM patterns.
+Framework-specific migration guidance for stored procedure / JDBC-heavy code to modern ORM patterns. CodeLoom is the knowledge source (SQL parser + sql_intel + ASG via MCP); all transforms happen in Claude's context against the parsed `.sql` units.
+
+---
+
+## Detection Triggers
+
+- `codeloom_get_project_intel` → `file_breakdown` contains `sql`, or `source_type_inventory` reports `stored_procedure` / `sql_function` / `trigger` / `view` / `table` units
+- `.sql` files with `CREATE PROCEDURE/FUNCTION/TRIGGER/VIEW` or application code carrying ASG `calls_sp` edges
+- Branch on `unit_metadata.dialect` (`tsql` | `mysql` | `postgres`/`plpgsql` | `oracle`/`plsql`): when the **engine** also changes, co-activate `mysql-to-postgres.md` or `sqlserver-to-postgres.md` alongside this lane — their function map rewrites each `raw_sql`/body literal
+- Migration brief mentions "spring", "JPA", "EF Core", ".NET", "Django", "ORM"
+
+If stored procedures are migrated as part of a PHP/Java/.NET app migration, this lane activates **alongside** the app lane (which owns app-side `calls_sp` work items).
+
+## CodeLoom Knowledge Base Integration
+
+CodeLoom is read-only intelligence. The SQL parser + `sql_intel` enrich every SQL unit; the ASG turns that metadata into edges. Use these as **ground truth** — do not re-derive by reading raw SQL by hand:
+
+| Signal (metadata / ASG) | Where | What it drives |
+|-------------------------|-------|----------------|
+| `dialect` | unit metadata | T-SQL/MySQL/PL-SQL/PL-pgSQL type map + whether to co-activate an engine lane |
+| `parameters[].direction` (`IN`/`OUTPUT`) | unit metadata | method signature; every `OUTPUT` param → return type / result DTO field (see OUT-param patterns below) |
+| `reads_tables` / `writes_tables` / `deletes_tables` | sql_intel (+ proc→table ASG `type_dep {via: reads\|writes\|deletes}`) | the entity set each SP needs; pure-reader SPs → `@Transactional(readOnly=true)` (JPA) / no-tracking query (EF); writers → mutating service method |
+| `sp_calls` + **SP→SP ASG `calls {via: sp_call}`** | unit metadata + ASG | the SP call graph → **migration ordering** (leaf SPs first, orchestrators last) |
+| `foreign_keys` + **table→table ASG `type_dep {via: foreign_key}`** | `table` unit metadata + ASG | JPA `@ManyToOne`/`@OneToMany` / EF Core navigation properties |
+| `columns` / `primary_key` | `table` unit metadata | `@Entity` field set + `@Id` strategy |
+| `trigger_table` + **trigger→table ASG `type_dep {via: trigger_on}`** | unit metadata + ASG | triggers are NOT procedures — map to JPA `@EntityListeners` lifecycle callbacks / EF Core `SaveChanges` interceptors / domain events (separate work item) |
+| `dynamic_sql` (`sp_executesql`/`EXEC()`/`EXECUTE IMMEDIATE`) | sql_intel | **cannot be statically transpiled** — flag for human review; map to Criteria API / conditional LINQ, never string concatenation |
+| `cursors` | sql_intel | cursor → set-based rewrite (`Page<T>` / `IAsyncEnumerable<T>`); see cursor patterns below |
+| `transaction` / `error_handling` | sql_intel | `@Transactional` boundary + rollback rules; `RAISERROR`/`THROW` → exception mapping |
+| `cyclomatic_complexity` | sql_intel | migration risk / review-effort ranking; high-complexity SPs get extra test coverage |
+| `is_deprecated` | unit metadata | drop candidates — confirm with user, do not migrate dead procedures |
+| `codeloom_get_source_unit` | run | full SP body + all metadata above |
+| `codeloom_search_codebase` | any | RAG search when an SP's call context is unclear |
+
+### Migration Ordering from the SP Call Graph
+
+The SP→SP edges (`calls {via: sp_call}`) are a dependency DAG. Migrate **leaf** procedures (no outgoing `sp_call`) first, then their callers, finishing with top-level orchestrators. Generate the `sp_callgraph` diagram (`codeloom` diagrams) to visualize it. A cycle in the call graph is a smell — surface it as a risk before transforming.
+
+### Data-Lineage / Blast-Radius Gate
+
+Before transforming a table or an SP, run the table's **blast-radius** (`/graph/blast-radius/{table_unit_id}` — incoming `type_dep` edges) to answer "if this table changes, which SPs / FKs break". The `data_lineage` diagram (proc→table reads/writes) and the `er` diagram (tables + FKs) make the data surface explicit. Parity gate at `compare`: every `reads_tables`/`writes_tables` entry must have a mapped entity, and every SP→SP edge must have a corresponding service-to-service or method call in the target.
 
 ---
 
