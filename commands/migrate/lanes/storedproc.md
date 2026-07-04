@@ -31,12 +31,23 @@ CodeLoom is read-only intelligence. The SQL parser + `sql_intel` enrich every SQ
 | `transaction` / `error_handling` | sql_intel | `@Transactional` boundary + rollback rules; `RAISERROR`/`THROW` → exception mapping |
 | `cyclomatic_complexity` | sql_intel | migration risk / review-effort ranking; high-complexity SPs get extra test coverage |
 | `is_deprecated` | unit metadata | drop candidates — confirm with user, do not migrate dead procedures |
+| `fn_calls` + **ASG `calls {via: fn_call}`** | unit metadata + ASG | scalar/TVF invocation graph — functions become target-language helpers/services; missing-function detection depends on this |
+| `commented_sp_calls` / `commented_fn_calls` | unit metadata | call sites that exist only in commented code — completeness signal (the object belongs to the codebase) but NEVER an edge or a work item by itself |
+| `dynamic_sql_refs` | unit metadata | objects referenced only inside string literals (execute via `EXEC(@s)`/`sp_executesql`) — runtime-assembled calls; verify at migration time |
+| `doc_comment` (`description`/`documented_tables`/`doc_date`) | unit metadata | the author's documented intent — use as ground truth for service naming/javadoc; diff `documented_tables` vs detected lineage to catch drift |
+| `lock_hints` (NOLOCK counts etc.) | sql_intel | dirty-read tolerance per proc → isolation-level / `@Transactional(isolation=…)` decisions in the target |
+| `error_handling.error_var_checks`/`rowcount_checks`/`return_codes` | sql_intel | legacy (pre-TRY/CATCH) error style — map @@ERROR/@@ROWCOUNT checks + RETURN codes to exceptions/result types |
+| `xml_processing` (OPENXML/sp_xml_preparedocument) | sql_intel | XML-shredding input parsing → DTO/JSON binding rewrite in the target |
 | `codeloom_get_source_unit` | run | full SP body + all metadata above |
 | `codeloom_search_codebase` | any | RAG search when an SP's call context is unclear |
 
 ### Migration Ordering from the SP Call Graph
 
 The SP→SP edges (`calls {via: sp_call}`) are a dependency DAG. Migrate **leaf** procedures (no outgoing `sp_call`) first, then their callers, finishing with top-level orchestrators. Generate the `sp_callgraph` diagram (`codeloom` diagrams) to visualize it. A cycle in the call graph is a smell — surface it as a risk before transforming.
+
+### Delivery Completeness (missing objects)
+
+Before planning, run `GET /projects/{id}/graph/unresolved-references` (or ask chat: *"Are any stored procedures missing from this catalog?"* — project-wide `missing_refs` analysis). It lists procedures/functions that are **called but not defined** in the delivery (with `commented_only` and `in_dynamic_sql` flags) plus tables referenced without DDL (`has_table_ddl` gates the noise). Use it to request missing files from the code owner BEFORE migration starts — an undefined callee discovered mid-transform invalidates the MVP plan. The chat `construct_scan` analysis ("which procs use cursors / NOLOCK / dynamic SQL / OPENXML") gives per-construct inventories for effort estimation.
 
 ### Data-Lineage / Blast-Radius Gate
 
