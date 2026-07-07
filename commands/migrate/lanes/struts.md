@@ -8,7 +8,8 @@ This lane mirrors the `php-to-springboot` lane feature-for-feature — same four
 
 - `codeloom_get_project_intel` → `detected_lanes` contains `struts_to_springboot` (registry-detected from struts config), OR `file_breakdown`/`source_type_inventory` shows Struts unit types
 - Config markers: `struts-config.xml` (Struts 1), `struts.xml` (Struts 2), `validation.xml` / `validator-rules.xml`, `tiles-defs.xml` / `tiles.xml`, `web.xml` with the Struts `ActionServlet` / `org.apache.struts2.dispatcher.filter.StrutsPrepareAndExecuteFilter`
-- Unit markers: `struts_action`, `struts2_action`, `struts_form_bean`, `struts_validation_rule`, `struts_tile_def`, `jsp_page` (with `struts_tags`/`struts2_tags` metadata)
+- View markers: JSP (`.jsp`/`.jspx`/`.jspf`/`.tag`) with Struts taglibs (`html:`/`bean:`/`logic:`/`s:`) **or JSTL** (`c:forEach`/`c:if`); **FreeMarker** (`.ftl` — Struts 2's default templating, `<@s.form>`/`<#list>`) and **Velocity** (`.vm`, `#foreach`/`#if`) — all three parse to `jsp_page` units carrying a `template_lang` tag + normalized `view_has_form|iteration|conditionals|links|errors` flags, so the strategy paths + deterministic component generation below apply uniformly regardless of view engine
+- Unit markers: `struts_action`, `struts2_action`, `struts_form_bean`, `struts_validation_rule`, `struts_tile_def`, `jsp_page` (with `struts_tags`/`struts2_tags`/`view_has_*` metadata; `template_lang` = jsp|freemarker|velocity)
 - Java markers: classes extending `Action`, `DispatchAction`, `MappingDispatchAction`, `LookupDispatchAction` (Struts 1) or `ActionSupport` / implementing `com.opensymphony.xwork2.Action` (Struts 2); `ActionForm` subclasses
 - Migration brief mentions "spring", "spring boot", "java"
 
@@ -256,6 +257,8 @@ Gate: every `struts_validation_rule` field maps to a DTO constraint (count them 
 | Static/shared state in singleton Actions | Stateless `@Service` (or `@Scope("prototype")`) | Struts 1 Actions are singletons — audit static fields (thread-safety) |
 
 ## JSP → View Strategy Paths
+
+> **View engine is orthogonal to strategy.** JSP (Struts tags or JSTL), FreeMarker (`.ftl`) and Velocity (`.vm`) all normalize to the same `jsp_page` view intel (`form_actions`, `form_fields`, `el_refs`, `includes`, `message_keys`, `view_has_*`). The deterministic React/Angular generation and the Thymeleaf path below apply to all three — FreeMarker `<@s.form>`/`<#list>`/`<#if>` and Velocity `#foreach`/`#if` map to the same React/Angular constructs as their JSP-tag equivalents. Check `template_lang` on the unit to phrase engine-specific notes.
 
 **Strategy A — Thymeleaf** (coupled parity): backend stays `@Controller` returning view names; `ActionForm` → form-backing object bound with `th:object`/`th:field`.
 
