@@ -351,6 +351,8 @@ If DAOs use raw JDBC / iBATIS / stored procs, CodeLoom's SQL intel + ASG `calls_
 
 Every ASG `calls_sp` edge must appear in the work plan. If stored procedures are themselves migrated, activate the `storedproc.md` lane alongside this one.
 
+**Shared data-access graph**: DAO SQL — MyBatis mapper statements, Hibernate named queries, and Java inline SQL — carries the *same* `reads_tables`/`writes_tables`/`deletes_tables` lineage as stored procedures, and edges to the same `table` nodes. Use `GET /projects/{id}/graph/table-consumers[?table=NAME]` for a cross-layer "who touches table X" map (database + mybatis + hibernate + java_dao) to scope table-level migration impact before moving a DAO. When the DB engine also changes, Java/mapper SQL flagged with `mysql_functions`/`has_backticks` flows into the `mysql-to-postgres` lane's function map.
+
 ## Database Migrations → Flyway
 
 - Existing schema (DDL scripts / Hibernate hbm.xml / JPA) → `V{n}__description.sql` Flyway scripts (baseline the current schema)
