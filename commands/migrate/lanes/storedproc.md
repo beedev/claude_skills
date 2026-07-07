@@ -6,9 +6,9 @@ Framework-specific migration guidance for stored procedure / JDBC-heavy code to 
 
 ## Detection Triggers
 
-- `codeloom_get_project_intel` → `file_breakdown` contains `sql`, or `source_type_inventory` reports `stored_procedure` / `sql_function` / `trigger` / `view` / `table` units
+- `codeloom_get_project_intel` → `file_breakdown` contains `sql`, or `source_type_inventory` reports `stored_procedure` / `sql_function` / `trigger` / `view` / `table` / `sequence` units
 - `.sql` files with `CREATE PROCEDURE/FUNCTION/TRIGGER/VIEW` or application code carrying ASG `calls_sp` edges
-- **Oracle PL/SQL**: `CREATE [OR REPLACE] PACKAGE [BODY]` is parsed into one `stored_procedure`/`sql_function` unit per member (qualified `PKG.PROC`); standalone `CREATE OR REPLACE PROCEDURE/FUNCTION` too. `DBMS_METADATA` / SQL-Developer **export dumps** (DDL wrapped in `q'[...]'` CLOB `INSERT`s) are unwrapped automatically before parsing — feed the raw export file as-is.
+- **Oracle PL/SQL**: `CREATE [OR REPLACE] PACKAGE [BODY]` is parsed into one `stored_procedure`/`sql_function` unit per member (qualified `PKG.PROC`); standalone `CREATE OR REPLACE PROCEDURE/FUNCTION` too. The full **schema layer** is parsed alongside procs: `CREATE TABLE` (columns/PK/FK), `CREATE OR REPLACE VIEW` (with reads-lineage), `CREATE OR REPLACE TRIGGER` (attachment + write-lineage), `CREATE SEQUENCE` (→ a `sequence` unit carrying `start_with`/`increment_by`/`cache` = `@SequenceGenerator` ground-truth), and standalone `CREATE [UNIQUE] INDEX` (folded into the owning table's `indexes`/`index_defs` = JPA `@Table(indexes=…)`). `DBMS_METADATA` / SQL-Developer **export dumps** are unwrapped automatically before parsing — all three encodings that such dumps mix in one file are decoded: `q'[...]'` CLOBs, CSV-spooled `"…"` rows (doubled `""` quotes), and `'…'` string literals (doubled `''`). Feed the raw export file as-is.
 - Branch on `unit_metadata.dialect` (`tsql` | `mysql` | `postgres`/`plpgsql` | `oracle`/`plsql`): when the **engine** also changes, co-activate `mysql-to-postgres.md` or `sqlserver-to-postgres.md` alongside this lane — their function map rewrites each `raw_sql`/body literal
 - Migration brief mentions "spring", "JPA", "EF Core", ".NET", "Django", "ORM"
 

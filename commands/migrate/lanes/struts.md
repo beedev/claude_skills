@@ -173,12 +173,12 @@ CodeLoom is read-only intelligence. Use these at the noted steps:
 
 **Struts intel metadata keys** (from CodeLoom's `struts_intel` — inventory these, don't re-read raw XML/JSP by hand):
 - On `struts_action` / `struts2_action`: `roles` (declarative security → `@PreAuthorize`/SecurityFilterChain), `wildcard_mapping` (one mapping → many URLs — enumerate the concrete endpoints), `dynamic_method` (`method="{1}"` name-driven dispatch), `dmi_enabled` (Dynamic Method Invocation on — a security smell to make explicit), `interceptor_refs` (Struts 2 interceptor stack → `HandlerInterceptor` order), `forwards`/`results` (with `redirect` flags)
-- On `jsp_page`: `ognl_refs` (`%{...}`/`#session` ValueStack expressions with no 1:1 mapping — review each), `message_keys` (i18n keys referenced from the view — the key-parity gate), `has_token` (`<s:token>`/`<html:token>` CSRF flows), `security_refs` (`<sec:authorize>` / `isUserInRole`)
+- On `jsp_page`: `ognl_refs` (`%{...}`/`#session` ValueStack expressions with no 1:1 mapping — review each), `message_keys` (i18n keys referenced from the view — the key-parity gate), `has_token` (`<s:token>`/`<html:token>` CSRF flows), `security_refs` (`<sec:authorize>` / `isUserInRole`), and **scriptlet intel** — `has_scriptlets`, `scriptlet_count`/`expression_count`/`declaration_count`, `scriptlet_loc` (embedded-Java line count = migration-effort proxy), `scriptlet_db_access` (JDBC/SQL run straight from the view — highest-risk), `scriptlet_imports` (domain/DAO/util classes the page pulls in). Scriptlet business logic must be **lifted into a controller/service**, never copied into the target component.
 - On `struts_validation_rule`: `field_name`, `validator_type` (Struts 1 `depends` **and** Struts 2 `<field-validator type>` — DTO Bean-Validation ground truth)
 
 **Completeness intel** (run `POST /projects/{id}/build-asg` first — it backfills Struts intel). Exposed as `GET /api/projects/{id}/graph/struts/*` and surfaced in the Analysis tab (StrutsRefsPanel):
 - `GET /graph/struts/unresolved-references` → action `type`/`class` with no Java unit, forwards/results pointing at missing JSPs, form names with no form-bean
-- `GET /graph/struts/construct-scan` → inventory by construct: DMI, wildcard mappings, OGNL, CSRF tokens, redirect forwards, role guards, interceptor stacks
+- `GET /graph/struts/construct-scan` → inventory by construct: DMI, wildcard mappings, OGNL, CSRF tokens, redirect forwards, role guards, interceptor stacks, **scriptlets** (JSPs with embedded `<% … %>` Java, ranked by LOC / DB-access)
 - `GET /graph/struts/dynamic-dispatch` → resolves wildcard (`name="user_*"`) + DMI (`action!method`) actions to the concrete endpoints referenced from JSPs — the enumeration needed to convert one wildcard `<action>` into explicit `@*Mapping` methods (see Pitfalls 2 & 4)
 
 Reference notebooks to load before run: Spring Boot reference (chosen version), Spring Data JPA guide, Spring Security 6 guide, company coding standards, SOW/acceptance criteria. Notebook content **overrides LLM recall** on conflict.
@@ -275,6 +275,9 @@ Gate: every `struts_validation_rule` field maps to a DTO constraint (count them 
 | `<html:errors>` / `<s:fielderror>` | `th:errors="*{field}"` + `BindingResult` |
 | Tiles definition/insert | Thymeleaf Layout Dialect fragments (`th:replace`, `layout:decorate`) |
 | `<%@ include>` / `<jsp:include>` | `th:replace="~{fragment}"` |
+| `<% … %>` scriptlet (control flow / logic) | **Extract to controller/service** — never a template equivalent; the view gets only the resulting model. `scriptlet_db_access` views port to a `@Service` + repository first |
+| `<%= expr %>` expression | `th:text="${expr}"` (Thymeleaf) / `{{ expr }}` (SPA) — a value read, safe to inline |
+| `<%! decl %>` declaration (helper method/field) | Move to the controller/service or a util bean; nothing goes in the view |
 
 **Strategy B/C/D — REST + SPA/SSR** (per JSP page, produce three artifacts):
 1. **REST endpoint**: the action that rendered the JSP now returns the view-model as JSON (`@RestController`)
@@ -397,6 +400,7 @@ Before approving the transform phase, verify:
 - [ ] Every action with `roles` → explicit Spring Security guard (`security_role_parity`); no route loses protection
 - [ ] DMI made explicit; no `action!method` dynamic dispatch survives; wildcard mappings expanded to concrete endpoints
 - [ ] OGNL / ValueStack expressions (`ognl_refs`) each resolved to a DTO field or explicit model attribute — none silently dropped
+- [ ] JSP scriptlet logic (`has_scriptlets` / `scriptlet_count`) lifted into a controller/service — no `<% … %>` residue in any generated component/template (`scriptlet_extraction`); `scriptlet_db_access` views ported to `@Service` + repository, not JDBC-in-view
 - [ ] Singleton-Action static/shared state made stateless (thread-safety)
 - [ ] MessageResources keys (`message_keys`) present in every shipped locale (`message_key_coverage`)
 - [ ] All ASG `calls_sp` edges have a `JdbcTemplate`/`@Procedure` implementation
