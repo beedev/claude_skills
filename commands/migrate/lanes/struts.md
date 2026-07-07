@@ -224,7 +224,7 @@ public class UserController {
 
 | Struts Concept | Spring Boot Equivalent | Notes |
 |----------------|------------------------|-------|
-| `ActionForm` / `DynaActionForm` subclass | POJO DTO (record or `@Data`) | Bridge/`fields` metadata gives declared property types |
+| `ActionForm` / `DynaActionForm` subclass | POJO DTO (record or `@Data`) | Bridge/`fields` metadata gives declared property types. The lane emits a Lombok `@Data` DTO (auto-imports `java.util.Date`/`BigDecimal`/`List`… as needed) — **Lombok must be a target dependency** (add it in the Target Platform gate), or switch the DTO to a record/explicit accessors |
 | `reset(mapping, request)` | Constructor defaults / DTO immutability | No reset lifecycle in Spring |
 | `validate(mapping, request)` → `ActionErrors` | Bean Validation on the DTO + `@Valid` + `BindingResult` | Move field checks to annotations |
 | `validation.xml` `<field depends="required,email">` (Struts 1) | `@NotNull`/`@NotBlank` + `@Email` on the field | `validator_type` metadata lists the validators |
@@ -250,11 +250,12 @@ Gate: every `struts_validation_rule` field maps to a DTO constraint (count them 
 
 | Struts Concept | Spring Boot Equivalent | Notes |
 |----------------|------------------------|-------|
-| Action calling `new ServiceImpl()` / `ServiceLocator` | Constructor-injected `@Service` | Zero `new` for collaborators — the #1 smell |
-| DAO (`HibernateDaoSupport`, `JdbcDaoSupport`, iBATIS) | `@Repository` / Spring Data JPA / `JdbcTemplate` | God-class Action → Controller + Service + Repository (the lane splits these) |
-| Struts 2 Interceptor / `RequestProcessor` | `HandlerInterceptor` / `OncePerRequestFilter` / `@ControllerAdvice` | Preserve `interceptor_refs` **order** |
-| `web.xml` `ActionServlet` / `StrutsPrepareAndExecuteFilter` | Spring `DispatcherServlet` (auto) | Delete — Boot owns the front controller |
-| `web.xml` filter/listener | `@Bean` `FilterRegistrationBean` / `@Component` listener | url-patterns → filter registration |
+| Action calling `new ServiceImpl()` / `ServiceLocator` | Constructor-injected `@Service` | Zero `new` for collaborators — the #1 smell. The lane's `@Service` always exposes `execute()` (the controller's entry) + lifts other business methods as TODO comments |
+| DAO (`HibernateDaoSupport`, `JdbcDaoSupport`, iBATIS) | `@Repository` / Spring Data JPA / `JdbcTemplate` | God-class Action → Controller + Service + Repository (the lane splits these). A DB-touching action also gets a paired `@Entity` **stub** so `JpaRepository<Entity, Long>` compiles — replace the stub's `@Id`-only body with the real column mapping |
+| Struts 2 Interceptor / `RequestProcessor` | `HandlerInterceptor` / `OncePerRequestFilter` / `@ControllerAdvice` | Preserve `interceptor_refs` **order**; generated code uses `jakarta.servlet` (Spring Boot 3) |
+| `web.xml` `ActionServlet` / `StrutsPrepareAndExecuteFilter` | Spring `DispatcherServlet` (auto) | Delete — Boot owns the front controller; the lane emits a documented no-op config, not a filter bean |
+| `web.xml` filter/listener | `@Bean` `FilterRegistrationBean` (jakarta `OncePerRequestFilter` stub) / `@Component` listener | url-patterns → filter registration |
+| Wildcard action (`user_*`) / DMI (`action!method`) | Explicit `@*Mapping` per concrete endpoint | The lane sanitizes the wildcard to a valid class name as a placeholder — **enumerate** the real endpoints (see Pitfalls) |
 | Struts `PlugIn` (init/destroy) | `@Component` + `@PostConstruct`/`@PreDestroy` or `ApplicationRunner` | Lifecycle side effects |
 | Static/shared state in singleton Actions | Stateless `@Service` (or `@Scope("prototype")`) | Struts 1 Actions are singletons — audit static fields (thread-safety) |
 
