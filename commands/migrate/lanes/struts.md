@@ -166,16 +166,17 @@ CodeLoom is read-only intelligence. Use these at the noted steps:
 | `codeloom_generate_reverse_doc` / `codeloom_get_reverse_doc` | init Step 5 | 14-chapter reverse-engineering doc; Chapter 14 risks feed compare |
 | `codeloom_search_knowledge` | run Step 5 | project notebook (SOW, business rules) + reference notebooks (Spring/JPA semantics) |
 | `codeloom_search_codebase` | any | RAG search when a construct's usage context is unclear |
-| ASG Struts edges (via unit detail) | init Step 3 | action→class, action→form, action→JSP forward/result, tile→JSP, validation→form-bean, jsp→jsp include |
+| ASG Struts edges (via unit detail) | init Step 3 | action→class, action→form, action→JSP forward/result, action→interceptor (custom), global-result→JSP, plugin→class, tile→JSP, validation→form-bean, jsp→jsp include |
 
 **Struts intel metadata keys** (from CodeLoom's `struts_intel` — inventory these, don't re-read raw XML/JSP by hand):
 - On `struts_action` / `struts2_action`: `roles` (declarative security → `@PreAuthorize`/SecurityFilterChain), `wildcard_mapping` (one mapping → many URLs — enumerate the concrete endpoints), `dynamic_method` (`method="{1}"` name-driven dispatch), `dmi_enabled` (Dynamic Method Invocation on — a security smell to make explicit), `interceptor_refs` (Struts 2 interceptor stack → `HandlerInterceptor` order), `forwards`/`results` (with `redirect` flags)
 - On `jsp_page`: `ognl_refs` (`%{...}`/`#session` ValueStack expressions with no 1:1 mapping — review each), `message_keys` (i18n keys referenced from the view — the key-parity gate), `has_token` (`<s:token>`/`<html:token>` CSRF flows), `security_refs` (`<sec:authorize>` / `isUserInRole`)
 - On `struts_validation_rule`: `field_name`, `validator_type` (Struts 1 `depends` **and** Struts 2 `<field-validator type>` — DTO Bean-Validation ground truth)
 
-**Completeness intel** (run `POST /projects/{id}/build-asg` first — it backfills Struts intel):
-- `get_struts_unresolved_references` → action `type`/`class` with no Java unit, forwards/results pointing at missing JSPs, form names with no form-bean
-- `get_struts_construct_scan` → inventory by construct: DMI, wildcard mappings, OGNL, CSRF tokens, redirect forwards, role guards, interceptor stacks
+**Completeness intel** (run `POST /projects/{id}/build-asg` first — it backfills Struts intel). Exposed as `GET /api/projects/{id}/graph/struts/*` and surfaced in the Analysis tab (StrutsRefsPanel):
+- `GET /graph/struts/unresolved-references` → action `type`/`class` with no Java unit, forwards/results pointing at missing JSPs, form names with no form-bean
+- `GET /graph/struts/construct-scan` → inventory by construct: DMI, wildcard mappings, OGNL, CSRF tokens, redirect forwards, role guards, interceptor stacks
+- `GET /graph/struts/dynamic-dispatch` → resolves wildcard (`name="user_*"`) + DMI (`action!method`) actions to the concrete endpoints referenced from JSPs — the enumeration needed to convert one wildcard `<action>` into explicit `@*Mapping` methods (see Pitfalls 2 & 4)
 
 Reference notebooks to load before run: Spring Boot reference (chosen version), Spring Data JPA guide, Spring Security 6 guide, company coding standards, SOW/acceptance criteria. Notebook content **overrides LLM recall** on conflict.
 
