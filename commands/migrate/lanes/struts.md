@@ -124,6 +124,8 @@ It drives **Foundation MVP (MVP 0)** build-file generation and the run-phase com
 
 > **run: GATE** — read `build_system` from `MIGRATION_BRIEF.md` before generating any build file or running the compile gate. Wrong build file = re-do the Foundation MVP.
 
+> **Deterministic foundation fallback + real compile gate.** When the pipeline runs the CodeLoom lane directly (no Spring Initializr call), the lane emits a complete buildable foundation itself — `pom.xml`/`build.gradle` (packaging, JDK, and deps chosen from `target_stack`: web, data-jpa + the right JDBC driver when entities exist, security, springdoc, WebLogic WAR), `Application.java` (a `SpringBootServletInitializer` for WAR), `application.yml` (datasource + Hibernate dialect), plus the Angular workspace (`package.json`/`angular.json`/`main.ts`) for an SPA target. The `compile_check` gate is real: it structurally validates every generated file (package present, braces balanced, legal identifiers, no `<%` residue) and — with `CODELOOM_GATE_MVN=1` — runs an actual `mvn`/`gradle compile` and reports the errors. The full CEFA app's generated project (entities + controllers + services + configs) compiles clean (`BUILD SUCCESS`).
+
 ## Target Platform Gate (Spring Boot setup — generated via Spring Initializr)
 
 Spring Boot version, JDK, packaging, and config format **go stale if pinned** — never hardcode them. The Foundation (and each microservice) is **scaffolded by calling the Spring Initializr API** (`start.spring.io`), which always emits a current, internally-consistent skeleton. The lane only collects the knobs + dependency list, then layers the CodeLoom-derived code into that skeleton.
@@ -251,7 +253,8 @@ Gate: every `struts_validation_rule` field maps to a DTO constraint (count them 
 | Struts Concept | Spring Boot Equivalent | Notes |
 |----------------|------------------------|-------|
 | Action calling `new ServiceImpl()` / `ServiceLocator` | Constructor-injected `@Service` | Zero `new` for collaborators — the #1 smell. The lane's `@Service` always exposes `execute()` (the controller's entry) + lifts other business methods as TODO comments |
-| DAO (`HibernateDaoSupport`, `JdbcDaoSupport`, iBATIS) | `@Repository` / Spring Data JPA / `JdbcTemplate` | God-class Action → Controller + Service + Repository (the lane splits these). A DB-touching action also gets a paired `@Entity` **stub** so `JpaRepository<Entity, Long>` compiles — replace the stub's `@Id`-only body with the real column mapping |
+| DAO (`HibernateDaoSupport`, `JdbcDaoSupport`, iBATIS) | `@Repository` / Spring Data JPA / `JdbcTemplate` | God-class Action → Controller + Service (the lane splits these); the service wires the schema repositories inside `execute()` |
+| SQL `table` unit (parsed schema) | **Real** `@Entity` + Spring Data `@Repository` | One per table: SQL→Java column types, `@Id`/`@GeneratedValue`, `@Column(name)`, `@ManyToOne`/`@JoinColumn` from FKs (resolved to the referenced entity), `@Table(name, schema)`. Composite keys flagged for `@IdClass`/`@EmbeddedId`. Tables with no captured PK get a surrogate `@Id` |
 | Struts 2 Interceptor / `RequestProcessor` | `HandlerInterceptor` / `OncePerRequestFilter` / `@ControllerAdvice` | Preserve `interceptor_refs` **order**; generated code uses `jakarta.servlet` (Spring Boot 3) |
 | `web.xml` `ActionServlet` / `StrutsPrepareAndExecuteFilter` | Spring `DispatcherServlet` (auto) | Delete — Boot owns the front controller; the lane emits a documented no-op config, not a filter bean |
 | `web.xml` filter/listener | `@Bean` `FilterRegistrationBean` (jakarta `OncePerRequestFilter` stub) / `@Component` listener | url-patterns → filter registration |
