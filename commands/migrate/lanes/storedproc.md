@@ -8,6 +8,7 @@ Framework-specific migration guidance for stored procedure / JDBC-heavy code to 
 
 - `codeloom_get_project_intel` → `file_breakdown` contains `sql`, or `source_type_inventory` reports `stored_procedure` / `sql_function` / `trigger` / `view` / `table` units
 - `.sql` files with `CREATE PROCEDURE/FUNCTION/TRIGGER/VIEW` or application code carrying ASG `calls_sp` edges
+- **Oracle PL/SQL**: `CREATE [OR REPLACE] PACKAGE [BODY]` is parsed into one `stored_procedure`/`sql_function` unit per member (qualified `PKG.PROC`); standalone `CREATE OR REPLACE PROCEDURE/FUNCTION` too. `DBMS_METADATA` / SQL-Developer **export dumps** (DDL wrapped in `q'[...]'` CLOB `INSERT`s) are unwrapped automatically before parsing — feed the raw export file as-is.
 - Branch on `unit_metadata.dialect` (`tsql` | `mysql` | `postgres`/`plpgsql` | `oracle`/`plsql`): when the **engine** also changes, co-activate `mysql-to-postgres.md` or `sqlserver-to-postgres.md` alongside this lane — their function map rewrites each `raw_sql`/body literal
 - Migration brief mentions "spring", "JPA", "EF Core", ".NET", "Django", "ORM"
 
@@ -38,6 +39,7 @@ CodeLoom is read-only intelligence. The SQL parser + `sql_intel` enrich every SQ
 | `lock_hints` (NOLOCK counts etc.) | sql_intel | dirty-read tolerance per proc → isolation-level / `@Transactional(isolation=…)` decisions in the target |
 | `error_handling.error_var_checks`/`rowcount_checks`/`return_codes` | sql_intel | legacy (pre-TRY/CATCH) error style — map @@ERROR/@@ROWCOUNT checks + RETURN codes to exceptions/result types |
 | `xml_processing` (OPENXML/sp_xml_preparedocument) | sql_intel | XML-shredding input parsing → DTO/JSON binding rewrite in the target |
+| **Oracle** (dialect=`oracle`): `oracle_functions` (NVL/DECODE/TO_DATE/…), `dbms_packages` (DBMS_OUTPUT/DBMS_SQL/…), `sequences` (`.NEXTVAL`), `bulk_collect`, `forall`, `rowtype_refs`, `ref_cursor`, `autonomous_transaction` | sql_intel | PL/SQL-specific rewrite targets: `NVL`→`coalesce`/Optional, `DBMS_OUTPUT`→logger, sequences→`@SequenceGenerator`/IDENTITY, `BULK COLLECT`/`FORALL`→batch fetch/`saveAll`, `%ROWTYPE`→projection DTO, `SYS_REFCURSOR`→`Stream`/`ResultSet`, autonomous txn→`REQUIRES_NEW`. Table lineage (reads/writes) is AST-accurate via the Oracle dialect and feeds the cross-layer data-access graph (`/graph/table-consumers`). |
 | `codeloom_get_source_unit` | run | full SP body + all metadata above |
 | `codeloom_search_codebase` | any | RAG search when an SP's call context is unclear |
 

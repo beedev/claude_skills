@@ -13,7 +13,7 @@ Multiple lanes can be active simultaneously.
 | **Mainframe Compare** | (sub-lane) | — | `mainframe-compare.md` | Loaded during `/migrate compare` |
 | **.NET Upgrade** | .NET Framework 4.6, ASP.NET Core 1.x-3.x | .NET 10 | `dotnet-upgrade.md` | csharp + old TFMs detected |
 | **SQL Server → PostgreSQL** | SQL Server, T-SQL | PostgreSQL, Cloud SQL | `sqlserver-to-postgres.md` | sql stored_procedures detected |
-| **Stored Proc → ORM** | Stored Procedures, functions, triggers, views | Spring Data JPA / EF Core / Django / SQLAlchemy | `storedproc.md` | `stored_procedure`/`sql_function`/`trigger`/`view` units detected; branch on `unit_metadata.dialect` |
+| **Stored Proc → ORM** | Stored Procedures, functions, triggers, views (T-SQL / MySQL / PostgreSQL / **Oracle PL/SQL** incl. packages + `DBMS_METADATA` export dumps) | Spring Data JPA / EF Core / Django / SQLAlchemy | `storedproc.md` | `stored_procedure`/`sql_function`/`trigger`/`view` units detected; branch on `unit_metadata.dialect` |
 | **Struts → Spring Boot** | Apache Struts 1.x/2.x | Spring Boot (current stable, via Spring Initializr) (+ Thymeleaf or React/Angular/Next.js) | `struts.md` | struts config detected |
 | **PHP → Spring Boot** | PHP, Laravel, Blade, legacy procedural PHP | Spring Boot (current stable, via Spring Initializr) (+ Thymeleaf or React/Angular/Next.js) | `php-to-springboot.md` | php files + target mentions Spring |
 | **MySQL → PostgreSQL** | MySQL/MariaDB schema + app SQL | PostgreSQL | `mysql-to-postgres.md` | table units dialect=mysql + target mentions Postgres |
