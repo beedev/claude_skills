@@ -404,8 +404,8 @@ Before approving the transform phase, verify:
 - [ ] Endpoint parity: every `<action>` path (Struts 1) / `<action name>` (Struts 2), wildcards enumerated, maps to a `@RequestMapping`-family annotation (count them)
 - [ ] Every `ActionForm` field exists in the target DTO; `reset()`/`validate()` lifecycle removed
 - [ ] Every `validation.xml` / `<field-validator>` rule → Bean Validation annotation (`validation_coverage`)
-- [ ] Every JSP accounted for per chosen strategy (Thymeleaf template OR component+endpoint+DTO triple); frontend strategy consistent across ALL MVPs
-- [ ] Zero `new ServiceImpl()` / ServiceLocator in generated Java — constructor injection everywhere
+- [ ] Every JSP accounted for per chosen strategy (Thymeleaf template OR component+endpoint+DTO triple), one target per JSP (`view_component_parity`); frontend strategy consistent across ALL MVPs
+- [ ] Every Struts action has a corresponding `@Service` (`service_layer_parity`); zero `new ServiceImpl()` / ServiceLocator in generated Java — constructor injection everywhere
 - [ ] Struts 2 interceptor stack (`interceptor_refs`) preserved as ordered `HandlerInterceptor`s; `web.xml` `ActionServlet`/filter deleted, custom filters/listeners re-registered
 - [ ] Every action with `roles` → explicit Spring Security guard (`security_role_parity`); no route loses protection
 - [ ] DMI made explicit; no `action!method` dynamic dispatch survives; wildcard mappings expanded to concrete endpoints
