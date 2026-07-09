@@ -139,9 +139,10 @@ Spring Boot version, JDK, packaging, and config format **go stale if pinned** �
 | JDK | **21 (LTS)** | 17 / 21 / 25 (≥ the Boot baseline) | `javaVersion` |
 | Packaging | **jar** | jar / war | `packaging` |
 | Build system | from Build System Gate (**gradle**) | gradle / maven | `type=gradle-project\|maven-project` |
+| Base package | **com.app** | any valid pkg (e.g. `com.rbi.cefa`) | `packageName` |
 | Configuration | **YAML** | yaml / properties | *post-process (no Initializr param)* |
 
-**Record** in `MIGRATION_BRIEF.md`: `spring_boot_version` (or `latest`), `language`, `jdk`, `packaging`, `config_format` — and mirror into `target_stack`.
+**Record** in `MIGRATION_BRIEF.md`: `spring_boot_version` (or `latest`), `language`, `jdk`, `packaging`, `package`, `config_format` — and mirror into `target_stack`. The CodeLoom lane reads `target_stack.package` (aliases: `base_package`, `group`) and rebases the generated project onto it — paths, `package` declarations, imports, and the pom/build groupId; unset ⇒ `com.app`.
 
 **Scaffold command** (Foundation; per-service for microservices):
 ```
@@ -293,7 +294,7 @@ Gate: every `struts_validation_rule` field maps to a DTO constraint (count them 
 2. **DTO contract**: the JSP's consumed variables (`el_refs` + `${}`/`%{}` + form fields) become the response DTO — that list IS the contract
 3. **Component skeleton**: React/Angular/Next.js component fetching the endpoint; Struts tags → framework constructs (tables below); forms → controlled/reactive inputs POSTing JSON; `<s:token>` CSRF → header/cookie pattern
 
-CodeLoom's Struts lane emits the deterministic component skeleton per the chosen `view_layer` — React `.tsx` (+ `Api.ts` + `.types.ts`), or Angular standalone component (`.component.ts` + `.component.html` + `HttpClient` `.service.ts` + `.model.ts`). Use those as the starting point; complete data binding and business logic.
+CodeLoom's Struts lane emits the deterministic component skeleton per the chosen `view_layer` — React `.tsx` (+ `Api.ts` + `.types.ts`), or Angular standalone component (`.component.ts` + `.component.html` + `HttpClient` `.service.ts` + `.model.ts`). It also emits a **complete, buildable frontend workspace**: for `react`/`nextjs` a Vite + React + TypeScript scaffold (`package.json`, `tsconfig.json`, `vite.config.ts` with an `/api` proxy, `index.html`, `src/main.tsx`, and a route-wired `src/App.tsx`); for `angular` the Angular workspace + `app.routes.ts`. Use those as the starting point; complete data binding and business logic.
 
 **JSP taglib → React / Angular**:
 
@@ -308,7 +309,7 @@ CodeLoom's Struts lane emits the deterministic component skeleton per the chosen
 | `html:link` / `s:a` | `<Link to>` (react-router) | `<a [routerLink]>` (RouterModule) |
 | Tiles layout | Layout component | Layout component + `<router-outlet>` |
 
-**Next.js specifics (Strategy D)**: view-returning actions → server components fetching the REST endpoint (SSR parity with server-rendered JSP); Tiles chains → nested `app/` layouts; forms → server actions or client components POSTing JSON.
+**Next.js specifics (Strategy D)**: the CodeLoom lane does **not** deterministically scaffold a Next.js app-router project — for `view_layer=nextjs` it emits the **React (Vite) SPA** scaffold plus a `FRONTEND_NOTE.md` saying so (the components/services/types are framework-portable). Converting to Next.js app-router is a follow-up you drive in-context: view-returning actions → server components fetching the REST endpoint (SSR parity with server-rendered JSP); Tiles chains → nested `app/` layouts; forms → server actions or client components POSTing JSON.
 
 Frontend MVPs consume contracts only after the backend MVP exposing them compiles — REST contract first, always.
 
