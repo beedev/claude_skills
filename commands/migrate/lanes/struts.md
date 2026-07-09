@@ -262,6 +262,10 @@ Gate: every `struts_validation_rule` field maps to a DTO constraint (count them 
 | Wildcard action (`user_*`) / DMI (`action!method`) | Explicit `@*Mapping` per concrete endpoint | The lane sanitizes the wildcard to a valid class name as a placeholder — **enumerate** the real endpoints (see Pitfalls) |
 | Struts `PlugIn` (init/destroy) | `@Component` + `@PostConstruct`/`@PreDestroy` or `ApplicationRunner` | Lifecycle side effects |
 | Static/shared state in singleton Actions | Stateless `@Service` (or `@Scope("prototype")`) | Struts 1 Actions are singletons — audit static fields (thread-safety) |
+| EJB session bean (`ejb-jar.xml` `<session>`, `*FacadeBean`) | `@Service` (the lane generates one per bean) | Business logic ported from the ejb-class; the LocalHome/Home factory interfaces are dropped (Spring DI replaces the JNDI lookup) |
+| `<ejb-local-ref>` / `<ejb-ref>` (delegation graph) | `@Autowired` field typed to the target bean's `@Service` | The lane wires these from `ejb_refs` metadata (e.g. BusinessDelegate → its facades) — never `new`/`ServiceLocator.lookup` |
+| `transaction-type` / `<assembly-descriptor>` `<container-transaction>` `<trans-attribute>` | Class-level `@Transactional` (method `*`); `RequiresNew`→`propagation=REQUIRES_NEW`, `Supports`/`Mandatory`/`NotSupported`/`Never` similarly | `container_transactions` metadata is the CMT ground truth; per-method attributes are surfaced for individual annotation. BMT (`transaction-type=Bean`) → `@Transactional` + verify per-method boundaries |
+| `javax.mail` `Session`/`MimeMessage`/`Transport.send` | `org.springframework.mail.javamail.JavaMailSender` + `spring-boot-starter-mail` | Inject `JavaMailSender`; SMTP host/port/creds → `spring.mail.*` config (externalize the password) |
 
 ## JSP → View Strategy Paths
 
@@ -407,6 +411,9 @@ Before approving the transform phase, verify:
 - [ ] OGNL / ValueStack expressions (`ognl_refs`) each resolved to a DTO field or explicit model attribute — none silently dropped
 - [ ] JSP scriptlet logic (`has_scriptlets` / `scriptlet_count`) lifted into a controller/service — no `<% … %>` residue in any generated component/template (`scriptlet_extraction`); `scriptlet_db_access` views ported to `@Service` + repository, not JDBC-in-view
 - [ ] Singleton-Action static/shared state made stateless (thread-safety)
+- [ ] Every EJB session facade (`ejb-jar.xml` `<session>`) → a wired `@Service`; `<ejb-local-ref>` delegation graph reconstructed as `@Autowired` — no facade dropped (`ejb_migration`)
+- [ ] Transaction boundaries preserved: `<container-transaction>` `<trans-attribute>` / `transaction-type` → `@Transactional` (matching propagation); no method silently loses its tx semantics
+- [ ] Every legacy JDBC data-source (Orion/WebLogic JNDI) reflected in target config — none dropped (`datasource_parity`)
 - [ ] MessageResources keys (`message_keys`) present in every shipped locale (`message_key_coverage`)
 - [ ] All ASG `calls_sp` edges have a `JdbcTemplate`/`@Procedure` implementation
 - [ ] Tiles definition inheritance preserved as nested layouts
