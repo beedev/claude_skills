@@ -19,6 +19,7 @@ Multiple lanes can be active simultaneously.
 | **MySQL → PostgreSQL** | MySQL/MariaDB schema + app SQL | PostgreSQL | `mysql-to-postgres.md` | table units dialect=mysql + target mentions Postgres |
 | **Microservices Decomposition** | any monolith targeting Spring Boot | per-service Spring Boot + gateway + Pub/Sub | `microservices-decomposition.md` | **gate-activated**: `backend_architecture: microservices` (Backend Architecture Gate) |
 | **VB.NET → C#** | VB.NET, WebForms | C# ASP.NET Core MVC | `vbnet.md` | vbnet files detected |
+| **VBScript → PowerShell** | VBScript, WSH (`.vbs`/`.wsf`/`.vbe`) | PowerShell 5.1 / 7 | `vbscript-to-powershell.md` | vbscript files detected (deprecated in Windows; PowerShell is the sanctioned replacement) |
 | **webMethods → Boomi** | webMethods IS (flow services, adapters, triggers) | Dell Boomi iPaaS | `webmethods.md` | language=webmethods detected |
 | **COBOL → PL/I** | COBOL programs, copybooks | Enterprise PL/I (z/OS) | `cobol-to-pli.md` | cobol files + target=PL/I |
 

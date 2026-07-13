@@ -62,6 +62,7 @@ During init Step 3 and run Step 1, auto-detect and load lane sub-skills:
 | `struts_to_springboot` | @lanes/struts.md | — |
 | `storedproc_to_orm` OR sql stored_procedure | @lanes/storedproc.md | — |
 | `vbnet_to_dotnetcore` OR vbnet | @lanes/vbnet.md | — |
+| `vbscript_to_powershell` OR {vbscript, vbs, wsh} | @lanes/vbscript-to-powershell.md | — |
 | `cobol_to_pli` OR {cobol} + target=PL/I | @lanes/cobol-to-pli.md | — |
 | `php_to_springboot` OR {php} + target mentions Spring | @lanes/php-to-springboot.md | — |
 | `mysql_to_postgres` OR mysql-dialect tables + target mentions Postgres | @lanes/mysql-to-postgres.md | — |
