@@ -14,6 +14,7 @@ If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Cod
 
 ```
 /migrate [init]              — Discover, architect, plan, begin transforms
+/migrate brd                 — Generate/review the recovered BRD only (stop after the gate)
 /migrate run [--mvp <name>]  — Per-MVP transform loop (compile-gated)
 /migrate compare [--mvp <name>] [--refactor]  — Source-first accuracy comparison + auto-fix
 /migrate refactor            — Idiomatic target patterns + Pass 2
@@ -29,6 +30,7 @@ If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Cod
 
 **Phase dispatch**: Each subcommand loads its own phase skill from `~/.claude/commands/migrate/`:
 - `init` → @migrate/init.md
+- `brd` → @migrate/brd.md
 - `run` → @migrate/run.md
 - `compare` → @migrate/compare.md
 - `refactor` → @migrate/refactor.md

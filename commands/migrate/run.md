@@ -53,6 +53,38 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 - External package → keep as-is
 - None of the above → **Gap**: migrate inline (< 50 lines) or create typed stub
 
+## Step 3.4 — Pull CodeLoom Deep Analysis (Business Context + Ground Truth)
+
+`codeloom_get_mvp_context(plan_id, mvp_id)` — **direct DB fetch, no RAG** — returns CodeLoom's already-computed analysis of the SOURCE units in this MVP. Use it so the generator preserves business logic instead of re-deriving it:
+
+- `deep_narratives` — LLM-analyzed business logic + business rules for this MVP's units. Prepend to the transform prompt as **BUSINESS LOGIC CONTEXT**; treat every listed business rule as an invariant to preserve exactly (do not re-infer from source text).
+- `ground_truth_summary` — verified facts (entities, signatures, SP references). Use to reject hallucinated class/method/table names during generation.
+- `integration_points` — cross-boundary ASG edges + boundary units. Use to keep call contracts intact across MVP boundaries.
+- `lane_info` — confirms the active migration lane.
+
+**Best-effort**: each field is empty if that analysis was never run on the source project (e.g. no deep analysis) — skip silently, never block. When a field IS present, it is authoritative: it OVERRIDES the LLM's own inference of what the source does.
+
+## Step 3.4b — Pull BRD Story Context (BRD-driven plans only)
+
+If a BRD was approved at init (CHECKPOINT.md has a `## BRD` section), the requirement spec for
+this MVP is its capability's **stories + acceptance criteria**, not just raw source. Use them so
+the rebuild is driven by requirements with source-traceability.
+
+1. Identify this MVP's capability (from the story-driven cluster at init, or match the MVP name).
+2. `codeloom_get_story_context(project_id, capability=<name>)` → stories + G/W/T acceptance
+   criteria + the `rule_refs` each realizes + the source units each claims.
+   - **Lazy BRDs** (big projects, `stories=lazy` at generation): if this returns no stories for
+     the capability, generate them on demand first: `codeloom_decompose_capability(project_id,
+     capability_id)`, then re-fetch. (~10s; 100% rule coverage with the built-in gap-fill.)
+3. `codeloom_get_business_rules(project_id, capability=<name>)` → the canonical rules + **verbatim
+   invariants** (formulas, constants, thresholds). Preserve invariants byte-for-byte — never
+   re-infer them.
+4. Build the transform from the **acceptance criteria** (each is a Given/When/Then contract): every
+   AC must be satisfied by the generated code; every cited rule/invariant must be honored. This is
+   the requirement checklist the completeness gate already verified — treat it as the spec.
+
+**Best-effort**: no BRD → skip silently, fall back to file/source-driven transform (Step 3.4).
+
 ## Step 3.5 — Knowledge Base Enrichment (if available)
 
 Read `## Knowledge Notebooks` from CHECKPOINT.md. If entirely absent → skip to Step 4.
@@ -97,6 +129,8 @@ Project notebook snippets inform *what* to build (requirements). Reference noteb
 
 **LANE GATE**: If active lane has a complexity audit requirement (e.g., mainframe lane for programs > 1000 lines), run it BEFORE generating. If the audit requires a paragraph mapping table in SPEC.md and none exists, write one first.
 
+**UI DESIGN GATE (SPA UI targets — react_spa / angular_spa)**: If the MVP being generated is the frontend/UI for a SPA `ui_target`, you MUST design the **UX** BEFORE writing frontend code — **UX (the task flows), not just UI (the visuals)**. For any React/Angular target, modern SPA-native UX is the DEFAULT (not an option): first design how the user accomplishes real tasks today — inline actions, live state, minimal navigation, **no navigate-away-to-continue** (e.g. add several items without going back each time) — then the screens that serve those flows + a design system (tokens + reusable components), then implement per the lane's Context7 map. Use the first available design capability (tool-agnostic): the `frontend-design` skill (Claude design, default), Paper, Figma, Stitch, or Magic. **Two things are a gate FAILURE: (1) a bland "hello-world" UI, and (2) a 1:1 screen-per-source-view port that reproduces the old page-per-action flow.** Rework before completing the MVP. Stay faithful to *scope* (every source capability preserved + reachable); modernize the *presentation*.
+
 **BOOMI LANE GATE (webMethods only)**: Before generating ANY Boomi XML artifacts:
 1. Resolve `<skill-path>` = `~/.claude/plugins/cache/boomi-companion/bc-integration/1.0.0/skills/boomi-integration`
 2. `Read: <skill-path>/references/BOOMI_THINKING.md` — NON-NEGOTIABLE development philosophy
@@ -113,6 +147,7 @@ Generate all output files using:
 - **Migration manifest** (from ARCHITECTURE.md): use per-source-type target decisions to determine output language/artifact for each source type in this MVP. E.g., JCL SORT → shell script, not Python; VSAM → user-chosen data store target; JCL compile → skip.
 - MIGRATION_BRIEF.md (dead code, volumes, integrations, landmines)
 - SPEC.md functional spec
+- **CodeLoom deep analysis (from Step 3.4)**: BUSINESS LOGIC CONTEXT + business rules to preserve verbatim, ground-truth facts (reject invented names), and integration points. This is authoritative source semantics — when it conflicts with what the source text seems to imply, trust the deep analysis.
 - Target stack conventions
 - Lane-specific transform rules and quality gates
 - **Knowledge base snippets** (from Step 3.5): authoritative language reference for source constructs, tagged with source name. When transforming unfamiliar syntax (PL/I, COBOL, RPG), prefer knowledge base content over LLM recall. Cite the reference when making non-obvious transform decisions (e.g., `[PL1 Manual] FIXED BIN(31) = Java int, not long`).
@@ -163,6 +198,31 @@ Print reconciliation table:
 ```
 Source files in MVP: N | Output artifacts: M | Excluded: K | Unaccounted: 0
 ```
+
+## Step 4.9b — Behavior Completeness Gate (SOURCE → TARGET — MANDATORY)
+
+File-level coverage (4.9) is NOT enough: a source file can be "covered" while its behavior is silently dropped (an `update` view folded into a SPA that never implements edit; a controller's `@Validations` not carried). This gate is **source-anchored** — enumerate what the source DOES, then prove each exists in the target. **Do NOT audit only what you built** (that can only confirm what's present is correct; it is structurally blind to what's missing).
+
+1. **Build the source-behavior inventory** for THIS MVP's units (from `codeloom_get_source_unit` + `codeloom_get_mvp_context` deep analysis). Enumerate every:
+   - **Endpoint / action** — verb + path + status codes (each Struts action / controller method / route)
+   - **Validation rule** — required fields, ranges, formats (`@Validations`, `@Valid`, ActionForm `validate()`, min/max, regex)
+   - **View / screen** — each JSP/template/page and the operation it exposes (list / show / **edit** / delete)
+   - **Public operation / business rule** — each public method + each rule from the deep analysis
+2. For EACH inventory item mark exactly one status:
+   - **PRESENT** → name the target artifact that implements it
+   - **MISSING** → not in the output (a GAP)
+   - **INTENTIONAL** → deliberately dropped/changed — give the reason (dead code, source bug, target-choice deviation)
+3. **Execute the active lane's Quality Gate Checklist** against the output (e.g. Struts lane: "every action path → `@RequestMapping`", "every ActionForm → validated DTO"). For views, gate on **capability, not screen count**: for a **SPA target**, every source view's *capability* must be reachable through the app's task flows — **NOT** a 1:1 screen-per-JSP mirror (that reproduces the clunky page-per-action flow and is itself a failure); for a **server-rendered target** (Thymeleaf), a template per source view. Any unmet capability = MISSING.
+4. Print the source→target behavior table:
+   ```
+   | Source behavior                     | Kind       | Status      | Target / reason                 |
+   |-------------------------------------|------------|-------------|---------------------------------|
+   | POST /product (name req, amount>=1) | validation | PRESENT     | @Valid + @NotBlank/@Min         |
+   | update.jsp (edit list)              | view       | MISSING     | —                               |
+   ```
+5. **GATE: any MISSING with no INTENTIONAL reason = FAIL.** Do NOT complete the MVP. Rework: generate the missing behavior, re-run this gate. Only PRESENT + reasoned-INTENTIONAL may pass.
+
+Catching this per-MVP (not at the final `/migrate compare`) means gaps are fixed *during* the build, not discovered after "done". `/migrate compare` re-runs the same source→target check as the independent backstop.
 
 ## Step 5 — Validate, Update Symbols, Save
 

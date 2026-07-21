@@ -100,6 +100,35 @@ Always generate a reverse engineering doc before migration. The 14-chapter analy
 
 **How it helps migration**: Queries like "architecture overview", "business rules", "error handling patterns", or "integration boundaries" return pre-analyzed chapter content from the reverse doc alongside raw code chunks. This means Step 4 architecture reasoning and Step 6 transform generation receive richer context without extra MCP calls. Chapter 14 risks feed the risk cross-reference in `/migrate compare`.
 
+## Step 2.6 — BRD Generation + Approval Gate (larger projects)
+
+A recovered **Business Requirements Document** (capabilities → user stories → Given/When/Then acceptance criteria, each tracing to canonical business rules and source units) makes the rebuild requirement-driven instead of line-by-line. It also produces a **bidirectional completeness gate** so nothing in the source silently drops.
+
+**Size gate — skip the BRD for small projects.** Read `unit_count` + COMPLEX-tier count from `codeloom_get_project_intel` (Step 3 also uses it; you may call it here first). Skip the BRD and go straight to file-based MVP planning when the project is small (heuristic: `total_units < 60` OR fewer than ~15 source files). Print `→ Small project — skipping BRD, using direct MVP planning.` and continue to Step 3. The BRD's value is grouping/traceability at scale; for a handful of files it is overhead.
+
+**For larger projects:**
+
+1. **Generate (one-shot):** `codeloom_generate_brd(project_id)`. This flattens deep-analysis rules → refines (dedup + triage, drops trivial/test) → LLM capability synthesis → stories with acceptance criteria → runs the completeness check. It returns a summary: `capabilities`, `stories`, `rule_coverage_pct`, and `completeness.{red_count, red_units, scores}`. Heavy (multiple LLM calls) — allow a minute or two. Requires deep analysis to have been run.
+   - If it errors (`no LLM` / `no rules — run deep analysis first`): print the reason, note the BRD is unavailable, and continue to Step 3 (file-based planning). Never block the migration on BRD failure.
+
+2. **Present the completeness gate (RED-first).** Show the RED gaps FIRST — these are business-logic units the analysis mapped to no requirement (the real review). Never lead with a percentage.
+   ```
+   → BRD recovered: {capabilities} capabilities, {stories} stories, {rule_coverage_pct}% rules covered.
+     Completeness gate: forward {forward_fidelity}% · reverse {reverse_coverage}%
+     ⛔ RED gaps ({red_count}) — business logic mapped to no requirement:
+        - <qualified_name>  (<file>)
+        ...
+   ```
+   The full document is readable via `codeloom_get_brd(project_id)` → `markdown` (also written to `<output_dir>/BRD.md` if you choose to save it).
+
+3. **Approval (manual OR auto).** `AskUserQuestion`:
+   - **Review the BRD** (open `BRD.md`, inspect RED gaps, edit/accept) — then continue.
+   - **Auto-approve and continue** — the human chooses not to review; the machine completeness gate still ran and is recorded. (This is a valid, first-class choice.)
+   - **Skip BRD** — discard and use file-based MVP planning.
+   The BRD is NOT push-button perfect: the target is a strong, traceable requirement base a human dev team finishes — RED gaps and uncovered rules are surfaced honestly, not hidden.
+
+4. On approval, store the `brd_id` in CHECKPOINT.md under `## BRD` and prefer **story-driven MVP clustering** in Step 5 (cluster by capability/story, `codeloom_get_story_context`) over pure file grouping. Target-driven ADD-ONS (new requirements not in the source) are allowed but must be labeled `addon` and are NOT counted against source completeness.
+
 ## Step 3 — Intelligence Gathering
 
 Run all in parallel:
@@ -207,6 +236,8 @@ After gathering:
 ## Step 4 — Architecture Reasoning
 
 **GATE CHECK**: Read `@migrate/rules.md § Gate: init/architecture` — verify all items before proceeding.
+
+**Lane target sub-options** (before reasoning): if the active lane defines presentation/UI or other target sub-options (e.g. the Struts lane's *REST + React / REST + Angular / Thymeleaf* choice), present them via `AskUserQuestion`, honoring the lane's stated default. Record the choice in `ARCHITECTURE.md` and the migration manifest (e.g. `ui_target: react_spa | angular_spa | thymeleaf`). This choice shapes the final UI MVP in Step 5 — decide it now, before clustering. Per-target coding standards come from the lane's Context7 Lookup Maps (never model recall).
 
 **Notebook enrichment** (before reasoning — skip any notebook with file_count == 0):
 - If `project_notebook_id` has content → `codeloom_search_knowledge(project_notebook_id, "business rules data model requirements")` + `"integration boundaries external systems"` — inject SOW/business context
