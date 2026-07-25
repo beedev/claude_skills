@@ -28,6 +28,15 @@ Reminder to the user (do not block): the app needs a **known login + seeded data
 deterministic tests. A migrated app's `DataSeeder` covers this; otherwise fixtures come in
 `/test data` (Phase 2).
 
+## Step 3.5 — Optional: Jira overlay (corroboration)
+
+If the user has Jira user stories (pasted, exported, or via a Jira MCP), offer to cross-check
+them against the BRD: `codeloom_reconcile_jira(project_id, jira_stories=[{key,title,description}])`.
+Returns three buckets — **corroborated** (story ↔ capability: high-confidence, prioritize these),
+**story_only** (a Jira story matching no capability: a FINDING — missing feature or stale story;
+surface it, do NOT auto-generate a test for it), **code_only_capabilities** (behavior no story
+mentions). This raises oracle trust where a human story and the code agree. Skip if no Jira.
+
 ## Step 4 — Synthesize the test plan
 
 `codeloom_generate_test_plan(project_id, app_url, source_url?, output_dir)`. This runs
