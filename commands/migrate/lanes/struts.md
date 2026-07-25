@@ -1,9 +1,5 @@
 # Lane Knowledge: Apache Struts → Java (Spring Boot)
 
-Framework-specific migration guidance for Apache **Struts 1.x and Struts 2.x** applications → **Spring Boot** (current stable, scaffolded via Spring Initializr) with a chosen frontend (Thymeleaf, or React/Angular/Next.js SPA). CodeLoom is the knowledge source (AST/ASG/RAG + Struts intel via MCP); all transforms happen in Claude's context against the local codebase.
-
-This lane mirrors the `php-to-springboot` lane feature-for-feature — same four architecture gates, same Spring-Initializr platform strategy, same MVP clustering — so a Struts migration exposes exactly the choices a PHP migration does. Struts-specific intelligence (action security, OGNL/ValueStack, DMI/wildcard risk, message keys) is layered on top.
-
 ## Detection Triggers
 
 - `codeloom_get_project_intel` → `detected_lanes` contains `struts_to_springboot` (registry-detected from struts config), OR `file_breakdown`/`source_type_inventory` shows Struts unit types

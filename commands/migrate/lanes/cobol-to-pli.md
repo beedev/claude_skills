@@ -1,8 +1,5 @@
 # Lane Knowledge: COBOL → Enterprise PL/I (z/OS)
 
-Mainframe-to-mainframe migration guidance for COBOL programs and copybooks
-to Enterprise PL/I for z/OS. Target: z/OS, LE runtime, VSAM/QSAM files.
-
 ## Knowledge Base Integration
 
 Query the "PL1 Manual" knowledge project for authoritative PL/I syntax:

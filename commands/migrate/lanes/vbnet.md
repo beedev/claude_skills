@@ -1,7 +1,5 @@
 # Lane Knowledge: VB.NET → C# / ASP.NET Core MVC
 
-Framework-specific migration guidance for VB.NET + WebForms / WinForms to C# + ASP.NET Core MVC.
-
 ## Syntax Map Table
 
 | VB.NET Syntax | C# Equivalent | Notes |

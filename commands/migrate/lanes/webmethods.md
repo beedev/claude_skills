@@ -1,8 +1,5 @@
 # Lane Knowledge: webMethods Integration Server → Dell Boomi iPaaS
 
-Framework-specific migration guidance for Software AG webMethods IS packages
-to Dell Boomi AtomSphere integration platform.
-
 ## Reference Files (Read On Demand)
 
 For all Boomi XML structure, component schemas, and push workflows, see **§ Boomi Companion Plugin Integration** below — the plugin is the primary authority.

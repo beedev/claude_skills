@@ -3,6 +3,29 @@
 Framework-specific migration guidance for IBM mainframe codebases
 (COBOL, PL/1, JCL, VSAM, IMS DL/I, CICS) to Python/Java/.NET.
 
+## Modernize the Mechanism, Preserve the Intent (READ FIRST — governs every table below)
+
+Mainframe code is dense with **platform artifacts** — behaviors that exist only because of the 3270 terminal, the dataset/VSAM I/O model, or CICS pseudo-conversation. These are NOT business requirements. For each behavior, decide **artifact vs requirement** (see `/migrate` Quality Standards), then preserve the *requirement/result* exactly and implement the *artifact's intent* with the target-native construct. Never transliterate the 3270/dataset mechanism into the target language.
+
+| Source platform artifact | Exists because… | Target-native equivalent (keep the intent, drop the mechanism) |
+|---|---|---|
+| Cursor positioning (`DFHBMCUR`, `-1` in BMS length, error-attr flags) | 3270 had one hardware cursor | Web: `focus()` the first invalid field; backend returns per-field errors **in field order**. Preserve only the field order + which-field-is-invalid rule. |
+| PF/AID keys (ENTER/PF3/PF7/PF8) | 3270 function keys | Buttons / keyboard shortcuts (Save/Back/Prev/Next) + REST verbs. The *action* is the requirement, the key is not. |
+| BMS screen attributes (bright/protect/MDT/colour) | 3270 field attribute bytes | Component state / CSS / `disabled`+`required` props. |
+| Pseudo-conversational COMMAREA carry | CICS freed the program between screens | HTTP session / request state / a state token — NOT a global work-area object. |
+| MORE/LESS, page fwd/back | fixed 24×80 screen | Real pagination (page/size or keyset cursor) in API + UI. |
+| Sequential/VSAM read loop (OPEN→READ NEXT→AT END) | records lived in datasets | DB query / repository / **streaming** reader, `ORDER BY` the source key. No file cursor. Preserve order/grouping/totals as `ORDER BY`/`GROUP BY`/windowing — the *result* must match. |
+| Intermediate work-files passed between batch steps | steps handed off datasets | DB tables or an in-process pipeline — not literal files. |
+| SORT/MERGE utility + control-break subtotals | batch had no query engine | `ORDER BY`/`GROUP BY`/window functions. |
+| Fixed-width record codecs (`from_line`/`to_line`, LRECL padding, FILLER) | datasets are fixed-length | **Only** for a genuine external file interface (see below). Internal data → typed columns/entities, no codec, drop FILLER. |
+| WORKING-STORAGE scratch/screen work areas | no heap/objects | Local variables / DTOs; never persist as entities. |
+
+**Source shape ≠ target constraint.** VSAM/flat-file/3270 describe the *source*. A ground-truth note like "no Database/ORM" is a fact about the COBOL source (it used VSAM, not SQL), NOT a rule against JPA/DB in the target — the target design is chosen from the migration brief.
+
+**External-interface files are a real contract — keep them.** A dataset produced for / consumed from another system or party (e.g. a card-balance export/import feed) stays a file interface (Spring Batch reading/writing the actual file with its fixed-width codec), not a DB-only flow. Internal work-files do NOT get this exception.
+
+The Core Transform / VSAM / JCL tables below are **literal references** — apply them *through this lens*: use the target-native equivalent for artifacts, and reserve the literal fixed-width/file mappings for genuine external interfaces.
+
 ## Knowledge Base Integration
 
 When a knowledge project matching the source language exists (e.g., "PL1 Manual", "COBOL Reference", "CICS Redbook"), query it during transform for authoritative syntax/semantics:

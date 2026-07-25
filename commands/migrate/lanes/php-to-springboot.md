@@ -1,7 +1,5 @@
 # Lane Knowledge: PHP (Laravel) → Java (Spring Boot)
 
-Framework-specific migration guidance for PHP applications — Laravel-first, with a dedicated section for legacy/procedural PHP (mixed HTML+PHP, include-based apps). CodeLoom is the knowledge source (AST/ASG/RAG via MCP); all transforms happen in Claude's context against the local codebase.
-
 ## Detection Triggers
 
 - `codeloom_get_project_intel` → `file_breakdown` contains `php` (note: `detected_lanes` is registry-based and stays **empty** for PHP — detect from file_breakdown + markers below, same pattern as cobol-to-pli)

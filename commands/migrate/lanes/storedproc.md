@@ -1,9 +1,5 @@
 # Lane Knowledge: Stored Procedures → ORM
 
-Framework-specific migration guidance for stored procedure / JDBC-heavy code to modern ORM patterns. CodeLoom is the knowledge source (SQL parser + sql_intel + ASG via MCP); all transforms happen in Claude's context against the parsed `.sql` units.
-
----
-
 ## Detection Triggers
 
 - `codeloom_get_project_intel` → `file_breakdown` contains `sql`, or `source_type_inventory` reports `stored_procedure` / `sql_function` / `trigger` / `view` / `table` / `sequence` units

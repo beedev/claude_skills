@@ -1,20 +1,5 @@
 # Lane Knowledge: VBScript / WSH → PowerShell
 
-Framework-specific migration guidance for VBScript (`.vbs`), Windows Script Files
-(`.wsf`), and encoded scripts (`.vbe`) to PowerShell (5.1 or 7+).
-
-CodeLoom is the read-only knowledge base (AST/ASG/RAG + intel via MCP). The Python
-code lane (`vbscript_to_powershell`) runs a **deterministic transpiler** that
-produces a PowerShell scaffold and enforces a **real compile gate** (the `pwsh`
-parser + PSScriptAnalyzer — the Roslyn/JavaParser analogue). Claude does the
-**idiomatic pass** on top: COM-faithful → native cmdlets, structured error
-handling, param typing, and the flagged review items.
-
-**Why this migration matters now:** Microsoft is retiring VBScript from Windows
-(Feature-on-Demand today → off-by-default ~2027 → removed thereafter). PowerShell
-is Microsoft's documented replacement for automation. There is no official
-converter — CodeLoom is the converter.
-
 ## Detection Triggers
 
 - `codeloom_get_project_intel` → `file_breakdown` contains `vbscript`, and

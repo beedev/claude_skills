@@ -64,26 +64,32 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 
 **Best-effort**: each field is empty if that analysis was never run on the source project (e.g. no deep analysis) — skip silently, never block. When a field IS present, it is authoritative: it OVERRIDES the LLM's own inference of what the source does.
 
-## Step 3.4b — Pull BRD Story Context (BRD-driven plans only)
+## Step 3.4b — Pull BRD + Design (design-driven plans)
 
-If a BRD was approved at init (CHECKPOINT.md has a `## BRD` section), the requirement spec for
-this MVP is its capability's **stories + acceptance criteria**, not just raw source. Use them so
-the rebuild is driven by requirements with source-traceability.
+If a BRD + Design were produced at init (CHECKPOINT.md has a `## BRD` / `## Design` section, or
+`<output_dir>/DESIGN.md` exists), the requirement spec for this MVP is its capability's **Business Rules +
+design metadata** (+ stories/ACs) — the generalized requirement plus HOW it's realized in the target — not
+raw source. A business rule is migration-invariant; the design decisions say how it becomes target code.
 
 1. Identify this MVP's capability (from the story-driven cluster at init, or match the MVP name).
-2. `codeloom_get_story_context(project_id, capability=<name>)` → stories + G/W/T acceptance
-   criteria + the `rule_refs` each realizes + the source units each claims.
-   - **Lazy BRDs** (big projects, `stories=lazy` at generation): if this returns no stories for
-     the capability, generate them on demand first: `codeloom_decompose_capability(project_id,
-     capability_id)`, then re-fetch. (~10s; 100% rule coverage with the built-in gap-fill.)
-3. `codeloom_get_business_rules(project_id, capability=<name>)` → the canonical rules + **verbatim
-   invariants** (formulas, constants, thresholds). Preserve invariants byte-for-byte — never
-   re-infer them.
-4. Build the transform from the **acceptance criteria** (each is a Given/When/Then contract): every
-   AC must be satisfied by the generated code; every cited rule/invariant must be honored. This is
-   the requirement checklist the completeness gate already verified — treat it as the spec.
+2. `codeloom_get_story_context(project_id, capability=<name>)` → stories + G/W/T acceptance criteria +
+   `rule_refs` + claimed source units. (Lazy BRDs: `codeloom_decompose_capability(project_id,
+   capability_id)`, then re-fetch.)
+3. `codeloom_get_business_rules(project_id, capability=<name>)` → for each rule:
+   - **`text`** = the generalized **Business Rule** — WHAT the system must do (the requirement).
+   - **`invariants`** = values to preserve **BYTE-FOR-BYTE** (formulas, thresholds, reference codes,
+     customer-facing messages). Never re-infer or rephrase.
+   - **`design_refs`** = the design decision ids (e.g. `C1`, `F1`) that govern **HOW** this rule is realized
+     in the target — resolve them against `<output_dir>/DESIGN.md` (the decision sheet).
+   - **`business_change`** = present only when the target changes something a business user notices
+     (masking, paging, focus-first-error…) — honor it. Empty = behavior identical to source.
+4. Read `<output_dir>/DESIGN.md` (decision sheet) + `SCHEMA.md` (data model) once — `design_refs` point here.
+5. Build the transform from: the **Business Rule** (what) + the **design decision** each `design_ref` names
+   (how — from DESIGN.md / the lane's "Modernize the Mechanism" table) + the **invariants** (byte-exact) +
+   any **business_change**, plus the acceptance criteria (each G/W/T is a contract). Preserve every
+   invariant; realize each rule per its design decision; satisfy every AC.
 
-**Best-effort**: no BRD → skip silently, fall back to file/source-driven transform (Step 3.4).
+**Best-effort**: no BRD/Design → skip silently, fall back to file/source-driven transform (Step 3.4).
 
 ## Step 3.5 — Knowledge Base Enrichment (if available)
 
@@ -128,6 +134,8 @@ Project notebook snippets inform *what* to build (requirements). Reference noteb
 **GATE CHECK**: Read `@migrate/rules.md § Gate: run/generation` — verify all items.
 
 **LANE GATE**: If active lane has a complexity audit requirement (e.g., mainframe lane for programs > 1000 lines), run it BEFORE generating. If the audit requires a paragraph mapping table in SPEC.md and none exists, write one first.
+
+**ARTIFACT-vs-REQUIREMENT GATE (every lane — modernize the mechanism, preserve the intent)**: Before writing target code for a program, classify each of its behaviors as a **business requirement** (validation logic, calculations, invariants, ordering/totals, state transitions, data relationships) or a **source-platform artifact** (3270 cursor positioning, PF/AID keys, screen attributes, COMMAREA carry, sequential/VSAM file read loops, intermediate work-files, SORT/control-break, fixed-width record codecs, WORKING-STORAGE scratch areas). Preserve requirements faithfully (invariants byte-for-byte); implement each artifact's **intent** with the target-native equivalent from the lane's artifact→native table — **never transliterate the old mechanism**. Do NOT reproduce a mechanism just because it is in the source: cursor flags → focus-first-error + per-field errors; file read loops → DB/repository/streaming queries (`ORDER BY` source key); work-files → DB tables; screen attributes/keys → component state/buttons. Treat any source-derived "no database/ORM"-style ground-truth note as a fact about the *source*, not a constraint on the target. **Exception:** a file/message exchanged with an external system is a real contract — keep the interface. Presentation artifacts (cursor, keys, attributes, paging) belong to the UI MVP, realized as UX — the backend returns structured per-field data, not presentation state.
 
 **UI DESIGN GATE (SPA UI targets — react_spa / angular_spa)**: If the MVP being generated is the frontend/UI for a SPA `ui_target`, you MUST design the **UX** BEFORE writing frontend code — **UX (the task flows), not just UI (the visuals)**. For any React/Angular target, modern SPA-native UX is the DEFAULT (not an option): first design how the user accomplishes real tasks today — inline actions, live state, minimal navigation, **no navigate-away-to-continue** (e.g. add several items without going back each time) — then the screens that serve those flows + a design system (tokens + reusable components), then implement per the lane's Context7 map. Use the first available design capability (tool-agnostic): the `frontend-design` skill (Claude design, default), Paper, Figma, Stitch, or Magic. **Two things are a gate FAILURE: (1) a bland "hello-world" UI, and (2) a 1:1 screen-per-source-view port that reproduces the old page-per-action flow.** Rework before completing the MVP. Stay faithful to *scope* (every source capability preserved + reachable); modernize the *presentation*.
 

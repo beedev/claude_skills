@@ -15,6 +15,7 @@ If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Cod
 ```
 /migrate [init]              — Discover, architect, plan, begin transforms
 /migrate brd                 — Generate/review the recovered BRD only (stop after the gate)
+/migrate design              — Design layer: architecture + decisions → Target BRs (2 human gates)
 /migrate run [--mvp <name>]  — Per-MVP transform loop (compile-gated)
 /migrate compare [--mvp <name>] [--refactor]  — Source-first accuracy comparison + auto-fix
 /migrate refactor            — Idiomatic target patterns + Pass 2
@@ -31,6 +32,7 @@ If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Cod
 **Phase dispatch**: Each subcommand loads its own phase skill from `~/.claude/commands/migrate/`:
 - `init` → @migrate/init.md
 - `brd` → @migrate/brd.md
+- `design` → @migrate/design.md  (runs after BRD, before MVP clustering/run)
 - `run` → @migrate/run.md
 - `compare` → @migrate/compare.md
 - `refactor` → @migrate/refactor.md
@@ -84,6 +86,7 @@ During init Step 3 and run Step 1, auto-detect and load lane sub-skills:
 
 ## Quality Standards
 
+- **Modernize the mechanism, preserve the intent** (NON-NEGOTIABLE): The source's implementation *mechanics* — how the old platform did a thing — are not requirements. For every behavior, classify it: a **business requirement** (what the system must do — validation logic, calculations, invariants, state transitions, data relationships, ordering/totals) versus a **platform artifact** (how the source platform implemented it — screen cursor positioning, terminal/function keys, sequential-file read loops, in-memory work areas, session plumbing, sort/merge steps, fixed-width record layout). Preserve the **requirement** faithfully — byte-for-byte for invariants (formulas, thresholds, field-validity rules); implement the **artifact's intent** with the **target platform's native equivalent** — never transliterate the old mechanism into the new language. The source's shape (VSAM, flat files, 3270 screens, COMMAREA, Struts actions) describes what you migrate *from* and is never a constraint on the target design. If a source-derived signal appears to forbid a target-native choice (e.g. a ground-truth "no database/ORM" note that is really describing a VSAM/flat-file *source*), treat it as a fact about the source, not a mandate for the target. **Exception — external contracts:** when a file, message, or interface is exchanged with another system or party, the boundary itself is a requirement — keep it (do not collapse an external file feed into a DB-only flow). When in doubt whether a behavior is artifact or requirement, capture it in the BRD as intent and ask; never silently reproduce a 3270/dataset mechanism because it was in the source.
 - **Source-first accuracy** (NON-NEGOTIABLE): NEVER score migration accuracy by reading only target files. Pull actual source. Count every construct. Find its target equivalent. Score only after full comparison.
 - **Conservative scoring**: When unsure between Correct and Gap, classify as Gap.
 - **Re-migration trigger**: Program below 40% accuracy → re-migrate from scratch, not surgical fixes.
