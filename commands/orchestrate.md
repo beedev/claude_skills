@@ -16,8 +16,25 @@ The standard: **not just working — insanely great.**
 - `--tools <list|auto>` — comma-separated tools to activate: `ultrathink`, `c7`, `stitch`, `playwright`, `seq` (default: `auto`)
 - `--lane <name>` — force a specific lane (default: auto-detect)
 - `--skip-intake` — skip lane CLI intake questions
+- `--notebook <id>` — a CodeLoom **notebook** (knowledge project) that is the source of truth for this
+  work (used by `/build`, forward dev). See "CodeLoom Context Fabric" below.
 
 Special: `list` · `show <branch>` · `status` · `resume`
+
+---
+
+## CodeLoom Context Fabric grounding
+
+When a `--notebook <id>` is given (or the task references CodeLoom notebook docs / a `PLAN.md` /
+`DESIGN.md` produced by an earlier `/build` stage), **ground the work in the Fabric, don't invent**:
+
+- **Notebook (the source):** at Plan and Craft, call `codeloom_search_knowledge(<notebook_id>, "<the
+  topic>")` — requirements, domain rules, constraints — and build from what the docs actually say.
+- **Accumulating stage docs:** read any `PLAN.md` / `DESIGN.md` in the work dir first; they encode the
+  human-approved intent from prior stages. Later stages build ON them, never from a stale start.
+- **Enhancement mode:** also pull the code Fabric (`codeloom_search_codebase`, `codeloom_get_mvp_context`).
+
+If no notebook/CodeLoom context is present, behave exactly as before.
 
 ---
 

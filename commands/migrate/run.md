@@ -41,7 +41,7 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 2. Group by file_path
 3. Read `SYMBOLS.md` — renamed-exports from all prior MVPs
 4. Read MVP's `SPEC.md` — transform guidance
-5. Read `migration-output/shared-component-registry.json` — load shared component names,
+5. Read `migration-output/shared-component-registry.<BOOMI_ACCOUNT_ID>.json` — load shared component names,
    componentIds, and I/O contracts. When generating XML, use these componentIds directly
    in processId, connectionId, operationId attributes. Also read `## Shared Components`
    from CHECKPOINT.md as fallback.
@@ -117,6 +117,12 @@ For each shared component in CHECKPOINT.md `## Shared Components`:
 - Extract: input DPPs, output DPPs, calling position, componentId, error handling expectations
 - Tag: `[Gates Common Services] handleError expects dpp_errorMessage, dpp_sourceService`
 These snippets override LLM assumptions about how to wire shared subprocesses.
+
+**3.5d — Standards conformance** (webMethods lane — enforce the prescribed standards):
+Read `<output_dir>/BOOMI_STANDARDS.md` (or CHECKPOINT.md `## Boomi Standards`, written by init Step 3.11e).
+These naming rules, error-handling parity rules, and canonical process templates are a **required input**
+to every BUILD component — not optional. When generating XML, conform to `BOOMI_STANDARDS.md`; on any
+conflict, **the standards override LLM/plugin defaults**. (Skip only if no standards notebook was found.)
 
 **Collect all passages** — max 3-5 per notebook, ~2K tokens total per notebook. Tag each:
 ```
@@ -274,7 +280,7 @@ The plugin's `load_env()` follows symlinks transparently. Never copy the file.
    bash <skill-path>/scripts/boomi-folder-create.sh "<ProjectName>" --parent-folder-id "<folderId>"
    ```
 
-2. **Load shared component registry**: Read `migration-output/shared-component-registry.json`.
+2. **Load shared component registry**: Read `migration-output/shared-component-registry.<BOOMI_ACCOUNT_ID>.json`.
    Components with existing componentIds are REUSED, not re-created.
 
 3. **Push in dependency order** (6 tiers):
@@ -296,10 +302,27 @@ The plugin's `load_env()` follows symlinks transparently. Never copy the file.
 6. **Write component-manifest.json**: After all pushes succeed, write manifest to
    `<output_dir>/src-boomi/component-manifest.json` with all pushed component names, IDs, types, and dependency tree.
 
-7. **Update shared registry**: Read `migration-output/shared-component-registry.json`.
-   For each new component pushed: add to `project_components.<project>`.
-   For each shared component created: add to `shared_components` with componentId.
-   Write back.
+7. **Update shared registry (MANDATORY WRITE-BACK GATE — closes the loop)**:
+   Read `migration-output/shared-component-registry.<BOOMI_ACCOUNT_ID>.json`. This step is **not skippable**: the run is
+   **not complete** until the write-back succeeds. Even if the push stopped early / partially failed,
+   write back whatever **was** pushed — never leave the registry stale.
+
+   For **each component pushed**, decide placement:
+   - **Auto-promote to `shared_components.processes` with `"canonical": true`** when it is *a business
+     function on its own* — it has its own `io_contract` and is **not** a profile / map / connection /
+     glue-util. Set `first_pushed_by: "<project>"`, `reused_by: []`, and a plain-language
+     `"business_function"` (this is the reuse match key future projects use). Promotion is **logged**
+     (see below) so it can be demoted later.
+   - **Otherwise** add the name to `project_components.<project>.new_components` (profiles, maps,
+     connections, and project-specific glue stay here — never promoted).
+
+   For **each component REUSED** (Decision = REUSE in init's `## Shared Components` table): append
+   `"<project>"` to that canonical entry's `reused_by` (no new entry, no duplicate).
+
+   Then: stamp `"last_updated"` (ISO-8601), recompute `total_shared` / `total_project_specific`, and
+   write the file back.
+
+   Log to CHECKPOINT.md `## Boomi Push`: `promoted_to_canonical: [names]` and `reused_canonical: [names]`.
 
 8. **Update CHECKPOINT.md**:
    ```

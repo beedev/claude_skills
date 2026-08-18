@@ -1,0 +1,216 @@
+# Gates Boomi development standards — the machine-checkable parts.
+#
+# This file exists so the rules are CONFIGURATION, not code. The standards document is
+# revised regularly (v4.2 is the fourth revision this year) and the application-code list
+# is owned by the Gates Boomi administrator, not by us — so both must be changeable
+# without touching Python.
+#
+# Every rule cites the section of Gates_Boomi_Coding_Standards.docx it came from, so a
+# document revision can be re-checked against this file line by line.
+#
+# Loaded by codeloom/core/migration/standards.py. Select with STANDARDS_PROFILE=gates.
+
+profile: gates
+source_document: Gates_Boomi_Coding_Standards.docx
+source_version: "4.2"          # change record dated 2026-08-06
+verified: "2026-08-18"
+
+# ── Application codes ────────────────────────────────────────────────
+#
+# A short approved nickname for a system Boomi connects to. Main process names are built
+# from two of them, so a name says what talks to what:
+#
+#   [main] <source app code>_<target app code>_<object>
+#   [main] sap_Oraebs_items        -> moves items from SAP into Oracle EBS
+#
+# Section 4.1 says these are assigned by the Boomi administrator from the "Boomi
+# Connections Applications Registry". We do not have that list yet: change record v3.5
+# added an application-code list, and the v4.0 consolidation appears to have dropped it —
+# it is not in the v4.2 text.
+#
+# So this list is PROVISIONAL. Each entry records where it came from, and anything we
+# inferred is marked so. Replace it wholesale when the real registry arrives, then set
+# unknown_code_policy to "fail".
+application_codes:
+  status: provisional
+  # What to do when a name uses a code that is not listed below.
+  #   warn  — report it, do not block. Correct while the list is provisional.
+  #   fail  — block. Set this once the registry is authoritative.
+  unknown_code_policy: warn
+
+  codes:
+    sap:
+      system: SAP
+      source: "standards Section 5.3, example [main] sap_Oraebs_items"
+      confidence: verified
+    Oraebs:
+      system: Oracle E-Business Suite
+      source: "standards Section 5.3, example [main] sap_Oraebs_items"
+      confidence: verified
+      note: >
+        Capitalised in the standard's own example, which does not match the lowercase
+        style used elsewhere. Confirm the intended casing with the Boomi administrator.
+    basware:
+      system: Basware
+      source: "inferred from webMethods packages GatesInvoiceTransfer_Basware_Oracle,
+               GatesAccounts_Oracle_Basware, and account connections Basware_REST /
+               Basware_API_UAT"
+      confidence: inferred        # NOT confirmed by Gates — verify before first release
+
+# ── Naming ───────────────────────────────────────────────────────────
+# Section 5.3. `pattern` is a regex checked against the component name.
+naming:
+  # Underscores and spaces between words are optional (Section 5.3), and once a style is
+  # chosen it must be applied consistently across the project.
+  main_process:
+    pattern: '^\[main\] (?P<source>[A-Za-z0-9]+)_(?P<target>[A-Za-z0-9]+)_(?P<object>.+)$'
+    uses_application_codes: true      # source and target are checked against the list
+    section: "5.3"
+  tags:
+    # component type -> the bracketed tag its name must start with
+    process: "[main]"
+    subprocess: "[sub]"
+    profile_json: "[json]"
+    profile_xml: "[xml]"
+    profile_flatfile: "[ff]"
+    map: "[map]"
+    api_listener: "[ws]"
+    process_property: "[pp]"
+    crossref_table: "[crt]"
+    api_service: "[api]"
+    cache: "[cache]"
+    section: "5.3"
+  property_prefixes:
+    # Section 5.3 and 7.6.1. Variable names must carry the right prefix.
+    process_property: "pp_"
+    dynamic_process_property: "dpp_"
+    dynamic_document_property: "ddp_"
+    section: "5.3, 7.6.1"
+
+# ── Common services ──────────────────────────────────────────────────
+#
+# The eleven shared subprocesses in `000 - Reusable Components`. The catalogue's golden
+# rule: "If two interfaces would write the same shape twice, it belongs in 000 - Reusable
+# Components and it gets a service. You call it, you do not clone it."
+#
+# `matches` maps a SOURCE idiom onto the service that owns that job in Boomi. Without it a
+# candidate search falls back to name similarity, and `handleError` matches a leftover
+# `stub-*` component instead of `common_error_report` — a decision made against the wrong
+# target. Patterns are matched case-insensitively against the source service's qualified
+# name.
+#
+# `obliged_by` records which section of the standard makes the service mandatory, so a
+# proposal can say why rather than just what.
+common_services:
+  folder: "000 - Reusable Components"
+  matches:
+    common_error_report:
+      patterns: ["handleError", "throwError", "handleTransientError", "sendNotificationEmail",
+                 "pub.client:smtp", "constructEmailBody"]
+      obliged_by: "7.14"
+      why: "every process reports failures through the shared error handler"
+    common_init_context:
+      patterns: ["createDefaultHeader", "getConfig", "loadConfig", "initialize", "setContext"]
+      obliged_by: "7.1, 7.2"
+      why: "the Initialize section builds correlation id and interface identity"
+    common_token_broker:
+      patterns: ["getToken", "getOAuthToken", "getAccessToken", "refreshToken"]
+      obliged_by: "7.13"
+      why: "no interface stores a credential"
+    common_canonical_mapper:
+      patterns: ["map.*Canonical", "mapOracleToBasware", "map[A-Z].*To[A-Z]", "canonical"]
+      obliged_by: "6.2"
+      why: "all inbound data is converted to a canonical format before processing"
+    common_xref_lookup:
+      patterns: ["crossref", "xref", "lookupCode", "translateCode"]
+      obliged_by: "5.3"
+      why: "cross-reference tables and lookup caches are owned centrally"
+    common_audit_log:
+      patterns: ["savePipelineToFile", "restorePipelineFromFile", "auditLog", "logEvent",
+                 "updateBatchTracking"]
+      obliged_by: "7.3"
+      why: "a run must be reconstructable afterwards"
+    common_retry_dlq:
+      patterns: ["checkContinueToRetry", "clearRetryCache", "retry"]
+      obliged_by: "8.2"
+      why: "the retry and dead-letter policy is fixed by the standard"
+    common_file_zone:
+      patterns: ["getFile", "putFile", "moveFile", "splitFile", "mergeFile"]
+      obliged_by: "8.1"
+      why: "files move through the standard processing tree"
+    common_api_response:
+      patterns: ["buildResponse", "apiResponse", "formatResponse"]
+      obliged_by: "7.16"
+      why: "consistent success and error responses for API listeners"
+    common_validator:
+      patterns: ["validate", "checkMandatory", "verifyData"]
+      obliged_by: "7.1"
+      why: "the Validate section applies declared rules to the canonical document"
+    common_archive_purge:
+      patterns: ["archive", "purge", "cleanup"]
+      obliged_by: "8.2"
+      why: "retention windows are enforced centrally"
+
+# ── Folder placement ─────────────────────────────────────────────────
+# Section 6: "Every development object must live in the folder assigned to its type."
+# Keyed by name prefix, because the tag already encodes the component's role.
+folders:
+  section: "6, 6.1"
+  tree:
+    - "000 - Reusable Components"
+    - "001 - Global Connections"
+    - "002 - Gates Production Deployments"
+    - "003 - Production Support Work In Progress"
+    - "004 - Projects in Flight"
+    - "005 - Backups"
+    - "006 - Developer Folders"
+  # Boomi puts the folder PATH on a pulled component but only the id on a local one, so a
+  # gate run before pushing cannot resolve placement without this map. Ids are per account
+  # and are captured when the tree is created.
+  ids:
+    Rjo4Nzc3MTgx: "HTC India/Gates"
+    Rjo4Nzc3MTgy: "HTC India/Gates/000 - Reusable Components"
+    Rjo4Nzc3MTkw: "HTC India/Gates/000 - Reusable Components/Common Load Processes"
+    Rjo4Nzc3MTkx: "HTC India/Gates/000 - Reusable Components/Common Read Processes"
+    Rjo4Nzc3MTky: "HTC India/Gates/000 - Reusable Components/Other Reusables"
+    Rjo4Nzc3MTkz: "HTC India/Gates/000 - Reusable Components/Standard Error Handler"
+    Rjo4Nzc3MTk0: "HTC India/Gates/000 - Reusable Components/Standard Data Formats"
+    Rjo4Nzc3MTgz: "HTC India/Gates/001 - Global Connections"
+    Rjo4Nzc3MTg0: "HTC India/Gates/002 - Gates Production Deployments"
+    Rjo4Nzc3MTg2: "HTC India/Gates/003 - Production Support Work In Progress"
+    Rjo4Nzc3MTg3: "HTC India/Gates/004 - Projects in Flight"
+    Rjo4Nzc3MTk1: "HTC India/Gates/004 - Projects in Flight/GatesExchangeRates"
+    Rjo4Nzc3MTg4: "HTC India/Gates/005 - Backups"
+    Rjo4Nzc3MTg5: "HTC India/Gates/006 - Developer Folders"
+  required:
+    "[sub] common_": "000 - Reusable Components"   # the shared services; use, do not modify
+    "[main]": "004 - Projects in Flight"           # until promoted to 002
+    "[sub]": "004 - Projects in Flight"
+
+# ── No Groovy ────────────────────────────────────────────────────────
+# Section 7.7: "Groovy scripts often create maintenance challenges and can become
+# significant points of failure. Any Groovy usage must be justified during code review."
+no_groovy:
+  enabled: true
+  section: "7.7"
+
+# ── Shared error handler ─────────────────────────────────────────────
+# Section 7.14: every process reports failures through the shared handler rather than
+# building its own notification path.
+error_handler:
+  section: "7.14"
+  route: "[pr] error_report_route"
+  handler: "[sub] common_error_report"
+  payload_profile: "[json] common_error_report_payload"
+  config: "[dpp] common_error_report_config"
+
+# ── Environment values ───────────────────────────────────────────────
+# Section 7.3: "Never hardcode environment values." Heuristic — a literal endpoint is
+# strong evidence, and a false positive costs a glance.
+externalize_environment:
+  enabled: true
+  section: "7.3"
+  allow:
+    - "http://api.platform.boomi.com"
+    - "http://www.w3.org"
+    - "http://schemas."

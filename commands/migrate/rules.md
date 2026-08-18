@@ -37,8 +37,8 @@
   - *Source*: processInvoiceAcknowledgeData generated without handleError (gates-invoice-acknowledge 2026-05-23)
   - *Hit count*: 2 | *Last triggered*: 2026-05-23
 
-- [ ] **R14: Shared component IDs from registry** — Before generating Boomi XML, read `migration-output/shared-component-registry.json` or CHECKPOINT.md `## Shared Components`. Every processId, connectionId, and operationId for shared components must be resolved to real UUIDs. Empty string componentIds cause broken references at runtime.
-  - *Source*: postInvoiceAcknowledge had empty operationIds for 3 shared operations (gates-invoice-acknowledge 2026-05-23)
+- [ ] **R14: Registry feedback loop — reuse before build, IDs resolved, mandatory write-back** — Before generating Boomi XML, read `migration-output/shared-component-registry.<BOOMI_ACCOUNT_ID>.json` or CHECKPOINT.md `## Shared Components`. Three obligations: (1) **Resolved IDs** — every processId, connectionId, operationId for shared components must be real UUIDs; empty strings cause broken runtime references. (2) **Reuse before build** — never generate a component whose `business_function` already exists as a `canonical` entry; wire its `componentId` instead of rebuilding (that would be a duplicate). (3) **Mandatory write-back** — the run is not complete until the registry is updated: standalone business functions auto-promoted to `canonical`, `reused_by` appended for reused ones, `last_updated` stamped. A push that stops early still writes back what was pushed (the registry must never go stale).
+  - *Source*: postInvoiceAcknowledge had empty operationIds for 3 shared operations (gates-invoice-acknowledge 2026-05-23); registry frozen at 2026-05-23 because Step 7 write-back was the skippable last step (2026-08-12)
   - *Hit count*: 2 | *Last triggered*: 2026-05-23
 
 ## Gate: run/completeness
