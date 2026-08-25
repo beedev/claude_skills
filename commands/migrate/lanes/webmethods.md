@@ -18,6 +18,12 @@ Read: ~/.claude/commands/migrate/lanes/webmethods-ref/boomi-validated-process.xm
 
 ## Core Transform Table
 
+> **A client standards profile outranks this table.** The Groovy-first mappings below are the
+> general answer for webMethods → Boomi. Where `config/standards/<profile>.yaml` sets
+> `no_groovy.enabled` — Gates does, section 7.7 — the native shape wins and Groovy needs a
+> stated justification. Branching in particular: prefer a map function or a Decision, and see
+> *Decision points become field rules* below for what the highway hands you.
+
 | webMethods Concept | Boomi Equivalent | Notes |
 |-------------------|-----------------|-------|
 | Flow Service (flow.xml) | Boomi Process | Each flow → one process canvas |
@@ -150,6 +156,20 @@ Real example: `pullInvoiceTransfer` step 3.4.1.2 overwrites the live HTTP respon
 test payload — and is disabled. `processInvoiceTransferData` carries 6 disabled steps and 67 disabled
 operations.
 
+### Two different reasons not to build something
+
+A disabled step is one. The other is a thing that **stops existing** because the target platform
+provides it — session setup, hand-rolled batching, pipeline handling. These are not disabled in
+the source; they run, and they should not be carried over, because rebuilding them in Boomi
+recreates a workaround for a problem Boomi does not have.
+
+`do_not_build[]` on the highway plan is that list. Record each one as
+`INTENTIONAL — the platform provides this`, distinct from `INTENTIONAL — disabled in source`.
+
+**Both lists must reach the completeness gate.** Without them the gate reads four deliberate
+omissions as missing behaviour, and somebody spends an afternoon proving a decision was a
+decision.
+
 ## Flow Steps — read the parsed tree, not the raw XML
 
 `codeloom_get_source_unit(unit_id)` returns `metadata.flow_steps` for every `wm_flow_service`: the
@@ -216,6 +236,16 @@ setNLS → Groovy pre-query or Connection `initSQL`. FOR UPDATE → transaction 
 **Dedup rule**: Every `wm_flow_service` (flow.xml) has a paired `wm_service` (node.ndf). Use flow.xml as primary — node.ndf's sig_in/sig_out enriches it but does NOT produce a separate component.
 
 ## MVP Clustering Guidance
+
+**If the group has been through the highway, the order is already computed** — take it from
+`build_order` on each component of `codeloom_get_highway_plan`. It ranks by how many interfaces
+are blocked on each piece, which is the only ordering that matters: interface two cannot `LINK`
+to something interface one has not built yet, and nothing enforces that but you.
+
+Build every `BUILD` row in ascending `build_order`, and do not start a `LINK` row until the
+interface named in `built_by` has been pushed.
+
+Where there is no highway plan, fall back to the shape below.
 
 | MVP | Contents | Rationale |
 |-----|----------|-----------|
@@ -287,14 +317,26 @@ All cross-package stubs go in **Foundation MVP** (MVP 0) with:
 
 ## Quality Gate Checklist
 
+**Groovy is not a free choice.** This checklist used to say "replace with Groovy" three times.
+Where a standards profile bans it — Gates section 7.7: *"Groovy scripts often create maintenance
+challenges and can become significant points of failure. Any Groovy usage must be justified
+during code review"* — reach for the native shape first: a Map function, a Business Rules shape,
+a Decision. Use Groovy only where nothing native does the job, and say why in the run notes so
+the review has something to review.
+
+Run `/boomi-standards-check` against the generated XML before pushing. The rules are in
+`config/standards/<profile>.yaml`; the check is not a formality, and it is cheaper than a push.
+
 - [ ] Every INVOKE has corresponding Boomi shape
-- [ ] All `pub.*` replaced with Groovy (not left as sub-process stubs)
+- [ ] All `pub.*` resolved — a native shape where one exists, Groovy only with a stated reason
 - [ ] JDBC SQL preserved exactly
 - [ ] Credentials externalized to Environment Extensions
 - [ ] Document types have matching Profiles
 - [ ] Pipeline variable flow preserved
-- [ ] BRANCH conditions migrated (in Groovy)
-- [ ] Error handling preserved (in Groovy try/catch)
+- [ ] BRANCH conditions migrated — as map functions or a Decision, not a Branch shape
+- [ ] Error handling preserved (catcherrors + the shared handler, per the parity rule below)
+- [ ] **Every component carries the `folder_id` the highway plan gave it**
+- [ ] **Nothing wired to a component outside `target_root` without it being raised**
 - [ ] Error handler parity: source calls handleError → target has catcherrors shape + processcall(handleError)
 - [ ] Shared component IDs resolved from registry (no empty processId/operationId/connectionId)
 - [ ] Batch size/chunking preserved
@@ -342,50 +384,101 @@ migration-output/shared-component-registry.<BOOMI_ACCOUNT_ID>.json
 Code path: `codeloom/core/migration/registry.py` (`load_registry()` / `save_registry()`) does this
 resolution — use it rather than opening a path by hand.
 
-## Read the confirmed Target Design first — it outranks your own judgement
+## Read the highway plan first — it outranks your own judgement
 
-Before resolving anything yourself, ask for the design:
+Before resolving anything yourself, ask for the plan:
 
 ```
-codeloom_get_target_design(project_id=<source project>, unit_id=<wm_flow_service unit>)
+codeloom_get_highway_plan(project_id=<source project>, interface=<package name>)
 ```
 
-If it returns a design, **its decisions are the plan**. A human made them against the
-live Boomi account, with the candidate list and each candidate's condition in front of
-them. Re-deciding is not a second opinion — it discards information you do not have.
+Omit `interface` and it lists the ones this group holds a plan for.
 
-Per step, `decision` is one of:
+**Its decisions are the plan.** They were made having seen every interface in the group, which
+is information no per-interface view has: that five siblings need the same reader, that these two
+tables are one contract, that this component must be built before that one can link to it.
+Re-deciding is not a second opinion — it discards what you cannot see from inside one interface.
+
+### What it returns, and what to do with each part
+
+| Field | What to do |
+|---|---|
+| `components[]` | one row per thing this interface needs — see the decision table below |
+| `decision_points[]` | the branches that change behaviour: the field, the values, and the constants each case sets. **These become `field_rules`, not shapes.** |
+| `logic_mappings[]` | mappings that calculate rather than copy — map functions |
+| `do_not_build[]` | what deliberately does not come across. Record each as `INTENTIONAL`. |
+| `main_process` | the name of the `[main]` process to generate |
+| `target_root` | every component belongs under this folder tree |
+| `counts` | a sanity check — read `reuse_outside_target_root` before wiring anything |
+
+Per component, `decision` is one of:
 
 | Decision | What to do |
 |---|---|
-| `REUSE`  | wire `target.component_id`. Generate **nothing**. |
-| `LINK`   | a sibling in this same package — wire the componentId it gets once pushed |
+| `REUSE`  | wire `component_id`. Generate **nothing**. |
+| `LINK`   | `built_by` names the sibling interface that builds it — wire the id it gets once that is pushed. **Do not build it here.** |
 | `NATIVE` | emit the Boomi-native shape; nothing custom to build |
-| `BUILD`  | generate from `target.shape` + `target.config`, conforming to `BOOMI_STANDARDS.md` |
+| `BUILD`  | generate it, to `BOOMI_STANDARDS.md` and into the folder below |
 | `SKIP`   | build nothing, and record it as INTENTIONAL in the completeness gate |
 
-Two further sections are not optional:
+### Two flags that change what you do
 
-- **`invariants`** — facts that must hold in what you build: the HTTP method, path and
-  query, hardcoded constants, branch guards, loop arrays, retry counts. These are the
-  contract. The invariant gate checks the pushed component against them, and a
-  mismatch is a defect however good the process looks.
-- **`do_not_build`** — source steps that are disabled and must not be carried over.
-  Record each as `INTENTIONAL — disabled in source`, so gate 4.9b does not read them as
-  missing behaviour.
+- **`is_placeholder: true` on a REUSE.** The component exists and its body does not — it returns
+  a fixed value. Wire to it, because the contract is real, and record it as still to be built.
+  Treating it as finished ships a process that reports nothing.
+- **`reuse_outside_target_root: true`.** The component exists, and it sits outside
+  `target_root` — in a folder the client's standards do not recognise. Wiring to it ties the new
+  build to somebody's earlier scratch work. **Raise it; do not quietly wire it.**
 
-`field_rules` carries mapping-level rules grouped by shape — e.g. *"when currencyCode
-= MXN, set CURRENCY_CODE to 'MXP'"*, and *"when a field is not null, apply
-objectToString (15 fields)"*. These become **map functions**, not shapes.
+### The destination folder is not optional
 
-**If the tool refuses** because the design is `draft`, that is deliberate: an unapproved
-design must not be built from. Either get it confirmed in the project Wiki, or pass
-`confirmed_only=false` and state plainly in the run notes that you proceeded on an
-unapproved design. Do not silently fall back to deciding for yourself.
+Every `BUILD` row carries `folder` and `folder_id`. Boomi takes the destination from the
+`folderId` inside the component XML — a component pushed without one does not land where the
+standard says, it lands wherever the API defaults to.
 
-**If there is no design at all** (an older project, or one never reviewed), resolve
-reuse as described below — and note in the run summary that no confirmed design existed,
-so the reuse decisions were the generator's rather than a human's.
+```xml
+<bns:Component ... folderId="Rjo4Nzc3MTkx" folderFullPath="HTC India/Gates/000 - Reusable Components/Common Read Processes">
+```
+
+Use `folder_id` from the plan verbatim. Do not invent one, and do not fall back to a folder name:
+names are not unique across an account and the search that resolves them is flat.
+
+### Decision points become field rules
+
+A decision point names the field, the values it is tested against, and the constants each case
+sets. That is a conditional mapping rule, and it belongs in a Boomi **map function** — not in a
+Branch shape on the canvas. Read the BRANCH-is-a-false-friend section above.
+
+```
+decision_points[0] = {
+  "where": "…WebServices:callBaswareAPIForPOLines",
+  "asks":  "/TARGET",
+  "cases": [{"when": "UPDATE",  "sets": [{"field": "/method", "value": "patch"}], …},
+            {"when": "REPLACE", "sets": [{"field": "/method", "value": "post"}],  …}]
+}
+```
+
+→ *when `/TARGET` is `UPDATE` the operation is PATCH; when `REPLACE`, POST.* Two connector
+operations, chosen by a map function on `/TARGET`.
+
+Only points with `differs: true` are returned. A branch whose cases do the same thing is a shape
+in the source, not a decision in the design, and building one is transcription.
+
+### Profiles come from the canonical fields, not from guesswork
+
+**This lane has had no source for a profile's fields.** The highway's canonical work is that
+source: the shared envelope is separated from each object's own fields, so a profile is the
+envelope plus its object's additions rather than a re-derivation per interface. Take the field
+list from the *Canonical fields* tab of the highway workbook, or the `canonical` section of the
+highway result. A map is bound to its profiles at build time, so both are per object — never
+propose a shared one.
+
+### If there is no plan
+
+If `codeloom_get_highway_plan` returns an error for this interface, the group has not been
+through the highway. Say so in the run summary and resolve reuse as described below — the reuse
+decisions are then the generator's rather than a human's, and that difference should be visible
+to whoever reviews the result.
 
 ## Pre-Generation Shared Component Resolution
 

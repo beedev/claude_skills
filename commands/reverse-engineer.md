@@ -61,11 +61,11 @@ Prerequisite: Deep analysis must be complete for the project.
 4. If latest doc is 'generating', offer to wait and poll until complete
 
 ### view [chapter#]
-1. Get latest doc: `codeloom_get_reverse_doc_latest(project_id)` or use specific doc_id if cached
+1. Get latest doc: `codeloom_list_reverse_docs(project_id)` and take the most recent, or use a specific doc_id if cached
 2. If no doc exists: "No documentation generated yet. Run `/reverse-engineer` first."
 3. If chapter# is specified (1-14):
    - Validate chapter number is in range
-   - `codeloom_get_reverse_chapter(doc_id, chapter_num)` -> `{chapter_num, title, content}`
+   - `codeloom_get_reverse_doc(doc_id, chapter=chapter_num)` -> the chapter's title and content
    - Display full chapter content as markdown
 4. If no chapter# specified:
    - Display table of contents:

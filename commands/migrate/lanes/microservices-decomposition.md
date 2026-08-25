@@ -20,7 +20,7 @@ Extract from the TDD: the service list, each service's responsibility, and any p
 
 **2. Ground with CodeLoom intel** (map code → services):
 - `codeloom_get_project_intel` → `source_type_inventory` (controllers/models/services/tables counts) + `file_breakdown`.
-- `codeloom_get_import_graph` (file-level) and/or `codeloom_get_module_graph` (package-level weighted deps, if available) → the dependency substrate.
+- `codeloom_get_import_graph` (file-level) → the dependency substrate. Package-level weighting is not a tool; aggregate the file edges by package yourself.
 - `codeloom_list_units` → qualified names → package/route-prefix grouping.
 - Layer metadata on units (`ui`/`business`/`data`) + route prefixes + Eloquent relation edges → assign each unit to exactly one service.
 
