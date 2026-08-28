@@ -101,3 +101,172 @@ To proceed with one open, accept it **by name** — `--accept-unchecked directio
 sits in the command that ran rather than behind a blanket switch. `--accept-unchecked all` exists
 and is deliberately ugly.
 
+
+## Learned — the rig, and why execution is a gate (2026-08-26/27, G1 ExchangeRates)
+
+**Execution is a stage, not a demo.** Ten distinct defects shipped through five green static
+gates and were found ONLY by running the estate: an undeployed process route, a DataSource
+class where a Driver belongs, packages freezing old connection versions, extensions silently
+discarded (processes never declared extensibility), a reader profile speaking the source
+platform's shape instead of the connector's document, decisions reading a property nothing
+writes, process properties not crossing a subprocess call, a carried-in document poisoning the
+next connector (405 error document downstream), operations refusing parameters without a
+request profile, and an empty transcribed INSERT statement. A static check CANNOT see this
+class. Build the rig and run every main before calling an estate done.
+
+**The rig recipe** (repeatable for any estate): local atom in Docker (installer token; JDBC
+driver into <atom>/lib); a real database seeded from the DECLARED operations' own SQL —
+tables, columns and pending tracking rows all derivable from declare's inventory; WireMock
+with response templating for the vendor API, stubs shaped from the swagger. Endpoint values go
+in the connection components (or extensions once processes declare them). Cutover to client
+infrastructure is environment values only.
+
+**Harvest, never invent — and harvest the RIGHT verb.** The platform API accepts any XML and
+fails only at runtime or in the designer. Grammar differs per operation VERB: the GET family
+uses named $params; the INSERT family uses ?-placeholders bound by request-profile field
+ORDER, field id `InsertionType` (not InsertType), types CREATE/CREATE, and a separate
+`schemaName` field. When no designer-authored example exists, a ten-minute UI build by a
+person (import wizard against the rig DB) is cheaper than any number of generated guesses —
+measured: four failed grammar inferences versus one first-try harvested reuse.
+
+**Debugging levers that pay for themselves:** op-level `<Archiving directory=.. enabled=
+"true"/>` writes the actual runtime documents to disk (settled a document dispute in one run);
+Test Mode keeps its documents and shows decision compare-values (a one-click check by the user
+confirmed a property-boundary hypothesis three probes had circled); dpp writer/reader pairing
+that is PROVEN is `process.X` writer + bare-`X` reader, same process only.
+
+## Learned — DBv2 parameter binding (2026-08-27, the update probe)
+
+**The DOCUMENT's key order feeds the statement's `?`s positionally.** Not the profile's field
+order, not column-name matching. Measured: an alphabetical document bound WM_STATUS into the
+WHERE (0 rows, "Executed Successfully"); the same document reordered to the statement's `?`
+sequence flipped the row (Rows Effected: 1). Generator rule: order recording/request message
+keys exactly as the statement's placeholders. The response document ("Rows Effected") is the
+only truth about writes — a COMPLETE run with 0 rows effected is a silent no-op, not a pass.
+
+**Update op grammar** (harvested from the wizard, then authored): operationType="UPDATE",
+field id `Type` = "Standard Update" (INSERT uses `InsertionType` — the field NAME differs per
+verb), schemaName field, statement with ?s, request profile (unnamed JSON root). The wizard's
+own Standard Update generates SET-all-WHERE-all (full-row match) — useless for mark-processed;
+author the statement, keep the wizard's wrapper.
+
+## Learned — parameterized SELECTs and the clone recipe (2026-08-27, fleet closure)
+
+**A parameterized Standard Get works ONLY as a designer-shaped op**: $NAME in the statement,
+a wizard-style request profile, and a SHAPE parametervalue whose elementToSetId is that
+profile's element key. Authored ops with identical-looking attributes 405 anyway — some
+wizard marker matters. The working recipe is the WHOLESALE CLONE: take one designer-built
+working op + profile as byte templates, swap only statement/table/schema/FieldList/entries.
+Three clones from one template all worked first try; five attribute-level imitations all
+failed. Binding by verb: INSERT/UPDATE take values from the DOCUMENT (key order = ? order);
+SELECT takes values from SHAPE PARAMETERS (elementToSetId into the op's request profile).
+
+**One five-minute designer build unlocked four blockers at once** (two mains, all captures,
+live update-tracking). When a grammar family is dark, ask for the wizard example FIRST —
+measured cost of guessing instead: five failed inference cycles across two days.
+
+## Learned — 2026-08-27, G2v InvoiceTransfer (the inbound direction's laws)
+
+- **executeProcess runs the DEPLOYED snapshot, never the latest components.** Five green
+  pushes changed nothing at runtime because the active DeployedPackage predated them. Cut a
+  PackagedComponent + DeployedPackage before every test execution (`runmain.py --deploy`);
+  an undeployed process cannot execute at all (the atom loads bundles the deployment wrote).
+- **JSON array grammar** (harvested from boomilabs/boomiComponent + the platform XSD, and
+  proven by execution): entry → `<JSONArray elementType="repeating">` →
+  `<JSONArrayElement dataType="character" maxOccurs="-1" minOccurs="0" name="ArrayElement1">`
+  → `<JSONObject name="Object">` → children. Emitter: `optimization/lib/jsonarray.py`,
+  `[]`-suffix path convention; numbering: array container consumes 4 keys, object 2, leaf 1.
+- **A REST reader's source profile comes from the swagger RESPONSE schema** — the
+  source-declared (webMethods-record) shape never matches the runtime document. Same law as
+  the DB connector-document rule, REST edition.
+- **A DB insert needs its own writer map, and profile+statement+document must be ONE column
+  set in ONE order.** The canonical doc fed raw binds nothing (ORA-17041 index 1); a
+  35-entry profile over a 33-key doc dies at the first gap (index 10); a mapped twin with no
+  runtime value drops its key (index 31). Fix: trim the INSERT and the request profile to
+  the mapped columns AND give every column an empty-string default (reaches Oracle as NULL).
+- **Name-join against the canonical keys the reader map WRITES, not the whole canonical
+  tree** — duplicate leaf names across branches picked twins nothing populates (9 of 33
+  keys arrived).
+- **A branch arm may not dead-end** — an arm ending at a shape with no dragpoint threw
+  NoSuchElementException; converge every arm on Return Documents.
+
+## Learned — 2026-08-27, the acknowledge verification (compare-driven)
+
+- **A green run is not a verified interface.** InvoiceAcknowledge ran COMPLETE with OAuth
+  and a journaled POST while sending a functionally empty acknowledge (no invoice id
+  anywhere) and marking nothing. Only source-vs-target compare + row-level proof caught it.
+- **REST dynamic paths**: `{braces}` in the op path are NOT replaced at runtime
+  (URISyntaxException, measured). The working grammar: build the whole path into a ddp
+  (sourcevalues concatenate: static + property + static), then on the connector step
+  `<dynamicProperties><propertyvalue key="path" valueType="track">` — from the companion
+  reference, proven with two invoice ids.
+- **A DBv2 op's `objectTypeId` is its binding model.** A cloned Standard Update with the
+  statement swapped but the old table's objectTypeId silently drops params that aren't
+  columns of THAT table (ORA-17041 at the missing index, returned as a response doc under
+  COMPLETE). Swap objectTypeId + objectTypeName with the statement.
+- **Property-name standards meet name-matched grammars**: the path placeholder is OURS, so
+  it can be named `{dpp_invoice_id}` to satisfy the 7.6.1 prefix rule — never weaken the
+  property name to satisfy a vendor-looking placeholder.
+- **wm http-client plumbing fields (`method`, `headers`, `useJSSE`, `loadAs`) are never
+  payload** — spec rows built from them produce a junk body that a vendor may silently
+  accept. The swagger requestBody (or its absence) is the body contract.
+
+## Learned — 2026-08-27, the parallel prod estate (G1PR)
+
+- **A parallel estate needs THREE distinct identities, not one**: its own deterministic-id
+  namespace (det ids collide across outputs otherwise), its own COMPONENT NAMES (the
+  Companion's create adopts by name account-wide — same names would push new content onto the
+  frozen estate's live components), and its own account folder tree registered in the folder
+  map. Carried plumbing may keep shared names ONLY when its content is byte-identical —
+  adoption is then a no-op update.
+- **Bare-array vendor bodies**: JSONRootValue's value choice admits JSONArray directly
+  (XSD-confirmed, execution-proven): RootValue(1,name="")→JSONArray(2)→ArrayElement1(3)→
+  Object(4)→fields(5+). Emitter: jsonarray.json_profile(root_array=True); keep callers' path
+  strings ($rootArray/…) and move only the numbering.
+- **A per-record method switch (POST vs PATCH) is four proven pieces composed**: capture the
+  mode from the gate row (profileelement), capture the path variable from the data row, stamp
+  both as ddps, decision + two connector shapes in the deliver sub with the dynamicProperties
+  path override on the PATCH leg.
+
+## Learned — 2026-08-28, scale: measure the shape before designing for it
+
+- **Measure send volume before assuming it.** The G1 build was assumed to POST one giant
+  payload; a 25-row rig seed proved the opposite — **one POST per row** (25 rows → 26 sends,
+  1 entity each). The scale risk was rate limits, not memory. Design after the measurement.
+- **Data Process grammar** (harvested from Boomi's own exported components + the Companion
+  reference, both agree): Combine Documents = `processtype="9"` with
+  `<dataprocesscombine profileType="json"><JSONOptions combineIntoLinkElementKey="null"
+  linkElementKey="<ArrayElement key>" linkElementName="…" profileId="…"/>`; Split Documents =
+  `processtype="8"` with `<documentsplit profileType="json"><SplitOptions><JSONOptions …/>`.
+  **Every step needs its `</step>`** — omitting it produced unparseable XML the gate caught.
+- **Flow Control's XML grammar is NOT in any available corpus** (Companion refs, the account
+  sample, Boomi's public component exports). Group-by-N therefore stays unbuilt: combine-all
+  ships, grouping is a designed slot. Do not guess a shape's grammar — the estate's law.
+- **Idempotency without a new shape**: fold the source's check-then-insert into ONE statement —
+  `INSERT INTO t (cols) SELECT <exprs> FROM dual WHERE NOT EXISTS (SELECT 1 FROM t WHERE key=?)`
+  with the dedup key(s) as trailing binds. Same semantics as the source, no race, no extra
+  grammar. The statement parser must then accept BOTH forms (VALUES and SELECT…FROM dual).
+- **Per-record isolation from one API response**: Data Process Split on the response array's
+  ArrayElement turns one document into N — the platform twin of the source's LOOP.
+
+## Learned — 2026-08-28, idempotent loads on Oracle through the DBv2 connector
+
+Three forms fail before the fourth works; all four are grammar facts, measured:
+1. `INSERT … SELECT … WHERE NOT EXISTS` → **ORA-03049**. The Oracle driver rewrites INSERT
+   statements for generated keys by appending RETURNING, which is illegal after a subquery form.
+2. A trailing `DEDUP_<col>` pseudo-bind → **ORA-17041** at that index: the operation's
+   `objectTypeId` table model drops any doc key that is not a real column of that table.
+3. A sequence inside `MERGE … USING (SELECT … NEXTVAL …)` → **ORA-02287**.
+4. **Working**: `MERGE INTO t t2 USING (SELECT <only bind-bearing exprs> AS <col> … FROM dual) s
+   ON (t2.<key> = s.<key>) WHEN NOT MATCHED THEN INSERT (cols) VALUES (s.<col> …, SYSDATE,
+   SEQ.NEXTVAL)` — non-bind expressions (SYSDATE, sequences) go in the VALUES clause.
+Proof standard: run the same input twice and assert the row counts do not change.
+
+## Learned — 2026-08-28, a gate that finds nothing looks exactly like a broken flow
+
+A tracking-gated main whose batch is already consumed stops immediately after INITIALIZE and
+still reports COMPLETE. That is correct — no pending batch means nothing to do — but on the
+canvas it is indistinguishable from a flow that died. Before diagnosing anything from a run,
+check what is armed (`optimization/rig/status.sh`) and re-arm (`rig/rearm.sh`) if needed.
+Any runner should say so out loud: COMPLETE with zero outbound documents is a silent no-op,
+never a pass.

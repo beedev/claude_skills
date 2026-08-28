@@ -36,6 +36,16 @@ Folder ids are account state, not a standard. Kept in the profile they went dead
 deleted, and the push failed **27 times with one identical message** at the last possible moment.
 Idempotent — run it every time. A soft-deleted folder reads as absent and is recreated.
 
+## Step 0b — does this group have a profile?
+
+If `optimization/profiles/<group>.yaml` exists, **this stage does not build that group** —
+`/wm2b-convert optimize` does, and it owns the push. Stop here and run that instead.
+
+One group is built by one path. Two entry points into the same work is why a bash orchestrator
+was deleted from this lane once already; the same reasoning applies to two build stages.
+
+Steps 1–8 below remain the path for a group with no profile.
+
 ## Step 1 — the plumbing
 
 ```bash

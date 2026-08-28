@@ -27,6 +27,22 @@ to what is absent — and absence is the whole question.
    afternoon; a missed one ships.
 5. Report the table, then the score. Never the score alone.
 
+## For a group with a profile, two extra checks
+
+A profiled group carries its identity in `optimization/profiles/<group>.yaml` and its
+decisions in `design`. The decisions are claims about the source, so they are this stage's
+business:
+
+1. **Does the build's response handling still match the source's arms?** Each interface's
+   200 / 400 / 405 / default handling came from its own flow. Re-read the flow and compare
+   against what the account holds. Handling that has drifted from the source is a MISSING
+   dressed as a PRESENT — the build believes something the estate stopped doing.
+   (There is deliberately no derived file to check against; see `optimize.md` Step 0.)
+2. **Is every deviation still a decision?** Deviations live in `design` — the workbook and
+   the decision store — each with a reason and a date. Check the reason is still true. One
+   whose reason has expired ("needs a grammar we have since harvested") is a gap that has been
+   quietly grandfathered, and this stage is the last place to catch it.
+
 ## Gate
 
 **Any MISSING with no reason is a FAIL.** Rework and re-run; do not push and note it.

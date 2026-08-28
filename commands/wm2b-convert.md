@@ -25,6 +25,8 @@ interface family, not a file.
 /wm2b-convert design     what the target should be, for a group        (design, reviewed)
 /wm2b-convert compose    the interface's own process                   (design, bounded)
 /wm2b-convert build      gate, push, verify                            (transcription)
+/wm2b-convert optimize   build a group with its measured laws          (replaces compose+build
+                                                                        for a profiled group)
 /wm2b-convert compare    every source construct, against the account   (transcription)
 /wm2b-convert status     which stages have run, and what each said
 ```
@@ -80,6 +82,11 @@ passing, and never omitted.
 
 `declare` → `analyse` → `design` → `compose` → `build` → `compare`.
 
+A group that declares a profile (`optimization/profiles/<group>.yaml`) substitutes
+**`optimize`** for `compose` + `build` — one group is built by one path, because two entry
+points into the same work drift. Everything else is unchanged, and `compare` still has the
+last word.
+
 - **`declare` may never be skipped.** Everything downstream reads its inventory.
 - **`analyse` may never be skipped either.** It was absent from this list until 2026-08-24 and was
   therefore never run on G1v — so `compose` could not start at all: no BRD, no interface spec, no
@@ -102,4 +109,4 @@ Missing any of them, stop and say which.
 ## Sub-skills
 
 `@wm2b-convert/declare.md` · `@wm2b-convert/analyse.md` · `@wm2b-convert/design.md` · `@wm2b-convert/compose.md` · `@wm2b-convert/build.md` ·
-`@wm2b-convert/compare.md` · `@wm2b-convert/rules.md`
+`@wm2b-convert/optimize.md` · `@wm2b-convert/compare.md` · `@wm2b-convert/rules.md`
