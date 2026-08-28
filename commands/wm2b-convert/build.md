@@ -1,11 +1,11 @@
 # /wm2b-convert build — gate, push, verify
 
-> **Settled 2026-08-23: `htcindia-FNT9UP` is Bharath's own sandbox account.** Every tree in it —
-> `Gates`, `Gates-Phase1`, `Gates-Phase2`, `Gates-Test-Playground` and the `Gates_Highway_*`
-> staging trees — is his own work. `in_gates_tree: false` records where a component sits; in this
-> account it is **not** a governance signal and no client approval gates reuse across those trees.
-> Reuse, move and reposition freely here. The caution below still applies to a real client account,
-> which is why it is kept rather than deleted.
+> **Whose account is this?** `in_gates_tree: false` records only where a component sits. Whether
+> that is a *governance* signal depends on who owns the account, and this skill cannot tell. In a
+> sandbox the team owns, every tree is their own work: reuse, move and reposition freely, and no
+> approval gates reuse across trees. In a real client account the caution below applies in full.
+> Settle it once per account — the one under `BOOMI_ACCOUNT_ID` — and record the answer in the
+> group's checkpoint, where run state belongs. Never name an account in this file.
 
 
 Transcription. The design is not the deliverable; the components in the account are, and this is
