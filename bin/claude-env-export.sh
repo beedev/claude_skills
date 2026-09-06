@@ -50,10 +50,13 @@ say "note   commands/ is the source of truth and lives here already — not copi
 step "Harness"
 copy "$LIVE/statusline.js" "harness/statusline.js"
 
+TEMPLATE_OUT="$REPO/harness/settings.template.json"
 if [ "$DRY" = 1 ]; then
-  say "would regenerate harness/settings.template.json"
+  TEMPLATE_OUT="$(mktemp)"
+fi
+if false; then :
 else
-  python3 - "$LIVE/settings.json" "$REPO/harness/settings.template.json" <<'PY'
+  python3 - "$LIVE/settings.json" "$TEMPLATE_OUT" <<'PY'
 import json, sys
 live = json.load(open(sys.argv[1]))
 for ev in live.get("hooks", {}):
@@ -72,7 +75,17 @@ live.pop("autoMode", None)     # describes one machine's trusted repo
 live.pop("mcpServers", None)   # per machine; can carry credentials
 open(sys.argv[2], "w").write(json.dumps(live, indent=2, ensure_ascii=False) + "\n")
 PY
-  say "ok     harness/settings.template.json"
+  if [ "$DRY" = 1 ]; then
+    if diff -q "$TEMPLATE_OUT" "$REPO/harness/settings.template.json" >/dev/null 2>&1; then
+      say "same   harness/settings.template.json"
+    else
+      say "WOULD UPDATE  harness/settings.template.json"
+      diff -u "$REPO/harness/settings.template.json" "$TEMPLATE_OUT" | sed -n '4,14p' | sed 's/^/         /'
+    fi
+    rm -f "$TEMPLATE_OUT"
+  else
+    say "ok     harness/settings.template.json"
+  fi
 fi
 
 step "Deliberately not exported"
