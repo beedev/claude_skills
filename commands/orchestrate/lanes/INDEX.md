@@ -40,5 +40,7 @@ Multiple lanes can be active simultaneously.
 2. Follow the structure of an existing lane (bugfix.md is the most comprehensive)
 3. Include: detection triggers, CLI intake, approval gates, generation gates, validation criteria, quality standards
 4. Update this INDEX.md
-5. Update the Lane Auto-Detection table in orchestrate.md
-6. Update lane-detect.sh hook to recognize new triggers
+5. Update the Lane Auto-Detection table in orchestrate.md — that table is now the
+   only place lanes are detected. The `lane-detect.sh` hook that used to inject a
+   lane on every prompt was removed on 2026-09-06: it could name a lane but never
+   invoke a skill, and it misread questions as bug reports.

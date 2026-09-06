@@ -1,0 +1,104 @@
+{
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+  },
+  "permissions": {
+    "allow": [
+      "WebFetch"
+    ],
+    "deny": [],
+    "defaultMode": "auto"
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "simple-ai-provenance",
+    "codeloom"
+  ],
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{PYTHON}} -m simple_provenance_tracker.hook_record_prompt",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '⛔ BHARATH PERSONA | Plan mode: NO edits until ExitPlanMode | Approval gates | RCA for bugs'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "mkdir -p context && COUNT_FILE='context/.compact-count' && COUNT=$(cat \"$COUNT_FILE\" 2>/dev/null || echo 0) && COUNT=$((COUNT + 1)) && echo $COUNT > \"$COUNT_FILE\" && echo \"Compact #$COUNT\"",
+            "timeout": 5,
+            "statusMessage": "Tracking compact count..."
+          },
+          {
+            "type": "command",
+            "command": "mkdir -p context && echo \"# Session Context - $(date '+%Y-%m-%d %H:%M:%S')\\n\\n## Current Task\\nSession compacting - context preserved for continuation.\\n\\n## Compact Count\\n$(cat context/.compact-count 2>/dev/null || echo 1) of 5 (code analysis triggers at 5)\\n\\n## Files Modified This Session\\n$(git diff --name-only HEAD 2>/dev/null || echo 'No git changes detected')\\n\\n## Recent Git Status\\n$(git status --short 2>/dev/null || echo 'Not a git repository')\\n\\n---\\n_Auto-generated before context compaction_\" > context/context.md",
+            "timeout": 10,
+            "statusMessage": "Saving session context..."
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{PYTHON}} -m simple_provenance_tracker.hook_post_tool",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "\"{{NODE}}\" \"{{HOME}}/.claude/statusline.js\""
+  },
+  "enabledPlugins": {
+    "performance-optimizer@claude-code-templates": false,
+    "git-workflow@claude-code-templates": false,
+    "testing-suite@claude-code-templates": false,
+    "security-pro@claude-code-templates": false,
+    "devops-automation@claude-code-templates": false,
+    "documentation-generator@claude-code-templates": false,
+    "project-management-suite@claude-code-templates": false,
+    "context7@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": false,
+    "figma@claude-plugins-official": true,
+    "swift-lsp@claude-plugins-official": false,
+    "telegram@claude-plugins-official": true,
+    "bc-integration@boomi-companion": true,
+    "playground@claude-plugins-official": false
+  },
+  "extraKnownMarketplaces": {
+    "boomi-companion": {
+      "source": {
+        "source": "github",
+        "repo": "OfficialBoomi/boomi-companion"
+      }
+    }
+  },
+  "skipDangerousModePermissionPrompt": true,
+  "verbose": true,
+  "agentPushNotifEnabled": true,
+  "skipAutoPermissionPrompt": true
+}

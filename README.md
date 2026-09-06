@@ -74,21 +74,30 @@ ln -sf ~/claude_skills/commands/telegram-dispatch.md ~/.claude/commands/
 cd ~/claude_skills && git pull
 ```
 
-### Tier 3 — full harness (hooks + settings + per-project manifest)
+### Tier 3 — the whole environment, one command
 
-The harness adds lane auto-detection, test-run tracking, stop-guards, and the Two-Agent Initializer Pattern (project memory on disk). Full instructions: **[SETUP.md](SETUP.md)**.
-
-Quick version:
+Persona, skills, agents, and a `settings.json` written for *this* machine.
+Full explanation: **[SETUP.md](SETUP.md)**.
 
 ```bash
-# After Tier 2:
-mkdir -p ~/.claude/hooks
-ln -sf ~/claude_skills/hooks/orchestrator ~/.claude/hooks/orchestrator
-chmod +x ~/.claude/hooks/orchestrator/*.sh
-
-# Then wire hooks in ~/.claude/settings.json — see SETUP.md Step 6
-# Then per-project: /orchestrate init
+~/claude_skills/bin/claude-env-import.sh --dry-run   # preview
+~/claude_skills/bin/claude-env-import.sh             # do it
 ```
+
+It backs up anything it replaces, symlinks skills on macOS/Linux (copies on
+Windows), resolves the node and python paths from the machine it runs on, and
+prints the few steps it deliberately leaves to you — MCP servers, provenance,
+and restarting Claude Code.
+
+Going the other way, after you change something live:
+
+```bash
+~/claude_skills/bin/claude-env-export.sh             # refresh this repo
+```
+
+The five shell hooks this tier used to install were removed on 2026-09-06 —
+see the closing section of SETUP.md for why. Their intent lives in `RULES.md`
+and `PORTRAIT.md`, which need no installation.
 
 ## Dependencies
 
