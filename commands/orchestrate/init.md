@@ -16,6 +16,7 @@ See `@orchestrate:manifest` for schema. See `@orchestrate:scan` for brownfield e
 ## Parse $ARGUMENTS
 
 - `--mode <auto|greenfield|brownfield>` — force a mode (default: auto-detect)
+- `--notebook <dir>` — requirements live as documents; index them and derive `features[]` + `acceptance[]` from the index rather than from typed answers
 - `--refresh-bootstrap` — regenerate `bootstrap.sh` against current dependencies, leave manifest untouched
 - `--force` — overwrite an existing manifest (requires explicit confirmation)
 
@@ -66,6 +67,41 @@ mkdir -p .claude/project
 ## Greenfield path
 
 The user is starting from scratch (or near-scratch). Use `AskUserQuestion` to gather the project skeleton — these answers seed the manifest.
+
+### Document-driven path (`--notebook <dir>`)
+
+**Use this whenever requirements exist as documents.** Typing a summary of a forty-page SOW into
+an `AskUserQuestion` answer is a hand-build that fakes the result: the manifest ends up carrying
+what someone remembered rather than what the document says, and `acceptance[]` stays empty — so
+Phase 3 has nothing to validate against and Phase 6 flips a bit that means nothing.
+
+1. Build the index — one command, nothing read into context:
+
+   ```bash
+   ~/.claude/commands/orchestrate/bin/docmap.sh --notebook <dir>
+   ```
+
+2. Read `.claude/project/docmap.md` once. It gives every heading and requirement id with its line.
+
+3. For each requirement id (or each depth-2 heading, when the documents use no ids), read **that
+   section only** and write one `features[]` entry with `acceptance[]` populated, each criterion
+   carrying the `path:line` it came from:
+
+   ```json
+   {
+     "id": 1,
+     "description": "Accept orders via REST",
+     "acceptance": ["Rejects an order with no line items — SOW.md:10"],
+     "source_refs": ["SOW.md:6"],
+     "passes": false
+   }
+   ```
+
+4. If the map lists documents under **Present but NOT indexed**, say so before proceeding and
+   name them. A `.docx` nobody extracted is not a document with no requirements in it.
+
+5. Then run the intake below, but Q4 becomes a **confirmation** of what was extracted, not a
+   request to type it out.
 
 ### Intake (5 questions)
 

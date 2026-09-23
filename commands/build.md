@@ -10,9 +10,40 @@ stage's output surfaced in the CodeLoom UI as it's produced.
 
 ## Prerequisites
 
-- CodeLoom MCP server running. Verify: `codeloom_list_projects`.
-- A **notebook** (knowledge project) with **documents uploaded** (requirements / domain / spec). If the
-  notebook is empty, `/build` refuses to start — no source, no build.
+**What the work needs**: documents describing what to build. A directory of them is enough.
+Empty source, no build — that rule stands however they are stored.
+
+**What CodeLoom adds**: the notebook makes those documents *searchable* rather than read in
+full, and the Jobs page shows the gates. Without it, "read in full" is the only fallback left —
+on every stage — which is the same unbounded read that cost 200M tokens on `/enhance`.
+
+So build the index first, with or without CodeLoom:
+
+```bash
+~/.claude/commands/orchestrate/bin/docmap.sh --notebook <dir>
+```
+
+It writes `.claude/project/docmap.md`: every heading and requirement id with its line number.
+Read it once. Then every stage opens the two or three sections it needs and **cites the
+`path:line` it used** — see `shared:grounding-discipline`.
+
+`/build` is greenfield, so it barely touches the code Fabric; of all these flows it is the least
+affected by CodeLoom's absence.
+
+## Recording and gates
+
+The **gates are the point of this skill** — a human approves each stage before the next begins.
+They happen whether or not CodeLoom is running; only where the decision is *recorded* changes:
+
+| | with CodeLoom | without |
+|---|---|---|
+| start a run | `codeloom_start_build(project_id=<notebook_id>)` → `run_id` | create `./.build/run-<date>.md`; its path is the run id |
+| stage awaiting review | `codeloom_record_stage(run_id, "<gate_id>", status="pending", …)` | append `## <gate_id> — PENDING` with the artifact path, then **stop and ask the human** |
+| stage approved | `codeloom_record_stage(run_id, "<gate_id>", status="approved")` | append `## <gate_id> — APPROVED <timestamp>` |
+
+**Never skip a gate because there is nowhere to report it.** Losing the Jobs page costs
+visibility; losing the gate costs the guardrail, which is why this flow exists rather than just
+asking for the code directly.
 
 ## Usage
 

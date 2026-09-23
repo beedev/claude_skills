@@ -98,8 +98,13 @@ last word.
 
 ## Prerequisites
 
-- CodeLoom MCP running (`codeloom_list_projects`).
-- The estate is ingested and deep analysis is complete (`codeloom_get_project_intel`).
+**What the work needs**: the webMethods estate on disk, a standards profile, and a target
+account registry.
+
+**What CodeLoom adds**: the estate ingested with deep analysis complete
+(`codeloom_get_project_intel`) — package structure, flow services and their relationships,
+recovered once instead of re-derived per interface. Without it, read the estate one package at a
+time under `shared:grounding-discipline`; an estate is far too large to hold at once.
 - A standards profile for the client — `config/standards/<profile>.yaml`.
 - A registry for the target account — `migration-output/shared-component-registry.<account>.json`.
 - A checkpoint carrying `project_id`, `output_dir` and `target_root`.

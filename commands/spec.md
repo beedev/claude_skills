@@ -10,9 +10,12 @@ Specs"); this skill is the CLI/batch path for generating one or all interfaces t
 
 ## Prerequisites
 
-- CodeLoom MCP server running. Verify: `codeloom_list_projects`.
-- The project is **webMethods→Boomi** and has a recovered **BRD** (`codeloom_get_brd`). Interface specs
-  are webMethods→Boomi only — the field mappings come from the source MAP flow services.
+**What the work needs**: a webMethods→Boomi interface, and its recovered requirements. Interface
+specs are webMethods→Boomi only — the field mappings come from the source MAP flow services.
+
+**What CodeLoom adds**: `codeloom_get_brd` supplies the requirements already recovered and traced.
+Without it, pass the BRD as a file path; if you have no BRD at all, run `/brd` first rather than
+deriving mappings by reading every flow service — see `shared:grounding-discipline`.
 
 ## Usage
 

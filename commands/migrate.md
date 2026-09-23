@@ -3,10 +3,24 @@
 Claude Code CLI is the orchestrator. CodeLoom is a read-only intelligence source (AST, ASG, code units, RAG).
 Claude drives: discovery, architecture design, MVP clustering, functional specs, and automated transforms.
 
-## Prerequisites
+## Prerequisites — this is a CodeLoom flow, and it will not run without it
 
-CodeLoom MCP server must be running. Verify: `codeloom_list_projects`.
-If not found: `./dev.sh setup-mcp` in the CodeLoom directory, restart Claude Code.
+`/migrate` is **specialised**: it is designed to work with CodeLoom and only with CodeLoom. The
+AST, the ASG, the code units and the lane registry are what make a migration traceable rather
+than a rewrite from memory.
+
+**Required:** CodeLoom MCP running. Verify with `codeloom_list_projects`.
+If not found: `./dev.sh setup-mcp` in the CodeLoom directory, then restart Claude Code.
+
+**If the MCP is not available, STOP. Say so, and stop.** Do not substitute reading the source
+tree for the Fabric — on a codebase of any size that is how a run consumes hundreds of millions
+of cached tokens while producing work that looks reasonable.
+
+For structured engineering work without CodeLoom, use `/orchestrate` — the generic harness needs
+none of this.
+
+**Also read `shared:grounding-discipline`.** The Fabric makes locating cheap; it does not remove
+the rule that you locate before you read. Migration touches more source than any other flow.
 
 ---
 

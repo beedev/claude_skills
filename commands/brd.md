@@ -9,8 +9,16 @@ deep analysis, and both `/migrate` and `/test` consume its output. Run it to see
 understood before committing to a rebuild or a test suite, or to regenerate after re-analysis.
 It never transforms or tests code.
 
-Prereq: CodeLoom MCP server running (`codeloom_list_projects` to verify); the project has had
-**deep analysis** run (the BRD is built from `deep_analyses`, not raw source).
+**What the work needs**: an existing system, and a way to examine it one part at a time.
+
+**What CodeLoom adds**: deep analysis. The BRD is built from `deep_analyses` — per-entry-point
+summaries computed once — rather than from raw source, which is precisely what makes recovery
+affordable.
+
+**Without it, recovery is still possible but must be bounded.** Work module by module: locate a
+module, read only it, extract its rules, record them, move on. Never hold the system in context
+at once. This is the flow where ignoring `shared:grounding-discipline` is most expensive — read
+it before starting, and expect a slower, coarser BRD than the analysed path gives.
 
 ---
 

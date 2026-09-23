@@ -4,24 +4,53 @@ Phase skill for `/test gen`. Generates real, re-runnable spec files to disk from
 cases. This is the ONLY token-costly phase; `/test run` afterwards costs ~zero. The suite is a
 lasting asset (CI-able), never a throwaway live run.
 
-## Step 1 — Load plan + cases (+ the incremental work-list)
+## Step 1 — Read the work-list FIRST, then load ONLY what it scopes you to
 
-Read `CHECKPOINT.md` → `test_plan_id`, `app_url`, `output_dir`.
-`codeloom_get_test_plan(test_plan_id)` → the cases (title, kind, safety, counts).
-`codeloom_get_test_context(project_id)` → the stories + acceptance criteria + rules (the oracle
-text + invariants). Read `<output_dir>/fixtures.json` for data values.
+**Order matters, and getting it wrong is why generation failed on 2026-09-18.** The manifest is
+what tells you how little you need; loading before you read it defeats the mechanism that exists
+to keep this run small.
 
-**Incremental generation (read the manifest FIRST).** If `<output_dir>/suite/.regen.json` exists,
-the backend has already decided exactly which cases need a spec — generate ONLY those, and leave
-every other spec file untouched (they are FRESH and reused as-is):
+### 1a. Read the manifest before ANY load
+
+`<output_dir>/suite/.regen.json` — if it exists, the backend has already decided exactly which
+cases need a spec:
 - `case_ids` — the ONLY cases to (re)generate this pass (missing + stale). If a case_id already has
   a `[tc:<id>]` spec on disk, OVERWRITE that test in place; otherwise add it to its capability's file.
 - `scaffold` — `true` only for a first-time suite (no `node_modules`): do Step 3 (scaffold + install).
   When `false`, the suite already exists — SKIP scaffolding, just add/replace the listed specs.
 - `capability` — if set, you were scoped to one capability; touch only its spec file.
-Do NOT delete or rewrite specs for cases not in `case_ids`. If there is no `.regen.json`, generate the
-whole plan (first-time / full rebuild) as normal. The backend stamps content hashes after you finish
-(you do not manage staleness) and removes the manifest.
+
+If there is no `.regen.json`, you are doing a full rebuild — see 1c.
+
+### 1b. Now load, SCOPED to the manifest
+
+Read `CHECKPOINT.md` → `test_plan_id`, `app_url`, `output_dir`. If it is absent, take
+`test_plan_id` and `output_dir` from the `--plan` / `--out` arguments you were invoked with, and
+treat a missing `app_url` as "API-only specs, no UI navigation" rather than guessing a URL.
+
+- `codeloom_get_test_plan(test_plan_id)` → the cases (title, kind, safety, counts).
+- **`codeloom_get_test_context(project_id, capability=<manifest capability>)`** — the stories,
+  acceptance criteria and rules for THAT capability only.
+
+**Never call `codeloom_get_test_context` without the capability filter when the manifest names
+one.** Measured on KGI Platform, 2026-09-18: unscoped it returns **491,540 characters (~123K
+tokens) in a single tool result** — most of a context window, for 201 stories, when the job asked
+for 16 cases in one capability. The capability-scoped call returns ~14 KB. That is a 35× reduction
+from a parameter that already exists. The unscoped load is what produced
+`The model's tool call could not be parsed (retry also failed)` — the child exhausted its context
+in Step 1 and never reached a single spec.
+
+Read `<output_dir>/fixtures.json` for data values; if it is absent, derive values from the
+acceptance criteria and say so in your summary rather than inventing silently.
+
+### 1c. Full rebuild (no manifest)
+
+Generate the whole plan, but still load **one capability at a time** and finish its spec file
+before loading the next. Do not load the whole project's context in one call for the same reason
+as above.
+
+Do NOT delete or rewrite specs for cases not in `case_ids`. The backend stamps content hashes after
+you finish (you do not manage staleness) and removes the manifest.
 
 ## Step 2 — chub / Context7 GATE (current standards, not model recall)
 

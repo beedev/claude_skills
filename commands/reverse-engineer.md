@@ -1,7 +1,16 @@
 # /reverse-engineer -- CodeLoom Reverse Engineering Documentation
 
 Generate comprehensive reverse engineering documentation from an ingested codebase.
-Prerequisite: Deep analysis must be complete for the project.
+
+**This one genuinely is a CodeLoom driver, and it is honest to say so.** Unlike the other flows,
+`/reverse-engineer` has no structure of its own to contribute: it calls
+`codeloom_generate_reverse_doc`, polls it, and renders the chapters. There is no degraded local
+path, because the thing being driven *is* the deep analysis.
+
+Prerequisite: the CodeLoom MCP, with deep analysis complete for the project. If you want arc42
+documentation without CodeLoom, that is a different job — write it from a BRD (`/brd`) rather
+than reconstructing it by reading the source, which `shared:grounding-discipline` explains is the
+expensive way to fail.
 
 ## Usage
 /reverse-engineer                    -- Generate for selected project

@@ -9,9 +9,14 @@ migration engine. It is a peer of `/migrate`, both standing on `ingest → /brd`
 
 ## Prerequisites
 
-- CodeLoom MCP server running. Verify: `codeloom_list_projects`.
-- The project has a **BRD** (`codeloom_get_brd`). If not, run `/brd` first — the BRD is the
-  test spec (each Given/When/Then acceptance criterion is a test case, and the oracle).
+**What the work needs**: a specification with acceptance criteria — each Given/When/Then is a
+test case and its oracle. A BRD is the ideal shape; a written spec, a requirements document or a
+story list with criteria all work.
+
+**What CodeLoom adds**: `codeloom_get_brd` supplies that spec already structured and traced to
+code, and `/brd` can recover one from an existing system. Without it, supply the spec as a file
+and pass its path — do NOT reconstruct requirements by reading the source, which is the
+expensive failure `shared:grounding-discipline` exists to prevent.
 - The app under test is **running** and reachable at a URL, with a **known login + seeded data
   state** (deterministic tests need this; a migrated app's `DataSeeder` covers it).
 

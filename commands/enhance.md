@@ -15,12 +15,32 @@ code that already exists). The human is gated **here in this console** at every 
 Fabric (search, compiled context, import graph, blast radius) so the delta reuses existing components,
 respects the dependency graph, and knows the blast radius before touching shared code.
 
-## Prerequisites
+## Prerequisites — this is a CodeLoom flow, and it will not run without it
 
-- CodeLoom MCP server running. Verify: `codeloom_list_projects`.
-- An **ingested CODE project** — the existing app you are enhancing (this is the code Fabric).
-- A **notebook** (knowledge project) with the **SOW + design references** uploaded (the new intent).
-  If either is missing, `/enhance` refuses to start — no existing code + no intent, no enhancement.
+`/enhance` is **specialised**: it is designed to work with CodeLoom and only with CodeLoom. It
+is not a general "improve this codebase" skill. Every stage grounds in the code Fabric —
+`search_codebase`, `get_compiled_context`, `get_import_graph`, `blast_radius` — and that
+grounding is the entire reason it can change a large system safely.
+
+**Required:**
+
+- **CodeLoom MCP running.** Verify with `codeloom_list_projects` before anything else.
+- **An ingested CODE project** — the existing app (the code Fabric).
+- **A notebook** with the SOW + design references (the new intent).
+
+**If the MCP is not available, STOP. Say so, and stop.**
+
+Do **not** substitute reading the repository for the Fabric. That substitution is not a degraded
+version of this flow, it is a different and ruinous one: on 2026-09-23 a `/enhance` run on a
+373-file repository with no MCP consumed **200,000,000 cached context tokens**. Nothing
+malfunctioned — the skill said "ground every stage in the existing code", there was no retrieval
+tool, and so the runner read the repository, over and over, for hundreds of turns.
+
+If you want structured engineering work without CodeLoom, use `/orchestrate`. That is the
+generic harness and it needs none of this.
+
+**Also read `shared:grounding-discipline`.** Having the Fabric does not exempt you from *locate
+before you read* — it just makes locating better.
 
 ## Usage
 
@@ -29,11 +49,30 @@ respects the dependency graph, and knows the blast radius before touching shared
 ```
 
 - `init` (default) — start the enhancement, walk the stages.
-- `--code <code_project_id>` — the ingested existing app (the code Fabric). Required.
-- `--notebook <notebook_id>` — the knowledge project holding the SOW + target design. Required.
+- `--code <path | project_id>` — the existing app. A **repository path** works; a CodeLoom
+  project id additionally unlocks the Fabric. Required either way.
+- `--notebook <path | notebook_id>` — where the SOW + target design live. A **directory of
+  documents** works; a CodeLoom notebook id additionally makes them searchable. Required.
 - `--output <dir>` — where the branch/PR + artifacts are written. Default the existing repo's checkout.
 - `--stop-at-prototype` — **halt after Design** (stage 4). The flow delivers the reconciled delta +
   the arc42 design + prototype and STOPS before touching code (per the KGI "stop at prototype" plan).
+
+## Recording and gates
+
+The **gates are the point of this skill** — a human approves each stage before the next begins.
+They happen whether or not CodeLoom is running. Only the place the decision is *recorded*
+changes:
+
+| | with CodeLoom | without |
+|---|---|---|
+| start a run | `codeloom_start_build(project_id=<notebook_id>)` → `run_id` | create `./.enhance/run-<date>.md` and use its path as the run id |
+| a stage is awaiting review | `codeloom_record_stage(run_id, "<gate_id>", status="pending", …)` | append a `## <gate_id> — PENDING` block with the artifact path, then **stop and ask the human** |
+| a stage is approved | `codeloom_record_stage(run_id, "<gate_id>", status="approved")` | append `## <gate_id> — APPROVED <timestamp>` |
+| persist the target BRD | `codeloom_persist_build_brd(...)` | write it to `<output>/target-brd.md` |
+
+**Never skip a gate because there is nowhere to report it.** Losing the Jobs page costs you
+visibility; losing the gate costs you the guardrail, which is the whole reason this flow exists
+rather than just asking for the change directly.
 
 ## The model (read this first)
 
@@ -130,11 +169,16 @@ the EXISTING repo, grounded in the code Fabric so it reuses components + respect
 Reuse existing components; respect the import graph; open a branch + PR." --lane feature --skip-intake
 --notebook <notebook_id>
 ```
-Before editing any **shared** code, know the impact:
-- `codeloom_search_codebase(<code_project_id>, "<the thing to change>")` — find where it lives.
-- `codeloom_get_compiled_context(...)` / `codeloom_get_mvp_context(...)` — the grounded context to edit against.
-- `codeloom_blast_radius(<code_project_id>, <unit>)` — who breaks if you change it.
-- `codeloom_get_import_graph(<code_project_id>)` — the dependency graph to respect.
+Before editing any **shared** code, know the impact. Each question has a Fabric answer and a
+local one — see `shared:grounding-discipline` for the full ladder. Never substitute reading the
+repository for either:
+
+| question | with CodeLoom | without |
+|---|---|---|
+| where does it live | `codeloom_search_codebase(<code_project_id>, "<the thing>")` | `rg -l "<term>"`, then read only what it names |
+| context to edit against | `codeloom_get_compiled_context(...)` / `codeloom_get_mvp_context(...)` | the files that search named, and no others |
+| who breaks if I change it | `codeloom_blast_radius(<code_project_id>, <unit>)` | `rg -n "\b<symbol>\b"` — that reference list IS the blast radius |
+| the dependency graph | `codeloom_get_import_graph(<code_project_id>)` | `rg -n "^(import\|from\|require\|using)"` |
 Build **ON** the structure — extend, don't fork. Open a **branch + PR** (never commit straight to main).
 Report `output="<files touched, tests, pass/fail>"`, `artifact_ref="<output>"`.
 
