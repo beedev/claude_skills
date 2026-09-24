@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Claude Code per-machine permissions: saves approved commands verbatim, secrets included
+.claude/settings.local.json
