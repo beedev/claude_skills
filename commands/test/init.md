@@ -39,13 +39,19 @@ mentions). This raises oracle trust where a human story and the code agree. Skip
 
 ## Step 4 — Synthesize the test plan
 
-`codeloom_generate_test_plan(project_id, app_url, source_url?, output_dir)`. This runs
-server-side: reads every BRD acceptance criterion → LLM-derives, per criterion, a test case
-{title, kind (ui|api|mixed), steps, expected (the oracle), data_needs (auto|confirm|required),
-safety} → persists a `test_plan` + `test_cases`, each traced. Returns a summary:
-`case_count`, `by_kind`, `needs_confirmation`, and the per-case list.
+`codeloom_generate_test_cases(project_id, app_url?, capability?)` starts the case writing on the
+Elixa server as a job and returns at once with `job_id` and `test_plan_id` (if a job is already
+running for the project it returns that one — never start a second). Per criterion it writes a test
+case {title, kind (ui|api|mixed|component), steps, expected (the oracle), data_needs
+(auto|confirm|required), safety}, each traced, saved chunk by chunk.
 
-- If it returns `case_count: 0` / `no acceptance criteria found` → the BRD has no stories/ACs;
+Then poll `codeloom_test_cases_status(project_id)` about every 30 seconds and show its
+`progress.message` ("entry-point cases: 480 of 1,679 criteria have a case"). When `status` is
+`complete`, read the plan with `codeloom_get_test_plan(test_plan_id)`: `case_count`, `by_kind`,
+`needs_confirmation`, and the per-case list. If `status` is `failed`, show its `error` and stop.
+(`codeloom_generate_test_plan` is a deprecated alias of `codeloom_generate_test_cases`.)
+
+- If it returns an `error` saying there are no acceptance criteria → the BRD has no stories/ACs;
   run `/brd` (or `codeloom_decompose_capability` for a lazy BRD) first, then retry.
 - Optional single-capability scope: pass `capability` to synthesize just that area.
 
