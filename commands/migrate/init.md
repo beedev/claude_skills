@@ -1,6 +1,25 @@
+---
+description: /migrate init — pick the project, take the brief, gather intel, design the architecture, cluster MVPs, get the plan approved
+---
+
 # /migrate init — Project Discovery, Architecture, MVP Planning
 
 Phase skill for `/migrate init`. Loaded by the dispatcher when subcommand is `init` (default).
+Each step ends with an **exit checklist** — copy it into CHECKPOINT.md `## Step checklist`, tick every
+item (or mark it N/A with a reason), and only then start the next step.
+
+## Contents
+1. Step 1 — Project selection
+2. Step 2 — Migration brief (decisions, business context, lane architecture gates)
+3. Step 2.5 — Reverse-engineering doc
+4. Step 2.6 — BRD + approval (larger projects)
+5. Step 3 — Intelligence gathering (intel, imports, units, lanes, registry, notebooks)
+6. Step 4 — Architecture reasoning + migration manifest
+7. Step 5 — MVP clusters + functional specs
+8. Step 5.5 — Uncovered file audit
+9. Step 6 — Plan approval (the main gate)
+10. Step 7 / 7.5 — Save to CodeLoom, write CHECKPOINT.md
+11. Step 8 — Begin transforms
 
 ## Prerequisites
 
@@ -13,6 +32,9 @@ CodeLoom MCP server running. Verify: `codeloom_list_projects`.
 1. `codeloom_list_projects` — display formatted table (name, ID, file count).
 2. If exactly 1 project: auto-select, confirm with user.
 3. If >1 projects: `AskUserQuestion` — pick by number.
+
+**Exit checklist — Step 1**
+- [ ] One project selected, and its `project_id` recorded
 
 ## Step 2 — Migration Brief (AskUserQuestion)
 
@@ -83,6 +105,12 @@ Some lanes inject **architecture-strategy gates** here that tooling cannot infer
 - If a gate selects an option that activates another lane (e.g., `backend_architecture: microservices` → load `@lanes/microservices-decomposition.md`), load it now so it shapes Step 3 intel-gathering, Step 4, and Step 5.
 - Auto-recommendation: if the project notebook / TDD names the option (a frontend framework, or specific services / a microservices mandate), mark it `(Recommended)` when presenting; docs override default ordering. The user still makes the final choice.
 
+**Exit checklist — Step 2**
+- [ ] Goal, target stack, style and output directory recorded
+- [ ] Business context captured in `MIGRATION_BRIEF.md`, or explicitly skipped (Web UI path stops here by design)
+- [ ] Every architecture gate the active lane defines is answered or defaulted, and recorded in `MIGRATION_BRIEF.md`
+- [ ] Any lane a gate activated (e.g. microservices-decomposition) is loaded
+
 ## Step 2.5 — Reverse Engineering Pre-Analysis (Auto-Generate)
 
 Always generate a reverse engineering doc before migration. The 14-chapter analysis is vectorized into the RAG index, so every `codeloom_search_codebase` call during transform generation returns structured architecture knowledge alongside raw code — better context produces better migrations.
@@ -99,6 +127,10 @@ Always generate a reverse engineering doc before migration. The 14-chapter analy
 4. Store `reverse_doc_id` in CHECKPOINT.md under `## Reverse Engineering` for use by compare phase
 
 **How it helps migration**: Queries like "architecture overview", "business rules", "error handling patterns", or "integration boundaries" return pre-analyzed chapter content from the reverse doc alongside raw code chunks. This means Step 4 architecture reasoning and Step 6 transform generation receive richer context without extra MCP calls. Chapter 14 risks feed the risk cross-reference in `/migrate compare`.
+
+**Exit checklist — Step 2.5**
+- [ ] A completed reverse-engineering doc exists (generated or reused, regenerated if older than 7 days), or the failure is printed
+- [ ] `reverse_doc_id` stored in CHECKPOINT.md `## Reverse Engineering`
 
 ## Step 2.6 — BRD Generation + Approval Gate (larger projects)
 
@@ -129,6 +161,10 @@ A recovered **Business Requirements Document** (capabilities → user stories �
 
 4. On approval, store the `brd_id` in CHECKPOINT.md under `## BRD` and prefer **story-driven MVP clustering** in Step 5 (cluster by capability/story, `codeloom_get_story_context`) over pure file grouping. Target-driven ADD-ONS (new requirements not in the source) are allowed but must be labeled `addon` and are NOT counted against source completeness.
 
+**Exit checklist — Step 2.6**
+- [ ] Small project skipped with the message printed, OR the BRD was generated, its RED gaps shown first, and the user chose review / auto-approve / skip
+- [ ] On approval, `brd_id` stored in CHECKPOINT.md `## BRD`
+
 ## Step 3 — Intelligence Gathering
 
 Run all in parallel:
@@ -143,7 +179,7 @@ Run all in parallel:
    - Build `all_source_files` = complete set of every `file_path`
 
 After gathering:
-- **`shared_files`**: importer_count >= 3 -> Foundation (MVP 0) unconditionally.
+- **`shared_files`**: files with importer_count >= 3 — candidates for Foundation (MVP 0); the decision is made in Step 5.
 - **`import_edges`**: used in Step 5.5 for coverage audit.
 
 7. **Check existing asset strategies**: If most recent plan has `asset_strategies`, extract and honor them.
@@ -152,45 +188,9 @@ After gathering:
 
 9. **Lane external dependency scan**: If the active lane defines cross-package or external dependency detection rules, apply them against the gathered unit metadata now. Store results as `external_deps` grouped by target package with I/O contracts. These feed into Step 5 MVP clustering (Foundation MVP) and Step 4 architecture reasoning.
 
-10. **Shared Component Registry + Boomi Inventory** (webMethods lane only):
+10. **Shared Component Registry + Boomi Inventory** (webMethods lane only): read and follow Step 3.10 in `~/.claude/commands/migrate/lanes/webmethods-ref/init-steps.md`.
 
-    a. **Local registry**: Read `migration-output/shared-component-registry.<BOOMI_ACCOUNT_ID>.json`. If not found,
-       **bootstrap a fresh one** — do NOT leave it a bare manifest scan:
-       - `account_id`: from `BOOMI_ACCOUNT_ID` env (the account the push targets).
-       - `folder_id`: the root Boomi folder id from `ARCHITECTURE.md`/CHECKPOINT.md (the same `folderId`
-         run.md push Step 1 creates project folders under). If not yet known, leave `""` and fill it on
-         the first push.
-       - `reference_notebooks`: seed with the selected notebooks from Step 3.11b (tag the standards one
-         `"role": "standards"`).
-       - Skeleton: `shared_components: {connections:{}, processes:{}}`, `project_components: {}`,
-         `source_manifests: []`, `total_shared: 0`, `total_project_specific: 0`, `last_updated: <now>`.
-       - Then scan `migration-output/*/component-manifest.json` and `migration-output/*/src-boomi/component-manifest.json`
-         to seed any already-pushed components.
-       Write the bootstrapped file back before continuing.
-
-    b. **Reuse-or-Build cross-reference** (match by function, not just name — prevents duplicates):
-       For **every** component the plan will build (not only cross-package calls from Step 3.9),
-       look it up in `shared_components` — match by **`business_function` + `io_contract`** first,
-       falling back to `io_contract.description`, with the component name only as a tiebreaker.
-       - Match found (a `canonical` process satisfies this contract) → decision = **REUSE `<componentId>`**.
-         Do NOT plan to regenerate it — the existing canonical component will be wired by its ID.
-       - No match → decision = **BUILD** (a genuinely new component; will be built to `BOOMI_STANDARDS.md`).
-       Record a **Decision** per component (`REUSE <componentId>` | `BUILD`).
-       (Backward-compat: entries lacking `business_function` are matched on `io_contract.description`.)
-
-    c. **Boomi inventory** (optional, requires BOOMI_* env vars — skip if missing):
-       Run: `bash ~/.claude/plugins/cache/boomi-companion/bc-integration/1.0.0/skills/boomi-integration/scripts/boomi-component-search.sh --folder <folderId>`
-       Parse output → match unresolved components against Boomi inventory names.
-       Components found in Boomi but not in local registry → add with source="boomi-inventory".
-
-    d. Write the reuse plan to CHECKPOINT.md `## Shared Components` — one row per component with a
-       **Decision** column: `| Component | business_function | Decision (REUSE <id> \| BUILD) | Source |`.
-       run.md obeys this table: REUSE rows are wired by componentId and never regenerated; BUILD rows
-       are generated to `BOOMI_STANDARDS.md`.
-
-    e. Print: `→ Reuse plan: R reuse (canonical), B build (new) · registry N, Boomi inventory M, unresolved K`
-
-11. **Reverse engineering context** (from vectorized doc):
+9b. **Reverse engineering context** (from vectorized doc):
    - `codeloom_search_codebase(project_id, "system architecture patterns processing")` — returns Ch 1+2 chunks
    - `codeloom_search_codebase(project_id, "error handling recovery patterns")` — returns Ch 9 chunks
    - `codeloom_search_codebase(project_id, "integration external systems")` — returns Ch 8 chunks
@@ -253,19 +253,17 @@ After gathering:
 
     d. Print: `→ Project notebook: <name> (<N> docs) | Reference notebooks: N selected`
 
-    e. **Boomi Standards grounding** (webMethods lane — the "prescribed standards" source):
-       - Resolve the standards notebook: the `reference_notebooks` entry tagged `"role": "standards"` in
-         `shared-component-registry.<BOOMI_ACCOUNT_ID>.json` (fallback: the selected reference notebook whose description
-         mentions standards / error framework — e.g. Gates Common Services). Use its `project_id`.
-       - If found: `codeloom_search_knowledge(<standards_project_id>, "Boomi naming standards error handling parity canonical process patterns")`.
-       - Write the returned rules to `<output_dir>/BOOMI_STANDARDS.md` and to CHECKPOINT.md `## Boomi Standards`
-         (naming rules, error-handling parity, canonical process templates). These are the standards every
-         BUILD component must conform to in run.md Step 3.5d.
-       - Print: `→ Boomi standards loaded from notebook: <name>` (or `→ No standards notebook — builds use plugin defaults only`).
+    e. **Boomi Standards grounding** (webMethods lane only): read and follow Step 3.11e in `~/.claude/commands/migrate/lanes/webmethods-ref/init-steps.md`.
+
+**Exit checklist — Step 3**
+- [ ] `all_source_files` is complete — `codeloom_list_units` paged to the end
+- [ ] `shared_files` and `import_edges` computed
+- [ ] Active lanes chosen, each with the reason logged
+- [ ] External / cross-package dependencies recorded, if the lane defines a scan
+- [ ] webMethods only: registry bootstrapped or read, and a REUSE/BUILD decision for every planned component in CHECKPOINT.md `## Shared Components`
+- [ ] Project notebook id and chosen reference notebooks in CHECKPOINT.md `## Knowledge Notebooks`
 
 ## Step 4 — Architecture Reasoning
-
-**GATE CHECK**: Read `@migrate/rules.md § Gate: init/architecture` — verify all items before proceeding.
 
 **Lane target sub-options** (before reasoning): if the active lane defines presentation/UI or other target sub-options (e.g. the Struts lane's *REST + React / REST + Angular / Thymeleaf* choice), present them via `AskUserQuestion`, honoring the lane's stated default. Record the choice in `ARCHITECTURE.md` and the migration manifest (e.g. `ui_target: react_spa | angular_spa | thymeleaf`). This choice shapes the final UI MVP in Step 5 — decide it now, before clustering. Per-target coding standards come from the lane's Context7 Lookup Maps (never model recall).
 
@@ -316,9 +314,15 @@ Rules for the manifest:
 - JCL EXEC PGM run → always shell/batch script wrapper
 - JCL compile → always Skip
 
+**Exit checklist — Step 4**
+- [ ] `ARCHITECTURE.md` covers every bullet above that applies to this project, including the PK strategy and batch data flow
+- [ ] Lane target sub-options chosen and recorded (e.g. `ui_target`)
+- [ ] Migration Manifest has a row for every source type in `source_type_inventory`
+- [ ] Every rule in `rules.md` Gate: init/architecture is satisfied
+
 ## Step 5 — MVP Cluster Definition + Functional Specs
 
-**Before clustering**: files with `importer_count >= 3` -> MVP 0 unconditionally.
+**Before clustering**: by default, files with `importer_count >= 3` go to MVP 0 — later MVPs need them to compile. Keep such a file with a feature MVP instead when all its importers belong to that one feature, and say why in the spec.
 
 Cluster based on:
 - Natural module groupings (path prefixes, shared imports)
@@ -362,6 +366,13 @@ MVP <N>: <Name>
 
 **Renamed exports table is mandatory** for MVPs migrating orchestrators, graphs, or shared modules.
 
+**Exit checklist — Step 5**
+- [ ] Every MVP has a functional spec with exact source paths, target path, dependencies and acceptance criteria
+- [ ] MVPs are ordered so that nothing depends on a later MVP
+- [ ] Shared files placed in Foundation, or kept with a feature for a stated reason
+- [ ] Asset strategies honoured (`no_change` excluded, `keep_as_is` in its own MVP)
+- [ ] Every rule in `rules.md` Gate: init/clustering is satisfied
+
 ## Step 5.5 — Uncovered File Audit
 
 ```
@@ -374,9 +385,10 @@ Auto-assign by pattern:
 
 Remaining uncovered: show to user, require explicit assignment or confirmed skip.
 
-**Do not proceed until every file is accounted for.**
+**Exit checklist — Step 5.5**
+- [ ] `uncovered_files` is empty — every file is in an MVP or explicitly skipped by the user
 
-## Step 6 — User Confirmation (ONLY APPROVAL GATE)
+## Step 6 — Plan Approval (the main gate)
 
 Show full MVP list with specs + uncovered file decisions.
 
@@ -403,6 +415,10 @@ Ask:
 - Adjust -> re-propose
 - Cancel
 
+**Exit checklist — Step 6**
+- [ ] The user approved the plan (an "Adjust" loops back to Step 5)
+- [ ] Every ⚠️ manifest row has the user's choice
+
 ## Step 7 — Save to CodeLoom DB + Write Artifacts
 
 1. `codeloom_save_plan(project_id, target_brief, target_stack_json, architecture_doc, discovery_doc, output_dir, migration_brief, target_manifest)` — include the confirmed migration manifest as JSON array. Carry the gate choices in `target_stack_json`, including `"build_system": "gradle|maven"` (default gradle) and the Target Platform knobs (`"spring_boot_version"` or `"latest"`, `"jdk"`, `"packaging"`, `"config_format"`, `"language"`), so the saved plan records the chosen build tool + platform.
@@ -410,6 +426,11 @@ Ask:
 3. Write `SPEC.md` per MVP to `<output_dir>/<mvp-slug>/SPEC.md`
 4. Write `SYMBOLS.md` to `<output_dir>/SYMBOLS.md` with per-MVP placeholders
 5. Report: "Plan saved. N MVPs created."
+
+**Exit checklist — Step 7**
+- [ ] `plan_id` returned, and the gate choices are in `target_stack_json`
+- [ ] `codeloom_save_mvps` reports a non-zero `file_count` for every MVP
+- [ ] `SPEC.md` written per MVP, and `SYMBOLS.md` written
 
 ## Step 7.5 — Write CHECKPOINT.md
 
@@ -452,6 +473,9 @@ Init complete. Run `/migrate run` to start transforming MVP 0: <name>.
 ```
 
 Keep under 120 lines. This is the ONLY file read after `/clear`.
+
+**Exit checklist — Step 7.5**
+- [ ] CHECKPOINT.md has the identity, MVP table, notebooks and resume instruction, and is under 120 lines
 
 ## Step 8 — Begin Transforms
 

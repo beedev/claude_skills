@@ -3,6 +3,16 @@
 Framework-specific migration guidance for IBM mainframe codebases
 (COBOL, PL/1, JCL, VSAM, IMS DL/I, CICS) to Python/Java/.NET.
 
+## Contents
+1. Modernize the Mechanism, Preserve the Intent — artifact vs requirement; read first
+2. Knowledge Base Integration — which reference notebooks to query
+3. Core Transform Table · JCL Batch Patterns · VSAM Patterns · IMS DL/I Patterns — literal mappings
+4. Decimal Arithmetic — the money rule, stated once here
+5. Record Layout Mapping — copybooks, OCCURS, REDEFINES
+6. Phase-Specific Lane Sub-Skills — mainframe-transform (run), mainframe-compare (compare)
+7. Quality Gate Checklist — includes the lane's learned rules (R10, R11)
+8. Common Pitfalls
+
 ## Modernize the Mechanism, Preserve the Intent (READ FIRST — governs every table below)
 
 Mainframe code is dense with **platform artifacts** — behaviors that exist only because of the 3270 terminal, the dataset/VSAM I/O model, or CICS pseudo-conversation. These are NOT business requirements. For each behavior, decide **artifact vs requirement** (see `/migrate` Quality Standards), then preserve the *requirement/result* exactly and implement the *artifact's intent* with the target-native construct. Never transliterate the 3270/dataset mechanism into the target language.
@@ -49,7 +59,7 @@ When a knowledge project matching the source language exists (e.g., "PL1 Manual"
 | COPY <copybook> | from models import <Type> | import <package>.<Type> | Shared record layout → dataclass/POJO |
 | PIC X(n) | str (fixed-width) | String | Pad/truncate to n chars |
 | PIC 9(n) | int | int | |
-| PIC S9(n)V9(m) COMP-3 | Decimal | BigDecimal | CRITICAL: Never use float |
+| PIC S9(n)V9(m) COMP-3 | Decimal | BigDecimal | See Decimal Arithmetic |
 | PERFORM <para> | function call | method call | |
 | PERFORM <para> THRU <para> | function call (merge range) | method call | Merge paragraphs into single function |
 | PERFORM VARYING | for loop | for loop | COBOL 1-based → 0-based indexing |
@@ -123,7 +133,7 @@ When a knowledge project matching the source language exists (e.g., "PL1 Manual"
 
 ## Decimal Arithmetic (CRITICAL)
 
-COBOL packed decimal (COMP-3) and display numeric (PIC S9(n)V9(m)):
+COBOL packed decimal (COMP-3) and display numeric (PIC S9(n)V9(m)) carry money; binary floating point cannot represent most decimal fractions exactly, so every calculation drifts:
 - **Python**: ALWAYS use `decimal.Decimal`, NEVER `float`
 - **Java**: ALWAYS use `java.math.BigDecimal`, NEVER `double`
 - **V99 implied decimal**: `PIC S9(3)V99` means 3 integer + 2 decimal digits
@@ -159,7 +169,10 @@ This file contains core reference tables loaded by all phases. Phase-specific ru
 
 Before approving the transform phase, verify:
 - [ ] All COMP-3 / implied decimal fields use Decimal/BigDecimal (NEVER float/double)
-- [ ] Comparison operators match source exactly (> vs >= — verify each program)
+- [ ] **R11 — comparison operators match source exactly, per program** (`>` vs `>=`): read the source IF for every QOH/inventory/quantity comparison. Programs with similar names deliberately differ; a wrong operator is a business-logic bug that structural tests miss.
+  - *Source*: 5 programs, 3 different operators — ORDERMGMT/VSS/ORDCOMP use `>`, CALCBILL/VSAMORD/SUBPGM use `>=` (lema01 2026-03-27) · *Hit count*: 1 · *Misses*: 0
+- [ ] **R10 — test data respects PIC widths**: before writing test data for a COBOL program, take the exact `PIC X(nn)` width from the FD section (not WORKING-STORAGE). The same logical field can differ across programs (PIC X(04) sequential vs PIC X(05) VSAM); a truncated ID looks like a "not found" bug.
+  - *Source*: `"T01"` truncated to `"T0"` by PIC X(02); `"P0001"` to `"P000"` by PIC X(04) (lema01 2026-03-27) · *Hit count*: 1 · *Misses*: 0
 - [ ] STOP RUN → SystemExit/System.exit (not return — terminates run unit)
 - [ ] GOBACK → return (returns to caller, not system exit)
 - [ ] Copybook record layouts have exact field widths matching PIC declarations
@@ -183,18 +196,17 @@ Before approving the transform phase, verify:
 
 ## Common Pitfalls
 
-1. **Float for money**: COMP-3/V99 fields MUST use Decimal/BigDecimal. Float loses precision on financial math.
-2. **> vs >=**: COBOL programs vary — some use `>`, others `>=` for the same business logic. Verify EACH comparison operator against source.
-3. **STOP RUN vs GOBACK**: STOP RUN terminates the entire run unit (all callers). GOBACK returns to the calling program. Using `return` for STOP RUN is WRONG — the caller will continue looping.
-4. **1-based vs 0-based**: COBOL arrays (OCCURS) are 1-based. SORT FIELDS positions are 1-based. Convert all to 0-based in target.
-5. **Fixed-width records**: COBOL files are fixed-width (LRECL). Every field has exact width. Trailing spaces matter. Don't strip/trim unless the business logic does.
-6. **REDEFINES**: Two names for the same memory. Target must parse the right interpretation based on a condition variable — not both simultaneously.
-7. **PERFORM THRU with GO TO**: Legacy pattern uses GO TO within a THRU range as flow control. Must be restructured as if/elif/else — never simulate GO TO.
-8. **Copybook fan-out**: One copybook used by 20 programs. The target type definition MUST be shared (single source of truth), never duplicated per program.
-9. **CICS interactions**: If COBOL uses EXEC CICS, the program is online (not batch). Online programs need REST API endpoints, not batch scripts.
-10. **IMS DL/I hierarchy**: Segment navigation (GN/GNP) is hierarchical traversal. Don't flatten to SQL without preserving parent-child relationships.
-11. **Compressing complex programs**: A 4000-line COBOL program with 48 paragraphs and 17 validators migrated to 97 lines of Java is not a migration — it's a lossy summary. Every paragraph is a unit of business logic. If you can't account for where each paragraph went, the migration is incomplete.
-12. **Scoring without source**: NEVER assess migration accuracy by reading only the target code. Pull actual source paragraphs and compare 1:1. Target code that "looks reasonable" can be hiding 90% missing logic.
-13. **Cycle counter .abs()**: COBOL `ADD negative-amount TO debit-counter` does NOT take absolute value. Java `.abs()` changes the semantics. Only use abs() if the source explicitly computes it.
-14. **Iteration model substitution**: If source iterates TCATBAL file and you iterate the account table instead, you've lost per-category granularity. Always match the source's primary iteration file.
-15. **Validation collapse**: Replacing 17 EDIT-* paragraphs with 4 null checks is the single most common and severe migration deficiency. Each validator is a distinct business rule that must survive migration.
+Money precision and `>` vs `>=` are in the Quality Gate Checklist; source-first scoring is defined in compare.md.
+
+1. **STOP RUN vs GOBACK**: STOP RUN terminates the entire run unit (all callers). GOBACK returns to the calling program. Using `return` for STOP RUN is WRONG — the caller will continue looping.
+2. **1-based vs 0-based**: COBOL arrays (OCCURS) are 1-based. SORT FIELDS positions are 1-based. Convert all to 0-based in target.
+3. **Fixed-width records**: COBOL files are fixed-width (LRECL). Every field has exact width. Trailing spaces matter. Don't strip/trim unless the business logic does.
+4. **REDEFINES**: Two names for the same memory. Target must parse the right interpretation based on a condition variable — not both simultaneously.
+5. **PERFORM THRU with GO TO**: Legacy pattern uses GO TO within a THRU range as flow control. Must be restructured as if/elif/else — never simulate GO TO.
+6. **Copybook fan-out**: One copybook used by 20 programs. The target type definition MUST be shared (single source of truth), never duplicated per program.
+7. **CICS interactions**: If COBOL uses EXEC CICS, the program is online (not batch). Online programs need REST API endpoints, not batch scripts.
+8. **IMS DL/I hierarchy**: Segment navigation (GN/GNP) is hierarchical traversal. Don't flatten to SQL without preserving parent-child relationships.
+9. **Compressing complex programs**: A 4000-line COBOL program with 48 paragraphs and 17 validators migrated to 97 lines of Java is not a migration — it's a lossy summary. Every paragraph is a unit of business logic. If you can't account for where each paragraph went, the migration is incomplete.
+10. **Cycle counter .abs()**: COBOL `ADD negative-amount TO debit-counter` does NOT take absolute value. Java `.abs()` changes the semantics. Only use abs() if the source explicitly computes it.
+11. **Iteration model substitution**: If source iterates TCATBAL file and you iterate the account table instead, you've lost per-category granularity. Always match the source's primary iteration file.
+12. **Validation collapse**: Replacing 17 EDIT-* paragraphs with 4 null checks is the single most common and severe migration deficiency. Each validator is a distinct business rule that must survive migration.

@@ -5,6 +5,18 @@ Use after lane instructions have been updated to validate quality improvement.
 
 **Purpose**: Re-generate migration output using improved lane knowledge, then produce a before/after quality delta report. Generic — works with any lane.
 
+## Contents
+1. Step 1 — Load Context + Validate Preconditions
+2. Step 2 — Backup Previous Output
+3. Step 3 — Reset MVP State
+4. Step 4 — Re-Run Transforms
+5. Step 5 — Run Accuracy Comparison
+6. Step 6 — Delta Report (Unique to Rerun)
+7. Step 7 — Cleanup + Update Checkpoint
+8. Step 8 — Chain (if no --mvp scope)
+9. When NOT to Use Rerun
+10. Argument Reference
+
 ---
 
 ## Step 1 — Load Context + Validate Preconditions

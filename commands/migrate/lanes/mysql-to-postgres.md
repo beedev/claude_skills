@@ -5,6 +5,16 @@ Activates ALONGSIDE an application lane (e.g., php-to-springboot) when the sourc
 DB is MySQL and the target is PostgreSQL. Distinct from `sqlserver-to-postgres.md`
 (T-SQL has different problems: no unsigned, no backticks, different proc dialect).
 
+## Contents
+1. Detection Triggers
+2. What CodeLoom Gives You
+3. Type Map
+4. Application SQL — Function Map (drive from `raw_sql` metadata)
+5. Data Migration (NOT codegen)
+6. Laravel-Specific Notes
+7. Quality Gate Checklist
+8. Common Pitfalls
+
 ## Detection Triggers
 
 - CodeLoom `table` units with `metadata.dialect == "mysql"` (auto-detected from

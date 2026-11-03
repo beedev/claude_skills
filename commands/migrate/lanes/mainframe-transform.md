@@ -3,6 +3,17 @@
 Loaded during `/migrate run` when mainframe (COBOL/PL1/JCL/CICS) is detected.
 Use alongside @lanes/mainframe.md (core transform tables).
 
+## Contents
+1. Program Classification
+2. COMPUTE Precision (NON-NEGOTIABLE for financial calculations)
+3. Complexity Audit (MANDATORY before generating)
+4. Paragraph Mapping Table (Complex Programs)
+5. Validation Routine Migration
+6. CICS State Machine -> REST Mapping
+7. Optimistic Concurrency
+8. Cycle Counter Semantics
+9. Iteration Model Parity
+
 ---
 
 ## Program Classification

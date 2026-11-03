@@ -4,6 +4,18 @@ Cross-cutting **concern lane** — composes with an application lane (e.g., php-
 
 Decomposition here is **doc-driven first, intel-grounded second**: the TDD usually NAMES the target services and their responsibilities. CodeLoom supplies the dependency facts to map code → services and to find the seams. This lane does NOT invent boundaries by algorithm when the docs already prescribe them.
 
+## Contents
+1. Activation
+2. Step A — Service Identification
+3. Step B — Per-Service Structure
+4. Step C — Inter-Service Communication
+5. Step D — Distributed Security (Keycloak)
+6. Step E — Data: Database-per-Service
+7. MVP Clustering (microservices mode)
+8. Context7 Lookup Map
+9. Quality Gate Checklist
+10. Common Pitfalls
+
 ## Activation
 
 - `MIGRATION_BRIEF.md` → `backend_architecture: microservices` (set by the Backend Architecture Gate).

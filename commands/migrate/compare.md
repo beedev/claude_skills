@@ -1,12 +1,28 @@
+---
+description: /migrate compare — source-first accuracy comparison, auto-fix, risk cross-reference, report for the UI
+---
+
 # /migrate compare — Source-First Accuracy Comparison
 
 Phase skill for `/migrate compare [--mvp <name>] [--refactor]`. No approval gates.
+Each step ends with an **exit checklist** — copy it into CHECKPOINT.md `## Step checklist`, tick every
+item (or mark it N/A with a reason), and only then start the next step.
 
-**Lane loading**: If mainframe detected, also read @lanes/mainframe-compare.md
+**Lane loading**: If mainframe detected, also read @lanes/mainframe-compare.md. Each lane's `compare` notes say what to count for that language.
+
+## Contents
+1. Source-First Methodology — the one definition every other file points to
+2. Step 1 — Load context · Step 2 — comparison map
+3. Step 3 — Per-file comparison (checks A–F)
+4. Step 4 — Score and write the report (UI format)
+5. Step 5 — Auto-fix + re-migration flagging
+6. Step 6 — Risk cross-reference · Step 7 — persist · Step 8 — refactor
 
 ---
 
 ## NON-NEGOTIABLE: Source-First Methodology
+
+This is the single definition of source-first scoring; migrate.md, the lanes and rules.md point here.
 
 NEVER score accuracy by reading only target files. The process is:
 1. Pull ALL source units via `codeloom_get_source_unit`
@@ -36,12 +52,19 @@ Read CHECKPOINT.md `## Knowledge Notebooks` — if `project_notebook_id` exists 
 
 Print: `→ Running accuracy comparison for <project_name> (N MVPs)`
 
+**Exit checklist — Step 1**
+- [ ] Plan, MVPs in scope and `output_dir` known
+- [ ] Project-notebook acceptance criteria pulled, or skipped because the notebook is empty
+
 ## Step 2 — Build Comparison Map
 
 1. Read SYMBOLS.md — source→target symbol mapping
 2. For each MVP: get source_file_paths from `codeloom_list_mvps`
 3. For each source file: find target file(s) via SYMBOLS.md or naming convention
 4. Build pairs: `[(source_file, [target_files])]`
+
+**Exit checklist — Step 2**
+- [ ] Every source file in scope has a pair entry; a source file with no target is listed as a pair with an empty target, not left out
 
 ## Step 3 — Per-File Comparison (SOURCE-FIRST)
 
@@ -68,9 +91,12 @@ Classify each:
 - `❌ Bug` — wrong logic (wrong operator, wrong call, missing branch)
 - `📝 Deviation` — intentional architectural change (document reason)
 
-## Step 4 — Score and Write Report
+**Exit checklist — Step 3**
+- [ ] Source pulled for every file in scope (a file not read is UNKNOWN, never estimated)
+- [ ] Construct count written per file, and every construct classified
+- [ ] Checks A–F applied to every matched pair
 
-**GATE CHECK**: Read `@migrate/rules.md § Gate: compare/scoring` + `§ Gate: compare/report` — verify all items.
+## Step 4 — Score and Write Report
 
 **Scoring weights**: main paragraphs ×3, entry points ×2, utility paragraphs ×1
 
@@ -111,9 +137,13 @@ Overall Score: XX/100
 - Bug items: `- [SEVERITY]` prefix, strikethrough `~~...~~` for fixed
 - NO `---` horizontal rules inside program blocks (parser treats as bug item)
 
+**Exit checklist — Step 4**
+- [ ] Every rule in `rules.md` Gate: compare/scoring is satisfied
+- [ ] Every rule in `rules.md` Gate: compare/report is satisfied
+
 ## Step 5 — Auto-Fix + Re-Migration Flagging
 
-**First**: Check per-program scores. Any program below 40% → flag for re-migration. List flagged programs with scores and construct counts. Instruct user to update SPEC.md with paragraph mapping tables (per lane guidance) before re-running `/migrate run --mvp "<name>"`.
+**First**: Check per-program scores. Any program below 40% (the default — see migrate.md Quality Standards for why) → flag for re-migration. List flagged programs with scores and construct counts. Instruct user to update SPEC.md with paragraph mapping tables (per lane guidance) before re-running `/migrate run --mvp "<name>"`.
 
 For programs above 40%, apply fixes:
 
@@ -124,6 +154,10 @@ Apply surgical fixes: Read → Edit → compile check → mark FIXED or ATTEMPTE
 Report structural fixes with instructions.
 
 Rewrite MIGRATION_ACCURACY.md with FIXED markers and revised score.
+
+**Exit checklist — Step 5**
+- [ ] Programs below the re-migration threshold listed, with scores and construct counts
+- [ ] Each surgical fix compiled and marked FIXED or ATTEMPTED; each structural fix reported with instructions
 
 ## Step 6 — Risk Cross-Reference (Mandatory)
 
@@ -173,6 +207,9 @@ Source: Reverse Engineering Doc Chapter 14 (<doc_id>)
 - ELIMINATED risks → document the architectural decision that removed the category
 - Risk score feeds into the overall accuracy narrative but does NOT change the construct-level score
 
+**Exit checklist — Step 6**
+- [ ] Every Chapter 14 risk classified with evidence, or the skip is printed because no reverse doc exists
+
 ## Step 7 — Persist to CodeLoom
 
 `codeloom_save_accuracy_report`: plan_id, overall_score, fixed_score, fixes_applied, fixes_pending, report_markdown, per_mvp breakdown, risk_score, risk_details.
@@ -180,6 +217,9 @@ Source: Reverse Engineering Doc Chapter 14 (<doc_id>)
 Update CHECKPOINT.md with accuracy section.
 
 Print: `→ Score: XX → YY/100 | Fixed: N | Manual: M | Risks: X/Y addressed`
+
+**Exit checklist — Step 7**
+- [ ] `codeloom_save_accuracy_report` succeeded and CHECKPOINT.md `## Accuracy` is updated
 
 ## Step 8 — Dispatch to Refactor (if --refactor flag)
 

@@ -1,9 +1,25 @@
+---
+description: /migrate run — per-MVP transform loop, compile-gated, with completeness gates and learning capture
+---
+
 # /migrate run — Per-MVP Transform Loop
 
 Phase skill for `/migrate run [--mvp <name>]`. No approval gates — fully automatic.
 If `--mvp` omitted, runs ALL pending MVPs in priority order.
+Each step ends with an **exit checklist** — copy it into CHECKPOINT.md `## Step checklist`, tick every
+item (or mark it N/A with a reason), and only then start the next step.
 
-**Lane loading**: If mainframe detected, also read @lanes/mainframe.md + @lanes/mainframe-transform.md. If webmethods detected, also read @lanes/webmethods.md
+**Lane loading**: re-read each active lane file (CHECKPOINT.md names them). If mainframe detected, also read @lanes/mainframe-transform.md. At Step 4, also open every file the lane lists under **Load at run** — the transform tables live there.
+
+## Contents
+1. Step 1 — Load context (checkpoint first)
+2. Step 2 — Mark in progress
+3. Step 3 — Pull source units, import audit · 3.4 deep analysis · 3.4b BRD + design · 3.5 notebooks
+4. Step 4 — Batch transform (artifact-vs-requirement, UI design, Boomi gates)
+5. Step 4.5 — Compile check (hard gate) + Foundation start-up
+6. Step 4.9 — Transform completeness · 4.9b behaviour completeness
+7. Step 5 — Validate, update symbols, save · 5.5 Boomi push (webMethods)
+8. Step 6 — Next MVP · Step 7 — compare + refactor · Step 8 — learning capture
 
 ---
 
@@ -23,10 +39,17 @@ If `--mvp` omitted, runs ALL pending MVPs in priority order.
 
 Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 
+**Exit checklist — Step 1**
+- [ ] Plan, project and MVP identified; checkpoint statuses agree with `codeloom_list_mvps` (the DB wins)
+- [ ] `SYMBOLS.md` and this MVP's `SPEC.md` read
+
 ## Step 2 — Mark In-Progress + Update Checkpoint
 
 1. `codeloom_start_transform(plan_id, mvp_id)` immediately.
 2. Update CHECKPOINT.md: active MVP, status in_progress, resume instruction.
+
+**Exit checklist — Step 2**
+- [ ] `codeloom_start_transform` succeeded and CHECKPOINT.md shows this MVP in progress
 
 ## Step 3 — Pull Source Units + Build Import Context
 
@@ -52,6 +75,10 @@ Print: `→ Starting MVP <N>: <name> (<file_count> files, <unit_count> units)`
 - In prior completed MVP → rewrite via SYMBOLS.md
 - External package → keep as-is
 - None of the above → **Gap**: migrate inline (< 50 lines) or create typed stub
+
+**Exit checklist — Step 3**
+- [ ] Full source in hand for every unit in the MVP — no unit known only by its signature, every `deferred_units` entry fetched
+- [ ] Every import classified; each Gap migrated inline or stubbed
 
 ## Step 3.4 — Pull CodeLoom Deep Analysis (Business Context + Ground Truth)
 
@@ -137,8 +164,6 @@ Project notebook snippets inform *what* to build (requirements). Reference noteb
 
 ## Step 4 — Batch Transform (Fully Automatic)
 
-**GATE CHECK**: Read `@migrate/rules.md § Gate: run/generation` — verify all items.
-
 **LANE GATE**: If active lane has a complexity audit requirement (e.g., mainframe lane for programs > 1000 lines), run it BEFORE generating. If the audit requires a paragraph mapping table in SPEC.md and none exists, write one first.
 
 **ARTIFACT-vs-REQUIREMENT GATE (every lane — modernize the mechanism, preserve the intent)**: Before writing target code for a program, classify each of its behaviors as a **business requirement** (validation logic, calculations, invariants, ordering/totals, state transitions, data relationships) or a **source-platform artifact** (3270 cursor positioning, PF/AID keys, screen attributes, COMMAREA carry, sequential/VSAM file read loops, intermediate work-files, SORT/control-break, fixed-width record codecs, WORKING-STORAGE scratch areas). Preserve requirements faithfully (invariants byte-for-byte); implement each artifact's **intent** with the target-native equivalent from the lane's artifact→native table — **never transliterate the old mechanism**. Do NOT reproduce a mechanism just because it is in the source: cursor flags → focus-first-error + per-field errors; file read loops → DB/repository/streaming queries (`ORDER BY` source key); work-files → DB tables; screen attributes/keys → component state/buttons. Treat any source-derived "no database/ORM"-style ground-truth note as a fact about the *source*, not a constraint on the target. **Exception:** a file/message exchanged with an external system is a real contract — keep the interface. Presentation artifacts (cursor, keys, attributes, paging) belong to the UI MVP, realized as UX — the backend returns structured per-field data, not presentation state.
@@ -172,9 +197,15 @@ When rewriting imports: use SYMBOLS.md exhaustively. Never leave source-path imp
 
 Write all files to `<output_dir>/src/<target-path>`. Show summary table.
 
-## Step 4.5 — Compile Check (Hard Gate)
+**Exit checklist — Step 4**
+- [ ] The lane's **Load at run** files were read before generating
+- [ ] Each behaviour classified requirement vs platform artifact; no old mechanism transliterated
+- [ ] Every business rule and invariant from Step 3.4 / 3.4b is in the generated code, invariants byte-for-byte
+- [ ] UI MVPs (SPA target): UX designed before code — not a 1:1 screen port, not a bland default UI
+- [ ] No source-path imports left; renames taken from `SYMBOLS.md`
+- [ ] Every rule in `rules.md` Gate: run/generation is satisfied (file count proves the files landed)
 
-**GATE CHECK**: Read `@migrate/rules.md § Gate: run/compile` — verify all items.
+## Step 4.5 — Compile Check (Hard Gate)
 
 Compile command by target stack:
 - **TypeScript**: `npx tsc --noEmit`
@@ -194,6 +225,11 @@ Exit code 0 = pass. Else:
 
 **Foundation MVP only**: After compile passes, also run the application (Java: `./gradlew bootRun` for Gradle | `mvn spring-boot:run` for Maven — per `build_system`; or `npm run dev`) to verify Flyway migrations, Hibernate schema validation, and seed data. Kill after successful startup.
 
+**Exit checklist — Step 4.5**
+- [ ] Compile exits 0 (or the chain stopped after 3 rounds, with the blockers in CHECKPOINT.md)
+- [ ] Every rule in `rules.md` Gate: run/compile is satisfied
+- [ ] Foundation MVP only: every rule in `rules.md` Gate: run/seed-data is satisfied
+
 ## Step 4.9 — Transform Completeness Gate
 
 **Every source file assigned to this MVP must be accounted for.** Before saving:
@@ -212,6 +248,10 @@ Print reconciliation table:
 ```
 Source files in MVP: N | Output artifacts: M | Excluded: K | Unaccounted: 0
 ```
+
+**Exit checklist — Step 4.9**
+- [ ] Unaccounted = 0
+- [ ] Every rule in `rules.md` Gate: run/completeness is satisfied
 
 ## Step 4.9b — Behavior Completeness Gate (SOURCE → TARGET — MANDATORY)
 
@@ -238,6 +278,11 @@ File-level coverage (4.9) is NOT enough: a source file can be "covered" while it
 
 Catching this per-MVP (not at the final `/migrate compare`) means gaps are fixed *during* the build, not discovered after "done". `/migrate compare` re-runs the same source→target check as the independent backstop.
 
+**Exit checklist — Step 4.9b**
+- [ ] The source-behaviour inventory covers endpoints, validations, views and business rules
+- [ ] Zero MISSING without an INTENTIONAL reason
+- [ ] The active lane's Quality Gate Checklist was run against the output, and every item passes
+
 ## Step 5 — Validate, Update Symbols, Save
 
 1. `codeloom_validate_output` — print warnings, don't pause
@@ -249,6 +294,11 @@ Catching this per-MVP (not at the final `/migrate compare`) means gaps are fixed
    This enables the diff view to pair migrated files with their originals.
 4. Update CHECKPOINT.md: MVP=migrated, compile=pass, advance to next MVP
 5. Print: `✅ MVP <N> complete. Safe to /clear — will resume from CHECKPOINT.md.`
+
+**Exit checklist — Step 5**
+- [ ] `SYMBOLS.md` updated with this MVP's real renames
+- [ ] `codeloom_complete_transform` called with `source_path` = the source **file_path** on every output entry, and no code content
+- [ ] CHECKPOINT.md advanced to the next MVP
 
 ## Step 5.5 — Boomi Push (webMethods Lane Only)
 
@@ -323,6 +373,7 @@ The plugin's `load_env()` follows symlinks transparently. Never copy the file.
    write the file back.
 
    Log to CHECKPOINT.md `## Boomi Push`: `promoted_to_canonical: [names]` and `reused_canonical: [names]`.
+   (This is rule R14 in the webMethods lane's Quality Gate Checklist.)
 
 8. **Update CHECKPOINT.md**:
    ```
@@ -373,12 +424,16 @@ After compare + refactor complete (or after all MVPs if compare skipped):
    - What worked: patterns that produced high accuracy
    - Tag each: `systemic` (will recur on other migrations) or `one-off` (environment/project specific)
 
-2. Read `@migrate/rules.md` — check each new systemic learning:
-   - Already in rules.md → increment `hit_count`, update `last_triggered`
-   - NOT in rules.md → add to appropriate gate section with `hit_count: 1`
-   - Rule in rules.md not triggered in this migration → leave as-is (demote after 5)
+2. Place each new systemic learning where it applies:
+   - **Every lane** → `@migrate/rules.md`, under the gate whose step should check it. Already there → increment `Hit count`, set `Last triggered`, reset `Misses` to 0. New → add with `Hit count: 1`, `Misses: 0`.
+   - **One lane** → that lane's Quality Gate Checklist, with a `*Source*` line naming the incident. Do not put it in rules.md — other lanes would read it for nothing.
+   - Prefer the principle over the incident: write the rule so it covers the next case, not only this one.
 
-3. **Bloat guard**: If rules.md exceeds 30 rules, remove lowest `hit_count` rules.
+3. **Decay**: for every rule in `rules.md` that did NOT trigger in this migration, increment `Misses`. At `Misses: 5`, delete the rule and add one line to `LESSONS.md` saying it was retired. If rules.md still exceeds 30 rules, retire the lowest `Hit count` first.
 
-4. Print: `→ Rules: N active, M new, K updated`
-3. Then invoke refactor workflow: @refactor.md
+4. Print: `→ Rules: N active, M new, K updated, R retired`
+
+**Exit checklist — Step 8**
+- [ ] `LESSONS.md` written, each learning tagged systemic or one-off
+- [ ] Every systemic learning placed in rules.md or in its lane's checklist
+- [ ] `Misses` incremented on every rule that did not trigger, and rules at 5 retired

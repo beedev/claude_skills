@@ -1,5 +1,14 @@
 # Lane Knowledge: VB.NET → C# / ASP.NET Core MVC
 
+## Contents
+1. Syntax Map Table
+2. WebForms → ASP.NET Core MVC
+3. String Handling Patterns
+4. VB Optional Parameters → C# Default Parameters
+5. Context7 Lookup Map
+6. Quality Gate Checklist
+7. Common Pitfalls
+
 ## Syntax Map Table
 
 | VB.NET Syntax | C# Equivalent | Notes |

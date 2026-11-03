@@ -1,5 +1,28 @@
 # Lane Knowledge: Apache Struts → Java (Spring Boot)
 
+## Contents
+1. Detection Triggers
+2. Frontend Strategy Gate (init Step 2 — MANDATORY before architecture)
+3. Backend Architecture Gate (init Step 2 — MANDATORY, after the Frontend Strategy Gate)
+4. Build System Gate (init Step 2 — MANDATORY, after the Backend Architecture Gate)
+5. Target Platform Gate (Spring Boot setup — generated via Spring Initializr)
+6. CodeLoom Knowledge Base Integration
+7. Core Transform Table — Actions & Controllers
+8. Core Transform Table — ActionForm → DTO + Bean Validation
+9. Core Transform Table — Services, DI, Interceptors
+10. JSP → View Strategy Paths
+11. jQuery / AJAX in JSP → SPA modernization (Strategy B/C/D)
+12. Auth: Struts Security → Spring Security (+ Keycloak)
+13. Localization (i18n)
+14. Tiles → Layouts
+15. Raw SQL & Stored Procedures (DAO layer)
+16. Database Migrations → Flyway
+17. MVP Clustering Guidance
+18. Per-Phase Guidance
+19. Context7 Lookup Map
+20. Quality Gate Checklist
+21. Common Pitfalls
+
 ## Detection Triggers
 
 - `codeloom_get_project_intel` → `detected_lanes` contains `struts_to_springboot` (registry-detected from struts config), OR `file_breakdown`/`source_type_inventory` shows Struts unit types

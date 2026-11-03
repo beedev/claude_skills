@@ -4,15 +4,9 @@ Loaded during `/migrate compare` when mainframe (COBOL/PL1/JCL/CICS) is detected
 
 ---
 
-## Source-First Rule (NON-NEGOTIABLE)
+## Source-First, in mainframe terms
 
-NEVER score accuracy by reading only target files. The process is:
-1. Pull ALL source units for the program via `codeloom_get_source_unit`
-2. Count every paragraph in the source
-3. For each source paragraph, find the corresponding target method
-4. Score only after completing the FULL paragraph-by-paragraph comparison
-
-A 97-line Java class "looks reasonable" until you discover the source was 4,000 lines with 48 paragraphs and 17 validators.
+The method is compare.md's Source-First Methodology. For COBOL the construct to count is the **paragraph**: every source paragraph needs a located target method or an explicit Gap. A 97-line Java class "looks reasonable" until you discover the source was 4,000 lines with 48 paragraphs and 17 validators.
 
 ## Mainframe-Specific Scoring Rules
 

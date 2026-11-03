@@ -1,5 +1,26 @@
 # Lane Knowledge: VBScript / WSH → PowerShell
 
+## Contents
+1. Detection Triggers
+2. PowerShell Version Gate (init — MANDATORY)
+3. Output Style Gate (init)
+4. Module Packaging Gate (init)
+5. CodeLoom Knowledge Base Integration
+6. Core Transform Table — Variables & Declarations
+7. Core Transform Table — Operators
+8. Core Transform Table — Control Flow
+9. Core Transform Table — CreateObject / COM
+10. Core Transform Table — FileSystemObject
+11. Core Transform Table — WScript / WSH Host
+12. Core Transform Table — Error Handling
+13. Core Transform Table — Functions / Subs / Classes
+14. Core Transform Table — Regex / ADODB / MsgBox
+15. MVP Clustering Guidance
+16. Per-Phase Guidance
+17. Context7 Lookup Map
+18. Quality Gate Checklist
+19. Common Pitfalls
+
 ## Detection Triggers
 
 - `codeloom_get_project_intel` → `file_breakdown` contains `vbscript`, and

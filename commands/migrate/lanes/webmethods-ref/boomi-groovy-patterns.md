@@ -2,6 +2,16 @@
 
 Copy-paste-ready Groovy for Boomi DataProcess shapes. All scripts must be XML-escaped when placed inside `<script>` elements (`<` → `&lt;`, `>` → `&gt;`, `&` → `&amp;`).
 
+## Contents
+1. Standard Document Loop
+2. Error Handling Subprocess
+3. Token Refresh / OAuth
+4. Date/Time Formatting
+5. NLS / Locale Pre-Query
+6. Batch Record Splitting
+7. Pipeline Debug Logging
+8. pub.* Built-in Replacement Table
+
 ## Standard Document Loop
 
 Every Groovy script in a DataProcess shape should iterate over all documents:
