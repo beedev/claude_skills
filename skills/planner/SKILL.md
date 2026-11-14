@@ -80,7 +80,15 @@ Options (all optional, from the person's words): stories source (`jira-export:<f
 model, architecture constraints (files or `text:` lines), design docs, an NFR file, `skipFigma`, select phases or
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.
 
-1. Read the profile. Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes }`.
+1. Read the profile. Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.
+   **`redo`** = `{<deliverable id>: "<what is wrong and must be fixed>"}`, from two sources:
+   - `.elixa/planner/redo.json` in the project folder, if it exists (a person or a reviewer writes it);
+   - **known problems in Elixa**: `codeloom_planner_list_runs`, then `codeloom_planner_get_run` of the newest run that
+     made deliverables. A deliverable with `converged` false and `open_issues` > 0, or with an issue a person decided
+     `fix_again` (in `issue_decisions`), is a known problem: add it with the issues' problems as the reason. Issues a
+     person decided `accept` or `wont_fix` are settled: not a reason to redo.
+   A redone deliverable is made again even when nothing it reads changed; this is the only way to fix a document's
+   content when its inputs did not change.
 2. Pick the run key: today's date `YYYY-MM-DD`; if `<runs>/<that key>` already exists in this folder, try `-2`, `-3`, …
    until the folder does not exist. (Only this machine can see the folders; Elixa cannot.)
 3. Write `request` to `<runs>/<run key>/request.json`, then register the run with the script (it reads the catalog from
@@ -119,7 +127,14 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    - `stopped: "stale"` → `codeloom_planner_event` (`_run`, `stale`, payload `{detail}`) and tell the person to plan again;
    - otherwise `codeloom_planner_finish` with status `stopped` if it stopped, `failed` if any deliverable failed,
      else `done`, and a two or three sentence summary.
-5. Tell the person what was made, what failed, and the unresolved review issues waiting for a decision in Elixa.
+   **The summary states only what the workflow's `results` show**: for each deliverable its own `summary`, whether it
+   was `kept` or `redone`, and its `review` (`converged`, `openIssues`). Never say an issue was closed or a point was
+   fixed unless that deliverable's review converged with `openIssues` 0; never repeat what the plan intended. (Run
+   2026-11-14-5's summary said rows were fixed that the file still showed unchanged.)
+   - Then `.elixa/planner/redo.json`: remove the entries whose deliverable was redone and converged; delete the file
+     when none is left. An entry that did not converge stays for the next plan.
+5. Tell the person what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
+   from the same `results`.
 
 ## /planner status
 

@@ -40,8 +40,11 @@ const R = A.request || {}
 const RI = R.inputs || {}
 const FIGMA = PROFILE.figma || {}
 
+// Deliverables being redone and why (request.redo = {id: "what is wrong"}). The reasons go to the producer AND to
+// the reviewer's first round as issues to verify, so "fixed" is checked by a reviewer, not claimed by the producer.
+const REDO = R.redo || {}
 const REQUEST = {
-  contract: 2, runId: RUN, approve: MODE === 'run', notes: R.notes || '',
+  contract: 2, runId: RUN, approve: MODE === 'run', notes: R.notes || '', redo: REDO,
   inputs: {
     reqSource: RI.reqSource || '', dataModel: RI.dataModel || '',
     archConstraints: [].concat(RI.archConstraints || []), designDocs: [].concat(RI.designDocs || []),
@@ -133,8 +136,11 @@ const egmPrompt = (target, lens, round, previous) =>
   `Report only actionable issues with evidence (file + location), each with a severity: blocker (a reader would be misled or couldn't act), major (an important gap or confusion), minor (polish). ` +
   `Give each a stable key starting "egm-${lens}:", and an "impact": why it matters to the person who reads the document, in plain words. pass = no blocker or major.`
 
+const redoIssues = (id) => (id && REDO[id]) ? [{ key: `redo:${id}`, severity: 'major', problem: String(REDO[id]),
+  fix: 'This deliverable is being redone to fix exactly this; verify it is fixed in the files.' }] : []
+
 async function reviewLoop(target, phaseTitle, id) {
-  let previous = []
+  let previous = redoIssues(id)
   const history = []
   const lenses = USE_EGM ? egmLenses(target) : []
   let result = null
@@ -360,7 +366,11 @@ function run(id) {
     } else {
       const vars = extraVars[id] ? extraVars[id]() : {}
       // "done" is reported by this script after the review loop, so Elixa never shows done-then-in-review.
-      result = await ag(stage(node.prompt, vars, id, 'started'),
+      const redo = REDO[id] ? `\nREDO: this deliverable is being REDONE, not reused, to fix this: ${REDO[id]}\n` +
+        `Change what that needs and keep everything else that is still right. In the document's "Changes since the last run" ` +
+        `section, say what you changed for each point. Your summary must say, point by point, whether it is fixed; a ` +
+        `reviewer will check each one in the files.` : ''
+      result = await ag(stage(node.prompt, vars, id, 'started') + redo,
         { label: id, phase: 'Execute', schema: SUMMARY })
       if (!result) result = { summary: 'agent failed', failed: true }
     }
@@ -391,6 +401,11 @@ const failed = [...results.entries()].filter(([, r]) => r.failed).map(([k]) => k
 const stopped = [...results.values()].some(r => r.stopped)
 return {
   mode: 'run', runId: RUN, produced: [...results.keys()], failed, stopped,
+  // The run's closing summary is written from THIS, not from the plan's intentions (run 2026-11-14-5's summary
+  // claimed an issue closed that the files still showed): each deliverable's own recorded summary and review.
+  results: [...results.entries()].map(([k, r]) => ({ id: k, summary: r.summary, failed: Boolean(r.failed), kept: Boolean(r.kept),
+    redone: Boolean(REDO[k]), review: r.review ? { converged: r.review.converged, rounds: r.review.rounds,
+      openIssues: (r.review.open || []).length } : null, uploaded: r.uploadOk !== false })),
   reviews: reviews.map(r => ({ target: r.target, converged: r.converged, rounds: r.rounds })),
   unresolvedReviewIssues: reviews.filter(r => !r.converged).flatMap(r => (r.open || []).map(i => `${r.target}: [${i.severity}] ${i.problem}`)),
   notUploaded: [...results.entries()].filter(([, r]) => r.uploadOk === false).map(([k]) => k),

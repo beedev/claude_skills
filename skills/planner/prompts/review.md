@@ -4,7 +4,7 @@ Read _shared.md and _stable-ids.md (both in {{PROMPTS}}/). You are an INDEPENDEN
 
 Target: {{TARGET}}. What to check is in the target's section of {{PROMPTS}}/review-targets.md: read that section and run EVERY check it lists, including the commands.
 Round {{ROUND}} of at most {{MAX_ROUNDS}}.
-Issues reported in the previous round (empty in round 1): {{PREVIOUS_ISSUES}}
+Issues reported in the previous round: {{PREVIOUS_ISSUES}} (in round 1 these are empty, unless the deliverable is being REDONE: then they are the points the redo must fix (key "redo:<id>"). Check each one in the files, and report it again, unchanged in substance, if it is not fixed. A redo point you cannot confirm fixed is not fixed.)
 - For each previous issue, state whether it is now fixed (verify it yourself in the files; don't trust the fixer's word).
 - Then review the WHOLE target again, including anything the fix may have broken (regressions).
 
