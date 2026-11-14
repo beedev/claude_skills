@@ -23,7 +23,7 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 | `CONTRACT.md` | the JSON shapes of the run files (request, inputs, plan, progress, run) |
 | `planner.js` | the workflow: `mode` plan, run or review |
 | `prompts/` | one prompt per stage, plus `_shared.md`, `review.md`, `fix.md`, `review-targets.md` |
-| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py` (they work on the folder given in `PLANNER_ROOT`) |
+| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor) (they work on the folder given in `PLANNER_ROOT`) |
 
 ## Before anything: the project profile and the connection
 

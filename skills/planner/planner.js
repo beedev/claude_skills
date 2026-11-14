@@ -185,7 +185,7 @@ if (MODE === 'plan') {
 phase('Plan')
 const loaded = await agent(
   `Load the approved plan for run ${RUN} (project ${ROOT}). Read ${RUN_DIR}/plan.json and ${RUN_DIR}/inputs.json. ` +
-  `Recompute every input fingerprint listed in inputs.json (sha256 of the same refs, the same way the planner did). If any differs, return stale: true and say which in problem (the inputs changed since the plan; it must be planned again). ` +
+  `Recompute every input fingerprint listed in inputs.json, including each input's extraRefs, with \`python3 ${SKILL}/scripts/fingerprint.py <ref>\` run in ${ROOT} (the same script the planner used), and recompute inputsFingerprint with \`python3 ${SKILL}/scripts/fingerprint.py --combine <all of them>\`. If any differs, return stale: true and say which in problem (the inputs changed since the plan; it must be planned again). ` +
   `Otherwise set "approved": true, "approvedBy": "${A.approvedBy || ''}" and "approvedAt": <now ISO> in plan.json (approval itself happened in Elixa), ` +
   `and return its summary, questions and deliverables (id, decision, after, prompt, review, reason) exactly as saved.` + progress('_run', 'started'),
   { label: 'load-approved-plan', phase: 'Plan', schema: PLAN })
@@ -261,7 +261,8 @@ async function finishRun() {
     `1. Write ${RUN_DIR}/run.json (CONTRACT section 6 in ${SKILL}/CONTRACT.md): contract 2, runId "${RUN}", date, kind "pipeline run", a 2-3 sentence plain summary, ` +
     `inputs (from ${RUN_DIR}/inputs.json: requirements / dataModel / architecture in one line each), plan "plan.json", ` +
     `stages {deliverable id: one-line result}, reviews [{target, converged, rounds, open}], outputs {deliverable id: [paths]} (paths from ${SKILL}/catalog.json). Results: ${JSON.stringify(done)}\n` +
-    `2. Update ${STATE}: last_run "${RUN}", and the input fingerprints from ${RUN_DIR}/inputs.json.\n` +
+    `2. Update ${STATE}: last_run "${RUN}", and the input fingerprints from ${RUN_DIR}/inputs.json. Also write the build record of every deliverable produced without failure in this run: ` +
+    `deliverables.<id> = {run: "${RUN}", inputs: {<ref>: <fingerprint>}} for each input it reads (its catalog needs and needsAny that are not missing in inputs.json, plus extraRefs whose readBy names it), with the fingerprints from inputs.json. Keep the records of deliverables not produced this run as they are. The planner's reuse rule compares against these records.\n` +
     `3. Write ${REPORTS}/README.md: a one-page index in plain English. Unresolved review issues and failed deliverables FIRST, as items for a person (they are also in Elixa, where the lead decides them); then each deliverable with its outputs.\n` +
     `4. Append a run entry to docs/changes/CHANGES-<today>.md.`,
     { label: 'finish-run', phase: 'Finish' })

@@ -79,7 +79,8 @@
    ],
    "default": true,
    "phase": "inputs",
-   "shortTitle": "Prototype from Figma"
+   "shortTitle": "Prototype from Figma",
+   "reads": []
   },
   {
    "id": "excel-stories",
@@ -101,7 +102,8 @@
    ],
    "default": true,
    "phase": "inputs",
-   "shortTitle": "Excel as stories"
+   "shortTitle": "Excel as stories",
+   "reads": []
   },
   {
    "id": "requirements-intake",
@@ -123,7 +125,8 @@
    ],
    "default": true,
    "phase": "inputs",
-   "shortTitle": "Stories normalised"
+   "shortTitle": "Stories normalised",
+   "reads": []
   },
   {
    "id": "requirements-validation",
@@ -148,7 +151,8 @@
    ],
    "default": true,
    "phase": "inputs",
-   "shortTitle": "Stories vs customer Excel"
+   "shortTitle": "Stories vs customer Excel",
+   "reads": []
   },
   {
    "id": "prototype-stories",
@@ -172,7 +176,8 @@
    ],
    "default": true,
    "phase": "analysis",
-   "shortTitle": "Stories from prototype"
+   "shortTitle": "Stories from prototype",
+   "reads": []
   },
   {
    "id": "req-coverage",
@@ -198,7 +203,8 @@
    ],
    "default": true,
    "phase": "analysis",
-   "shortTitle": "Prototype vs stories"
+   "shortTitle": "Prototype vs stories",
+   "reads": []
   },
   {
    "id": "nfr-persona-check",
@@ -225,7 +231,8 @@
    ],
    "default": true,
    "phase": "analysis",
-   "shortTitle": "NFR and persona gaps"
+   "shortTitle": "NFR and persona gaps",
+   "reads": []
   },
   {
    "id": "nfr-baseline",
@@ -254,7 +261,8 @@
    ],
    "default": true,
    "phase": "analysis",
-   "shortTitle": "NFR baseline"
+   "shortTitle": "NFR baseline",
+   "reads": []
   },
   {
    "id": "heuristic-review",
@@ -278,7 +286,8 @@
    ],
    "default": true,
    "phase": "analysis",
-   "shortTitle": "Heuristic review"
+   "shortTitle": "Heuristic review",
+   "reads": []
   },
   {
    "id": "data-model-review",
@@ -306,7 +315,10 @@
    ],
    "default": true,
    "phase": "analysis",
-   "shortTitle": "Data model review"
+   "shortTitle": "Data model review",
+   "reads": [
+    "arch-constraints"
+   ]
   },
   {
    "id": "architecture-review",
@@ -334,7 +346,8 @@
    ],
    "default": true,
    "phase": "architecture",
-   "shortTitle": "Architecture review"
+   "shortTitle": "Architecture review",
+   "reads": []
   },
   {
    "id": "prototype-generate",
@@ -361,7 +374,8 @@
    ],
    "default": true,
    "phase": "design",
-   "shortTitle": "Persona prototype"
+   "shortTitle": "Persona prototype",
+   "reads": []
   },
   {
    "id": "design-spec",
@@ -386,7 +400,8 @@
    ],
    "default": true,
    "phase": "design",
-   "shortTitle": "Design spec for gaps"
+   "shortTitle": "Design spec for gaps",
+   "reads": []
   },
   {
    "id": "acceptance-tests",
@@ -415,7 +430,8 @@
    ],
    "default": true,
    "phase": "planning",
-   "shortTitle": "Acceptance tests"
+   "shortTitle": "Acceptance tests",
+   "reads": []
   },
   {
    "id": "api-contracts",
@@ -443,7 +459,8 @@
    ],
    "default": true,
    "phase": "architecture",
-   "shortTitle": "API contracts"
+   "shortTitle": "API contracts",
+   "reads": []
   },
   {
    "id": "threat-model",
@@ -470,7 +487,8 @@
    ],
    "default": true,
    "phase": "architecture",
-   "shortTitle": "Threat model"
+   "shortTitle": "Threat model",
+   "reads": []
   },
   {
    "id": "traceability-register",
@@ -502,7 +520,8 @@
    ],
    "default": true,
    "phase": "planning",
-   "shortTitle": "Traceability and gaps"
+   "shortTitle": "Traceability and gaps",
+   "reads": []
   },
   {
    "id": "decisions-risks",
@@ -531,7 +550,8 @@
    ],
    "default": true,
    "phase": "architecture",
-   "shortTitle": "Decisions and risks"
+   "shortTitle": "Decisions and risks",
+   "reads": []
   },
   {
    "id": "delivery-plan",
@@ -558,7 +578,8 @@
    ],
    "default": true,
    "phase": "planning",
-   "shortTitle": "Delivery plan"
+   "shortTitle": "Delivery plan",
+   "reads": []
   },
   {
    "id": "report-architect",
@@ -586,7 +607,8 @@
    ],
    "default": true,
    "phase": "reports",
-   "shortTitle": "Architect report"
+   "shortTitle": "Architect report",
+   "reads": []
   },
   {
    "id": "report-ba",
@@ -612,7 +634,8 @@
    ],
    "default": true,
    "phase": "reports",
-   "shortTitle": "BA report"
+   "shortTitle": "BA report",
+   "reads": []
   },
   {
    "id": "report-designer",
@@ -638,7 +661,8 @@
    ],
    "default": true,
    "phase": "reports",
-   "shortTitle": "Designer report"
+   "shortTitle": "Designer report",
+   "reads": []
   },
   {
    "id": "report-data-modeler",
@@ -663,7 +687,10 @@
    ],
    "default": true,
    "phase": "reports",
-   "shortTitle": "Data modeler report"
+   "shortTitle": "Data modeler report",
+   "reads": [
+    "arch-constraints"
+   ]
   },
   {
    "id": "demo-script",
@@ -689,7 +716,8 @@
    ],
    "default": true,
    "phase": "design",
-   "shortTitle": "Client demo script"
+   "shortTitle": "Client demo script",
+   "reads": []
   },
   {
    "id": "register",
@@ -710,7 +738,8 @@
    ],
    "default": true,
    "phase": "publish",
-   "shortTitle": "Requirements register"
+   "shortTitle": "Requirements register",
+   "reads": []
   },
   {
    "id": "pack",
@@ -734,7 +763,8 @@
    ],
    "default": true,
    "phase": "publish",
-   "shortTitle": "Start here and pack"
+   "shortTitle": "Start here and pack",
+   "reads": []
   }
  ],
  "phases": [

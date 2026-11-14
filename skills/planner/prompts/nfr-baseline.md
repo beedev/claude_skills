@@ -7,4 +7,4 @@ For each area (performance and latency, volume and scale, availability and recov
 - how it is verified (a test, a dashboard or a document; link to acceptance-tests or the test plan when present);
 - possible changes: 2–3 alternatives (stricter or looser), each with its effect on cost, architecture and delivery time;
 - the owner who must confirm it.
-Read docs/analysis/nfr-persona-gaps.md, the requirement stories, the architecture constraints and the clarification workbook in the repo root. JSON: [{id, area, criterion, value, unit, source, sourceRef, rationale, verification, options:[{change, effect}], owner, status: "assumed"|"supplied"|"confirmed"}].
+Read docs/analysis/nfr-persona-gaps.md, the requirement stories, the architecture constraints, and only the clarification workbooks that inputs.json lists in an `extraRefs` entry whose `readBy` names nfr-baseline (no other workbook). JSON: [{id, area, criterion, value, unit, source, sourceRef, rationale, verification, options:[{change, effect}], owner, status: "assumed"|"supplied"|"confirmed"}].

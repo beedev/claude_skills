@@ -76,11 +76,18 @@ The workflow takes the same fields as `args` (`date` = runId). When `args.reques
       "fingerprint": "sha256…",
       "changed": true,                   // since the last run
       "quality": "212 stories; 31 without acceptance criteria",   // one line, or ""
-      "note": ""
+      "note": "",
+      "extraRefs": [                     // optional: companion files of this input that a stage reads
+        { "ref": "Clarifications.xlsx", "fingerprint": "sha256…", "readBy": ["nfr-baseline"] }
+      ]
     }
   ]
 }
 ```
+
+**Fingerprints.** Every fingerprint (of a `ref` or an `extraRefs[].ref`) is computed with `scripts/fingerprint.py <ref>`, run from the project root, by the planner and by the executor alike. For a file it is the sha256 of its bytes; for a folder, the sha256 of a sorted listing of per-file sha256 values (the script's docstring has the exact method). Never re-describe or re-implement the method: two agents following a prose recipe do not get the same bytes.
+
+**extraRefs.** A stage reads a file only if inputs.json lists it, as a `ref` or as an `extraRefs` entry naming that stage in `readBy`. A file next to an input that no entry lists is not read.
 
 ## 4. `tools/pipeline/runs/<runId>/plan.json` (+ `plan.md` for people): what will be produced (written by the planner)
 
@@ -89,7 +96,7 @@ The workflow takes the same fields as `args` (`date` = runId). When `args.reques
   "contract": 1,
   "runId": "2026-11-15",
   "createdAt": "2026-11-15T09:12:00",
-  "inputsFingerprint": "sha256 of inputs.json's fingerprints",  // the executor refuses a stale plan
+  "inputsFingerprint": "sha256…",  // scripts/fingerprint.py --combine over every fingerprint in inputs.json, extraRefs included; the executor refuses a stale plan
   "summary": "two or three plain sentences",
   "deliverables": [
     {
@@ -133,5 +140,5 @@ The existing shape: `date`, `kind`, `summary`, `inputs`, `stages`, `reviews: [{t
 ## 7. Other files the app reads
 
 - `docs/START-HERE.md`, `docs/reports/<runId>/**`: the outputs.
-- `tools/pipeline/state.json`: the last run and the fingerprints.
+- `tools/pipeline/state.json`: the last run, the fingerprints, and one **build record** per deliverable: `"deliverables": {"<id>": {"run": "<runId>", "inputs": {"<ref>": "<fingerprint>"}}}`, written by the executor when the deliverable is produced, with the fingerprints of the inputs it read (from that run's inputs.json). The planner reuses a deliverable only if its record equals today's fingerprints; with no record, it decides by judgment and says so.
 - `docs/changes/CHANGES-<date>.md`: the change log.
