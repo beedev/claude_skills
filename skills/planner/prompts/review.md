@@ -13,5 +13,5 @@ Severity:
 - **major**: evidence missing for a claim, a contradiction with another document, a stale statement after this run's changes, unclear writing that a reader would misread.
 - **minor**: style, wording, formatting.
 
-Every issue has: a stable `key` (file + location + short slug, so the same issue keeps its key across rounds), severity, file, location (section, id, route or line), problem, evidence (what the source actually says), and the fix needed (concrete).
+Every issue has: a stable `key` (file + location + short slug, so the same issue keeps its key across rounds), severity, file, location (section, id, route or line), problem, evidence (what the source actually says), the fix needed (concrete), and `impact`: why it matters to the person who reads the document (what they would get wrong, decide wrongly or be unable to do), in one or two plain sentences. A person decides the issues a loop leaves open, so `problem` and `impact` must make sense to someone who has not read the review.
 Return `pass: true` only when there are NO blocker or major issues.

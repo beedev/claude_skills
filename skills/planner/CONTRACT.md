@@ -112,7 +112,7 @@ The workflow takes the same fields as `args` (`date` = runId). When `args.reques
       "readers": ["Architect"]
     }
   ],
-  "questions": ["for the person, before or after approval"],
+  "questions": [{"question": "plain, ends with ?", "context": "why it is asked, 2-4 sentences", "options": [{"label": "…", "consequence": "what happens"}], "recommendation": "which and why", "ifUnanswered": "the assumption the run makes", "affects": ["deliverable ids"]}],
   "approved": false,
   "approvedBy": "",
   "approvedAt": ""

@@ -79,13 +79,19 @@ const SUMMARY = { type: 'object', properties: { summary: { type: 'string' }, pro
   reported: { type: 'boolean' }, stopped: { type: 'boolean' } }, required: ['summary'] }
 const ISSUE = { type: 'object', properties: {
   key: { type: 'string' }, severity: { type: 'string', enum: ['blocker', 'major', 'minor'] }, file: { type: 'string' },
-  location: { type: 'string' }, problem: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } },
+  location: { type: 'string' }, problem: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' },
+  impact: { type: 'string' } },
   required: ['key', 'severity', 'problem', 'fix'] }
 const REVIEW = { type: 'object', properties: {
   pass: { type: 'boolean' }, previousFixed: { type: 'array', items: { type: 'string' } },
   issues: { type: 'array', items: ISSUE }, summary: { type: 'string' } }, required: ['pass', 'issues', 'summary'] }
+const QUESTION = { type: 'object', properties: {
+  question: { type: 'string' }, context: { type: 'string' },
+  options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, consequence: { type: 'string' } }, required: ['label', 'consequence'] } },
+  recommendation: { type: 'string' }, ifUnanswered: { type: 'string' }, affects: { type: 'array', items: { type: 'string' } } },
+  required: ['question', 'context', 'options', 'recommendation', 'ifUnanswered'] }
 const PLAN = { type: 'object', properties: {
-  summary: { type: 'string' }, questions: { type: 'array', items: { type: 'string' } },
+  summary: { type: 'string' }, questions: { type: 'array', items: QUESTION },
   stale: { type: 'boolean' }, problem: { type: 'string' },
   deliverables: { type: 'array', items: { type: 'object', properties: {
     id: { type: 'string' }, decision: { type: 'string', enum: ['produce', 'reuse', 'skip', 'blocked'] },
@@ -119,7 +125,7 @@ const egmPrompt = (target, lens, round, previous) =>
   `The audience reads English as a second language and expects plain, detailed, first-principles writing (${SKILL}/prompts/_shared.md). ` +
   (previous.length ? `Issues from the previous round, now claimed fixed (confirm or re-raise): ${JSON.stringify(previous)}. ` : '') +
   `Report only actionable issues with evidence (file + location), each with a severity: blocker (a reader would be misled or couldn't act), major (an important gap or confusion), minor (polish). ` +
-  `Give each a stable key starting "egm-${lens}:". pass = no blocker or major.`
+  `Give each a stable key starting "egm-${lens}:", and an "impact": why it matters to the person who reads the document, in plain words. pass = no blocker or major.`
 
 async function reviewLoop(target, phaseTitle, id) {
   let previous = []

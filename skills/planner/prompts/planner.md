@@ -15,7 +15,15 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
    - **produce**: otherwise. The `reason` names the inputs it uses and whether they're supplied or default.
    Keep `after` only for deliverables that are in this plan with produce or reuse. `pack`'s "*" means after every other produced deliverable.
    Use judgment where the catalog can't decide, and say why. For example: when the Figma input didn't change, prototype-refresh is reuse; when only the data model changed, the stories analyses are reuse but data-model-review, architecture-review, api-contracts and the reports are produce.
-3. **Questions** for the person: missing inputs that would unblock valuable deliverables, poor input quality (e.g. stories without acceptance criteria), conflicts you can already see (e.g. a constraint that contradicts the default data model).
+3. **Questions** for the person: missing inputs that would unblock valuable deliverables, poor input quality (e.g. stories without acceptance criteria), conflicts you can already see (e.g. a constraint that contradicts the default data model). Ask only what changes the plan or the work; at most 5.
+   Each question is a **decision request** a person can answer without having read anything else (SEDFP: simple English, detailed, first principles; the reader's first language may not be English):
+   - `question`: one plain sentence that ends with a question mark.
+   - `context`: 2 to 4 sentences: what is at stake and why, starting from what the thing is for, and what you saw in the inputs that raised it (name the file or number). Explain any term once.
+   - `options`: 2 to 4, each `{label, consequence}`: a short label, and what concretely happens if chosen (which deliverables change, rework, time or cost, risk).
+   - `recommendation`: the option you recommend and why, in one or two sentences.
+   - `ifUnanswered`: the assumption the run makes if nobody answers.
+   - `affects`: the deliverable ids the answer changes.
+   Put the same questions in plan.json `questions` and in plan.md section 6, written out in full.
 4. Write {{RUNS}}/{{RUN_ID}}/plan.json (CONTRACT section 4; inputsFingerprint = `python3 {{SKILL}}/scripts/fingerprint.py --combine` over every fingerprint in inputs.json, including `extraRefs`; approved false) and plan.md, in plain English for the person who approves it:
    1. a summary;
    2. inputs (a table: type, status, ref, changed, quality);
