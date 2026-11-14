@@ -100,7 +100,9 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 1. Find the run: the newest `awaiting_approval` or `approved` run of this project (or the run key the person named),
    via `codeloom_planner_get_run`. If not approved, say who must approve it where, and stop. If `stop` is true, stop.
 2. Show the person's answers and issue decisions from Elixa; pass answers into `request.notes` so stages see them.
-3. Run the workflow with `mode: "run"`, the same args as plan, and `approvedBy` = the approver.
+3. Run the workflow with `mode: "run"`, the same args as plan, and `approvedBy` = the approver. If this run stopped
+   part-way before (status still `running`, or `failed`/`stopped` by a limit), pass `alreadyDone` = the ids of the
+   deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again.
 4. When it returns:
    - `stopped: "stale"` → `codeloom_planner_event` (`_run`, `stale`, payload `{detail}`) and tell the person to plan again;
    - otherwise `codeloom_planner_finish` with status `stopped` if it stopped, `failed` if any deliverable failed,

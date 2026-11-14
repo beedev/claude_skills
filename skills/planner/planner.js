@@ -287,8 +287,19 @@ async function finishRun() {
     { label: 'finish-run', phase: 'Finish' })
 }
 
+// Resuming a run that stopped part-way (usage limit, crash): deliverables Elixa already shows as done are kept, not
+// redone; what comes after them proceeds as usual. Passed by /planner run as args.alreadyDone.
+const ALREADY_DONE = new Set([].concat(A.alreadyDone || []))
+
 function run(id) {
   if (running.has(id)) return running.get(id)
+  if (ALREADY_DONE.has(id)) {
+    const kept = Promise.resolve({ summary: 'made in an earlier attempt of this run; kept', reported: true, kept: true })
+    log(`${id}: kept from an earlier attempt of this run`)
+    results.set(id, { summary: 'made in an earlier attempt of this run; kept' })
+    running.set(id, kept)
+    return kept
+  }
   const node = nodes.get(id)
   const p = (async () => {
     const deps = id === 'pack' ? [...nodes.keys()].filter(k => k !== id) : (node.after || []).filter(a => nodes.has(a))
