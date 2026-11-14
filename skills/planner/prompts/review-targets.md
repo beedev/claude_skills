@@ -1,0 +1,84 @@
+# What each review checks
+
+For EVERY target: the output starts with an "Inputs used" line matching {{RUNS}}/<date>/inputs.json, and where a supplied input is in effect the output follows it, not the default (spot-check 3 places).
+
+## prototype
+Files: prototype/screens/*.js, prototype/app.js, prototype/styles.css, prototype/BUILD-GUIDE.md, prototype/FIGMA-OPEN-QUESTIONS.md, prototype/tools/audit-links.mjs.
+Checks:
+1. `for f in prototype/app.js prototype/screens/*.js; do node --check "$f"; done`: all pass.
+2. `node prototype/tools/audit-links.mjs`: 0 missing. Every OVERRIDE has a reason, and every redirected link carries a data-closure marker.
+3. For every screen changed this run (the latest tools/pipeline/snapshots/*/figma-diff.md, if there is one): each listed text, visibility and link change is present on screen. Render the changed routes with headless Chrome (command in BUILD-GUIDE.md) and Read them: no clipped or overlapping text, no empty screen.
+4. Money: one consistent story across cart, checkout, simulator, export and reports (see "Prototype decisions" in FIGMA-OPEN-QUESTIONS.md). Recompute every total shown on a money screen.
+5. Closure decisions intact: every data-closure from earlier runs is still present, or its removal is explained in FIGMA-OPEN-QUESTIONS.md. Every conflict with a new design is listed under "Conflicts after refresh".
+6. No figma.com URLs and no broken asset paths: grep for figma.com, and check that every assets/ path exists.
+
+## analysis:<name>
+<name> is one of: prototype-stories, nfr-persona-check, heuristic-review, data-model-review, excel-stories, req-coverage, architecture-review. Files: the matching docs/analysis/*.md and .json, plus its build script if there is one.
+Checks:
+1. The md and the json agree: the same ids and the same counts. Re-run the build script if there is one, and check that the outputs don't change (compare the files' sha256 before and after the run).
+2. Stable ids: compare with the previous version: the copy in {{RUNS}}/{{DATE}}/before/ (made by the Prepare stage; if the repo uses git, `git show HEAD:<file>` works too). If no previous copy exists, say so and skip this check. No id was renumbered or deleted; resolved items are marked resolved; new ids continue the series. There is a "Changes since the last run" list.
+3. Evidence: sample at least 10 items (more if the file has over 50), and check that each cited source says what the item claims: open the route, cell, section or id.
+4. Coverage: excel-stories covers every Excel row; req-coverage judges every RS story and checks a negative criterion for each permission story; architecture-review covers every RS story with an architecture need, every data-model conflict and every prototype capability; nfr-persona-check covers every non-functional area and every persona × capability the stories touch, and each gap has evidence, a proposed story and a question; prototype-stories covers every route; heuristic-review covers every changed screen and re-checks every open finding; data-model-review covers every changed screen and changed model section.
+5. Non-functional and persona areas are present where the document type requires them (_shared.md).
+6. SEDFP writing: plain words, terms explained once, reasoning shown, no padding.
+
+## trace
+Files: docs/analysis/traceability-and-gaps.md, docs/analysis/traceability-matrix.xlsx, docs/analysis/build_traceability.py, docs/requirements/register.json, docs/requirements/{{PROJECT_NAME}}_Requirements_Register.xlsx, {{SCRIPTS}}/build_register.py.
+Checks:
+1. Re-run `python3 docs/analysis/build_traceability.py` and `PLANNER_ROOT={{ROOT}} PLANNER_PROJECT_NAME="{{PROJECT_NAME}}" python3 {{SCRIPTS}}/build_register.py <date>`: both succeed, and the self-checks pass.
+2. Every XR/NR/PS id is in the register exactly once; every PR id is mapped or listed as prototype-only, never both.
+3. The counts agree everywhere: the md section 2 tables, the xlsx Summary sheet, register.json counts and the register "Read me" sheet.
+4. Sample 10 mappings (XR/NR/PS → PR + coverage): does the prototype really show it at that level? Sample 5 model-support values against the data model.
+5. Every conflict (K-) and client question (CQ-/NQ-) cites story ids that exist.
+6. The coverage of a story changed this run is explained in its gap note.
+
+## report:<persona>
+<persona> is one of: architect, ba, designer, data-modeler. Files: docs/reports/<date>/<persona>/.
+Checks:
+1. Every number in the report matches its source (register.json, traceability-and-gaps.md, heuristic-review.md, data-model-vs-prototype.md, figma-diff.md). Recompute each one.
+2. Every claim cites an id or a route that exists, and says what the source says.
+3. The sections required by the persona's prompt ({{PROMPTS}}/report-<persona>.md) are all present. "Changes since the last run" is correct.
+4. The designer report: the HTML opens, every screenshot file exists and shows the screen it's captioned with, and there are no external scripts. The data-modeler report: the xlsx opens and its sheets match the md sections. The architect report: the .drawio is well-formed XML and every edge's source and target exist.
+5. SEDFP writing, for this persona as reader: could they act on it without having been in the room?
+
+## requirements
+Files: docs/requirements/stories.json, stories.md, build_stories.py.
+Checks:
+1. Re-run build_stories.py: same output. The story count equals the source's issue or row count (open the source and count it yourself).
+2. Sample 10 stories against the source: same title, text, acceptance criteria and priority. Nothing invented: missing acceptance criteria stay missing, with the note.
+3. Ids stable against the baseline copy; stories removed from the source are marked, not deleted.
+4. The "Quality of the stories" section lists every story with no acceptance criteria, persona or priority (recount them).
+
+## validation
+Files: docs/analysis/requirements-validation.md, .json, build_requirements_validation.py.
+Checks:
+1. Every XR/NR item appears exactly once with Covered/Partly/Missing; every RS story is either traced to an XR/NR or classified.
+2. Sample 10 "Covered" verdicts: does the story really carry every case and value of the Excel cell? Sample every "Missing" Must: is it really missing (search the stories)?
+3. Conflicts quote both texts with their sources. Priority drift is complete (recompute it).
+
+## Extra checks when supplied inputs are in effect
+- analysis:data-model-review: findings cite the SUPPLIED model's entities, not the default's; the "Supplied model vs our default model" section exists; every constraint that touches the model (e.g. a single database) has a "Constraint change" finding with its cost and mitigation, and no finding still assumes what the constraint rules out.
+- analysis:architecture-review and report:architect: every constraint AC-… appears in the Constraints table of architecture.md with how it is honoured; nothing in architecture.md or its .drawio contradicts a constraint (e.g. with "no Istio", grep both for Istio); every quality a constraint costs has a recovery; architecture.md has every section of the default structure; the .drawio is well-formed and its edges point to existing cells.
+
+## deliverable:<id>
+<id> is one of: nfr-baseline, design-spec, acceptance-tests, api-contracts, threat-model, decisions-risks, delivery-plan, demo-script. Files: those named in the deliverable's prompt ({{PROMPTS}}/<prompt>.md).
+Checks:
+1. Every section the prompt requires is present, with stable ids (compare with the baseline copy in {{RUNS}}/<runId>/before/).
+2. Sample 10 items: each cites a story, finding, model section, route or constraint that exists, and says what that source says.
+3. Type-specific: api-contracts: every YAML parses and every $ref resolves; the examples use real values. acceptance-tests: every story has at least one case and one negative case, and the money expectations are recomputed. threat-model: every flow and trust boundary is covered. demo-script: every route exists. decisions-risks: every constraint AC-… has an ADR. delivery-plan: every Must story is in a slice. nfr-baseline: every NFR area has a measurable criterion, its source (supplied or assumed, with the rationale), verification and options.
+4. Follows the inputs in effect (inputs.json), and nothing contradicts a constraint.
+5. SEDFP: could the reader act on it without having been in the room?
+
+## planner
+Files: {{RUNS}}/<runId>/inputs.json, plan.json, plan.md.
+Checks: every catalog input type and deliverable is decided; every "blocked" names real missing inputs (check they really are missing); every "reuse" really has outputs and unchanged dependencies; `after` only references deliverables in the plan; there is no cycle; plan.md matches plan.json.
+
+## prototype-generated
+Files: prototype-generated/ (PERSONAS.md, JOURNEYS.md, TRACE.md, index.html, app.js, styles.css, screens/*.js).
+Checks:
+1. node --check every script; every route is reachable from the start screen; no link to a missing route.
+2. TRACE.md: every Must story maps to at least one route that shows its acceptance criteria. Open 10 at random and check on the rendered screen (headless Chrome).
+3. Personas: the View-as switch exists; for each persona, at least one refused or read-only state is shown where the stories or the persona check say they must not act.
+4. The NFR criteria screen exists, is reachable from every page, lists every NFR in docs/deliverables/nfr-baseline.json with a supplied/assumed badge and options, and opens with the "None were supplied" note when there were none.
+5. Money and data: recompute every figure; it all agrees across screens.
+6. Accessibility basics: text contrast at least 4.5:1, visible focus, labelled inputs.

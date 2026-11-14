@@ -1,0 +1,325 @@
+export const meta = {
+  name: 'planner',
+  description: 'AI SDLC Planner: plan which deliverables can be made from a project\'s inputs (stops for approval in Elixa), or run an approved plan with a review, fix, review-again loop per deliverable, reporting to Elixa',
+  whenToUse: 'Started by the /planner skill, never by hand: mode "plan" (plan and stop), "run" (execute the plan approved in Elixa) or "review" (re-run review loops).',
+  phases: [
+    { title: 'Plan', detail: 'inventory inputs; decide produce / reuse / skip / blocked per deliverable; review the plan' },
+    { title: 'Execute', detail: 'each approved deliverable as soon as its prerequisites finish, each followed by its review loop' },
+    { title: 'Finish', detail: 'run record, Start here page, register and documents to Elixa' },
+  ],
+}
+
+// Ported from bp_promo .claude/workflows/promo-refresh.js (2026-11-14). What changed, and why:
+// - project-agnostic: the project root, the skill folder and the project profile (.elixa/planner.json) are args;
+// - Elixa is the record: the /planner session creates the Elixa run and saves the plan; inside this workflow each
+//   producing agent reports its own start and end over MCP (a workflow script cannot call tools itself), says in
+//   its structured answer whether it did, and a small reporter agent covers any report it missed. Elixa also
+//   refuses a deliverable that was not approved, so the gate does not depend on this script;
+// - publishing is Elixa: `register` and `pack` are deterministic steps whose results are uploaded.
+// args: { mode: 'plan'|'run'|'review', root, skillDir, runId (YYYY-MM-DD[-n], from Elixa), plannerRunId,
+//         profile: { projectName, paths: {prototype, dataModel, customerExcel, architectureDoc, runs, state}, figma: {fileKey, pageId} },
+//         request: {...CONTRACT request.json fields}, maxRounds?, egm?, only?, mcpServer? (default 'codeloom'), approvedBy? }
+const A = args || {}
+const MODE = A.mode || 'plan'
+const RUN = A.runId
+if (!RUN || !/^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(RUN)) throw new Error("args.runId must be the Elixa run key, YYYY-MM-DD[-n]")
+if (!A.root || !A.skillDir) throw new Error('args.root (the project folder) and args.skillDir are required')
+const ROOT = A.root
+const SKILL = A.skillDir
+const PROFILE = A.profile || {}
+const P = PROFILE.paths || {}
+const RUNS = P.runs || '.elixa/planner/runs'
+const STATE = P.state || '.elixa/planner/state.json'
+const RUN_DIR = `${RUNS}/${RUN}`
+const SNAPSHOT = `tools/pipeline/snapshots/${RUN}`
+const REPORTS = `docs/reports/${RUN}`
+const MAX_ROUNDS = A.maxRounds || 3
+const PRID = A.plannerRunId || ''
+const MCP = A.mcpServer || 'codeloom'
+const R = A.request || {}
+const RI = R.inputs || {}
+const FIGMA = PROFILE.figma || {}
+
+const REQUEST = {
+  contract: 2, runId: RUN, approve: MODE === 'run', notes: R.notes || '',
+  inputs: {
+    reqSource: RI.reqSource || '', dataModel: RI.dataModel || '',
+    archConstraints: [].concat(RI.archConstraints || []), designDocs: [].concat(RI.designDocs || []),
+    nfrs: RI.nfrs || '', pngDir: RI.pngDir || `tools/pipeline/png/${RUN}`, skipFigma: Boolean(RI.skipFigma),
+    figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
+  },
+  want: [].concat(R.want || []), skip: [].concat(R.skip || []),
+  select: { phases: [].concat((R.select || {}).phases || []), deliverables: [].concat((R.select || {}).deliverables || []) },
+}
+
+const fill = (vars) => Object.entries(vars).map(([k, v]) => `{{${k}}} = ${v}`).join('\n')
+const BASE = {
+  DATE: RUN, RUN_ID: RUN, SNAPSHOT, REPORTS, ROOT, SKILL, PROMPTS: `${SKILL}/prompts`, SCRIPTS: `${SKILL}/scripts`,
+  CATALOG: `${SKILL}/catalog.json`, RUNS, STATE,
+  PROJECT_NAME: PROFILE.projectName || 'the project', PROTOTYPE_DIR: P.prototype || 'prototype/',
+  DATA_MODEL: P.dataModel || '(no default data model)', CUSTOMER_EXCEL: P.customerExcel || '(no customer Excel)',
+  ARCHITECTURE_DOC: P.architectureDoc || '(no default architecture document)',
+  FILE_KEY: REQUEST.inputs.figma.fileKey, PAGE_ID: REQUEST.inputs.figma.pageId, PNG_DIR: REQUEST.inputs.pngDir,
+}
+const tool = (name) => `mcp__${MCP}__codeloom_planner_${name}`
+
+// A stage's own progress: the CONTRACT file (kept, it sits next to the work in git) and Elixa.
+const progress = (id, event) =>
+  `\nPROGRESS: (1) append one JSON line to ${RUN_DIR}/progress.jsonl (create the folder if needed): ` +
+  `{"t": <current local time ISO>, "deliverable": "${id}", "event": "${event}", ...} (CONTRACT section 5).` +
+  (PRID && id !== '_run' ? ` (2) Report the same to Elixa: load the tool with ToolSearch "select:${tool('event')}" and call it with ` +
+    `{"planner_run_id": "${PRID}", "deliverable_id": "${id}", "event": "${event}", "payload": {...the same extra fields}}.` +
+    (event === 'started' ? ' If its answer has "stop": true, a person asked the run to stop: do NO work and return summary "stopped by a person", stopped true.' : '') +
+    ' Set "reported": true in your answer only if Elixa answered without an error.' : '')
+const stage = (file, vars, id, event) =>
+  `Read and follow ${SKILL}/prompts/${file} exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
+  `Fill its placeholders with:\n${fill({ ...BASE, ...vars })}` + (id ? progress(id, event || 'started') : '')
+
+const SUMMARY = { type: 'object', properties: { summary: { type: 'string' }, problems: { type: 'array', items: { type: 'string' } },
+  reported: { type: 'boolean' }, stopped: { type: 'boolean' } }, required: ['summary'] }
+const ISSUE = { type: 'object', properties: {
+  key: { type: 'string' }, severity: { type: 'string', enum: ['blocker', 'major', 'minor'] }, file: { type: 'string' },
+  location: { type: 'string' }, problem: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } },
+  required: ['key', 'severity', 'problem', 'fix'] }
+const REVIEW = { type: 'object', properties: {
+  pass: { type: 'boolean' }, previousFixed: { type: 'array', items: { type: 'string' } },
+  issues: { type: 'array', items: ISSUE }, summary: { type: 'string' } }, required: ['pass', 'issues', 'summary'] }
+const PLAN = { type: 'object', properties: {
+  summary: { type: 'string' }, questions: { type: 'array', items: { type: 'string' } },
+  stale: { type: 'boolean' }, problem: { type: 'string' },
+  deliverables: { type: 'array', items: { type: 'object', properties: {
+    id: { type: 'string' }, decision: { type: 'string', enum: ['produce', 'reuse', 'skip', 'blocked'] },
+    after: { type: 'array', items: { type: 'string' } }, prompt: { type: 'string' }, review: { type: ['string', 'null'] },
+    reason: { type: 'string' } }, required: ['id', 'decision', 'after', 'prompt'] } } },
+  required: ['summary', 'deliverables'] }
+const ACK = { type: 'object', properties: { ok: { type: 'boolean' }, answer: { type: 'string' } }, required: ['ok'] }
+
+// A tiny agent whose only job is one MCP call the script decided on. Cheap model, low effort.
+const report = (name, payload, label) => !PRID ? Promise.resolve(null) : agent(
+  `Load the tool with ToolSearch "select:${tool(name)}" and call it once with exactly these arguments: ` +
+  `${JSON.stringify({ planner_run_id: PRID, ...payload })}. Return ok = (the answer has no "error" field) and answer = the answer as JSON text.`,
+  { label: `elixa:${name}${label ? ':' + label : ''}`, phase: MODE === 'plan' ? 'Plan' : 'Execute', schema: ACK, model: 'haiku', effort: 'low' })
+
+// ---------- the review -> fix -> review-again loop (unchanged rules) ----------
+// Each round: our reviewer + the EGM lenses review in parallel (fresh agents, never the producer or a previous
+// reviewer); a separate fixer fixes the merged blockers and majors; the next round confirms the fixes and looks for
+// regressions. Stops when no blocker/major is left, or after MAX_ROUNDS; whatever is left is reported, never dropped.
+const USE_EGM = A.egm !== false
+function egmLenses(target) {
+  if (target === 'prototype' || target === 'prototype-generated') return ['codebase-details', 'comprehension']
+  if (target === 'planner') return ['zoom-out', 'implementation-readiness']
+  if (/architecture-review|api-contracts|threat-model|decisions-risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
+  if (/delivery-plan|acceptance-tests|design-spec|nfr-baseline|demo-script/.test(target)) return ['implementation-readiness', 'comprehension', 'zoom-out']
+  return ['comprehension', 'structural', 'style']
+}
+const egmPrompt = (target, lens, round, previous) =>
+  `Review target "${target}" of the ${BASE.PROJECT_NAME} pipeline (project ${ROOT}), round ${round}, with your ${lens} lens only. ` +
+  `What the target is and which files it covers: ${SKILL}/prompts/review-targets.md, section for "${target.split(':')[0]}" (and its <name>/<id>); ` +
+  `relative paths there are relative to ${ROOT}, and {{RUNS}} there means ${RUNS}. ` +
+  `The audience reads English as a second language and expects plain, detailed, first-principles writing (${SKILL}/prompts/_shared.md). ` +
+  (previous.length ? `Issues from the previous round, now claimed fixed (confirm or re-raise): ${JSON.stringify(previous)}. ` : '') +
+  `Report only actionable issues with evidence (file + location), each with a severity: blocker (a reader would be misled or couldn't act), major (an important gap or confusion), minor (polish). ` +
+  `Give each a stable key starting "egm-${lens}:". pass = no blocker or major.`
+
+async function reviewLoop(target, phaseTitle, id) {
+  let previous = []
+  const history = []
+  const lenses = USE_EGM ? egmLenses(target) : []
+  let result = null
+  for (let round = 1; round <= MAX_ROUNDS && !result; round++) {
+    const reviewers = [
+      () => agent(stage('review.md', { TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) }) +
+        (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
+        { label: `review:${target}#${round}`, phase: phaseTitle, schema: REVIEW }),
+      ...lenses.map(lens => () => agent(egmPrompt(target, lens, round, previous.filter(i => String(i.key).startsWith(`egm-${lens}:`))),
+        { label: `egm-${lens}:${target}#${round}`, phase: phaseTitle, schema: REVIEW, agentType: `egm:egm-${lens}` })),
+    ]
+    const reviews = (await parallel(reviewers)).filter(Boolean)
+    if (!reviews.length) { history.push({ round, error: 'all reviewers failed' }); result = { target, converged: false, rounds: round, history, open: [] }; break }
+    const issues = reviews.flatMap(r => r.issues || [])
+    const serious = issues.filter(i => i.severity !== 'minor')
+    history.push({ round, reviewers: reviews.length, blockers: serious.filter(i => i.severity === 'blocker').length,
+      majors: serious.filter(i => i.severity === 'major').length, minors: issues.length - serious.length })
+    log(`${target} review ${round} (${reviews.length} reviewers${lenses.length ? ': ours + EGM ' + lenses.join(', ') : ''}): ` +
+      `${serious.length} blocker/major, ${issues.length - serious.length} minor`)
+    if (serious.length === 0) { result = { target, converged: true, rounds: round, history, open: [] }; break }
+    if (round === MAX_ROUNDS) {
+      log(`${target}: NOT converged after ${MAX_ROUNDS} rounds; ${serious.length} issue(s) left for a person`)
+      result = { target, converged: false, rounds: round, history, open: serious }
+      break
+    }
+    await agent(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }) + (id ? progress(id, 'fix') : ''),
+      { label: `fix:${target}#${round}`, phase: phaseTitle, schema: SUMMARY })
+    previous = serious
+  }
+  result = result || { target, converged: false, rounds: 0, history, open: [] }
+  // Elixa keeps what a loop left open, so a person can decide it; an empty list marks earlier ones fixed.
+  if (id) await report('save_issues', { target, deliverable_id: id, round: result.rounds, issues: result.open }, id)
+  return result
+}
+
+// ---------- review: re-run review loop(s) on the current files ----------
+if (MODE === 'review') {
+  const targets = [].concat(A.only || [])
+  phase('Execute')
+  const results = await parallel(targets.map(t => () => reviewLoop(t, 'Execute')))
+  return { mode: 'review', results }
+}
+
+// ---------- plan: inventory, decide, review the plan, and stop ----------
+if (MODE === 'plan') {
+  phase('Plan')
+  const plan = await agent(stage('planner.md', { REQUEST_JSON: JSON.stringify(REQUEST),
+    PROFILE_JSON: JSON.stringify(PROFILE) }) + progress('_run', 'started'), { label: 'planner', phase: 'Plan', schema: PLAN })
+  if (!plan) return { mode: 'plan', stopped: 'planner-failed', runId: RUN }
+  const planReview = await reviewLoop('planner', 'Plan')
+  const counts = {}
+  plan.deliverables.forEach(d => { counts[d.decision] = (counts[d.decision] || 0) + 1 })
+  log(`Plan: ${plan.summary}`)
+  log(`Decisions: ${JSON.stringify(counts)} · questions: ${(plan.questions || []).length}`)
+  return { mode: 'plan', runId: RUN, plan: `${RUN_DIR}/plan.json`, planMd: `${RUN_DIR}/plan.md`, inputs: `${RUN_DIR}/inputs.json`,
+    counts, questions: plan.questions || [], planReview: { converged: planReview.converged, rounds: planReview.rounds, open: planReview.open } }
+}
+
+// ---------- run: load the approved plan, refuse a stale one ----------
+phase('Plan')
+const loaded = await agent(
+  `Load the approved plan for run ${RUN} (project ${ROOT}). Read ${RUN_DIR}/plan.json and ${RUN_DIR}/inputs.json. ` +
+  `Recompute every input fingerprint listed in inputs.json (sha256 of the same refs, the same way the planner did). If any differs, return stale: true and say which in problem (the inputs changed since the plan; it must be planned again). ` +
+  `Otherwise set "approved": true, "approvedBy": "${A.approvedBy || ''}" and "approvedAt": <now ISO> in plan.json (approval itself happened in Elixa), ` +
+  `and return its summary, questions and deliverables (id, decision, after, prompt, review, reason) exactly as saved.` + progress('_run', 'started'),
+  { label: 'load-approved-plan', phase: 'Plan', schema: PLAN })
+if (!loaded || loaded.stale || loaded.problem) {
+  const why = loaded ? (loaded.problem || 'the inputs changed since the plan was made') : 'could not load the plan'
+  log(`Stopped: ${why}`)
+  return { mode: 'run', stopped: loaded && loaded.stale ? 'stale' : 'plan-not-loaded', runId: RUN, detail: why }
+}
+
+phase('Execute')
+const nodes = new Map(loaded.deliverables.filter(d => d.decision === 'produce').map(d => [d.id, d]))
+const results = new Map()
+const running = new Map()
+const extraVars = {
+  'prototype-stories': () => ({ UPDATE_NOTES: (results.get('prototype-refresh') || {}).summary || 'prototype not refreshed this run' }),
+  'requirements-intake': () => ({ REQ_SOURCE: REQUEST.inputs.reqSource }),
+  'excel-stories': () => ({ EXCEL: `${BASE.CUSTOMER_EXCEL} (project root)`, EXCEL_NOTE: 'the customer Excel changed, or no itemisation exists yet' }),
+}
+
+async function prototypeRefresh(id) {
+  const intake = await agent(stage('intake.md', { PREV: 'the newest tools/pipeline/snapshots/<date> before ' + RUN }, id, 'started'), {
+    label: 'figma-intake', phase: 'Execute', schema: { type: 'object', properties: {
+      source: { type: 'string', enum: ['mcp', 'png', 'none'] }, frames: { type: 'number' }, edges: { type: 'number' }, problem: { type: 'string' },
+      stopped: { type: 'boolean' } }, required: ['source', 'frames', 'edges'] } })
+  if (intake && intake.stopped) return { summary: 'stopped by a person', stopped: true }
+  if (!intake || intake.source === 'none') return { summary: `Figma not available (${intake && intake.problem || 'no MCP answer and no PNGs'}); prototype unchanged`, failed: true }
+  const diff = await agent(
+    `Run: PLANNER_ROOT=${ROOT} python3 ${SKILL}/scripts/figma_diff.py <newest earlier snapshot in tools/pipeline/snapshots/> ${SNAPSHOT} ${SNAPSHOT} (in ${ROOT}). Read ${SNAPSHOT}/figma-diff.json. ` +
+    `Return the counts and, per file in files_to_update, the JSON of its changes as a string (frames_changed for that file, frames_removed, links whose from_route belongs to it). ` +
+    `Assign each frame in frames_added to the screen file it belongs with and append it to that file's change JSON as {"new_frame": {...}}.`,
+    { label: 'figma-diff', phase: 'Execute', schema: { type: 'object', properties: { counts: { type: 'object' },
+      files: { type: 'array', items: { type: 'object', properties: { file: { type: 'string' }, changes_json: { type: 'string' } }, required: ['file', 'changes_json'] } } },
+      required: ['counts', 'files'] } })
+  const updates = await pipeline(diff.files, f => agent(stage('update-area.md', { FILE: f.file, CHANGES_JSON: f.changes_json }),
+    { label: `update:${f.file.split('/').pop()}`, phase: 'Execute', schema: { type: 'object', properties: { summary: { type: 'string' },
+      closureConflicts: { type: 'array', items: { type: 'string' } }, sharedChanges: { type: 'array', items: { type: 'string' } } }, required: ['summary'] } }))
+  const verify = await agent(stage('verify.md', {}), { label: 'verify', phase: 'Execute', schema: { type: 'object', properties: {
+    found: { type: 'number' }, missing: { type: 'number' }, money: { type: 'string' }, summary: { type: 'string' } }, required: ['missing', 'summary'] } })
+  const notes = updates.filter(Boolean).map((u, i) => `${diff.files[i].file}: ${u.summary}`).join(' | ') || 'no screen changes'
+  return { summary: `Figma ${intake.source}; diff ${JSON.stringify(diff.counts)}; ${notes}; links missing ${verify.missing}`, reported: true,
+    closureConflicts: updates.filter(Boolean).flatMap(u => u.closureConflicts || []), sharedChanges: updates.filter(Boolean).flatMap(u => u.sharedChanges || []) }
+}
+
+// register and pack: deterministic scripts, then upload to Elixa (no agent judgment involved).
+const builtin = {
+  register: (id) => agent(
+    `In ${ROOT}, run: PLANNER_ROOT=${ROOT} PLANNER_PROJECT_NAME="${BASE.PROJECT_NAME}" python3 ${SKILL}/scripts/build_register.py ${RUN}. ` +
+    `Then read docs/requirements/register.json and upload it to Elixa: ToolSearch "select:${tool('save_register')}", call it with ` +
+    `{"planner_run_id": "${PRID}", "columns": <the column names, in order, of the register rows>, "rows": <every row as an object>}. ` +
+    `Return a one-line summary (rows uploaded).` + progress(id, 'started'), { label: id, phase: 'Finish', schema: SUMMARY }),
+  pack: (id) => agent(
+    `In ${ROOT}, run: PLANNER_ROOT=${ROOT} PLANNER_PROJECT_NAME="${BASE.PROJECT_NAME}" python3 ${SKILL}/scripts/build_start_page.py ${RUN}. ` +
+    `Then upload the documents to Elixa so the team can read them: ToolSearch "select:${tool('save_outputs')}"; call it with ` +
+    `{"planner_run_id": "${PRID}", "deliverable_id": "pack", "files": [{"path": "docs/START-HERE.md", "content": ...}, ...]} for docs/START-HERE.md ` +
+    `and every Markdown, CSV, YAML or JSON file under ${REPORTS}/ and docs/deliverables/ (at most 50 files per call; skip files over 1 MB). ` +
+    `Return a one-line summary.` + progress(id, 'started'), { label: id, phase: 'Finish', schema: SUMMARY }),
+}
+
+async function uploadOutputs(id) {
+  return agent(
+    `Upload deliverable "${id}"'s documents to Elixa. Its outputs are listed under "outputs" for id "${id}" in ${SKILL}/catalog.json; ` +
+    `paths are relative to ${ROOT}. For each that is a text file (Markdown, CSV, JSON, YAML) under 1 MB, read it. Then ToolSearch "select:${tool('save_outputs')}" ` +
+    `and call it once with {"planner_run_id": "${PRID}", "deliverable_id": "${id}", "files": [{"path": <relative path>, "content": <file text>}, ...]}. ` +
+    `Skip spreadsheets, images, folders and binaries (they stay in the project folder). Return ok and the answer.`,
+    { label: `elixa:outputs:${id}`, phase: 'Execute', schema: ACK, model: 'haiku', effort: 'low' })
+}
+
+async function finishRun() {
+  const done = [...results.entries()].map(([k, v]) => ({ id: k, summary: v.summary, failed: Boolean(v.failed),
+    review: v.review ? { target: v.review.target, converged: v.review.converged, rounds: v.review.rounds, open: v.review.open } : null }))
+  await agent(
+    `Finish pipeline run ${RUN} (project ${ROOT}):\n` +
+    `1. Write ${RUN_DIR}/run.json (CONTRACT section 6 in ${SKILL}/CONTRACT.md): contract 2, runId "${RUN}", date, kind "pipeline run", a 2-3 sentence plain summary, ` +
+    `inputs (from ${RUN_DIR}/inputs.json: requirements / dataModel / architecture in one line each), plan "plan.json", ` +
+    `stages {deliverable id: one-line result}, reviews [{target, converged, rounds, open}], outputs {deliverable id: [paths]} (paths from ${SKILL}/catalog.json). Results: ${JSON.stringify(done)}\n` +
+    `2. Update ${STATE}: last_run "${RUN}", and the input fingerprints from ${RUN_DIR}/inputs.json.\n` +
+    `3. Write ${REPORTS}/README.md: a one-page index in plain English. Unresolved review issues and failed deliverables FIRST, as items for a person (they are also in Elixa, where the lead decides them); then each deliverable with its outputs.\n` +
+    `4. Append a run entry to docs/changes/CHANGES-<today>.md.`,
+    { label: 'finish-run', phase: 'Finish' })
+}
+
+function run(id) {
+  if (running.has(id)) return running.get(id)
+  const node = nodes.get(id)
+  const p = (async () => {
+    const deps = id === 'pack' ? [...nodes.keys()].filter(k => k !== id) : (node.after || []).filter(a => nodes.has(a))
+    const depResults = await Promise.all(deps.map(run))
+    if (depResults.some(r => r && (r.failed || r.stopped))) {
+      const why = depResults.some(r => r && r.stopped) ? 'stopped by a person' : 'a prerequisite failed'
+      log(`${id}: skipped, ${why}`)
+      await report('event', { deliverable_id: id, event: 'skipped', payload: { reason: why } }, id)
+      return { summary: `skipped: ${why}`, failed: !depResults.some(r => r && r.stopped), stopped: depResults.some(r => r && r.stopped) }
+    }
+    let result
+    if (id === 'pack') { await finishRun(); phase('Finish') }
+    if (node.prompt === 'builtin:prototype-refresh') {
+      result = await prototypeRefresh(id)
+    } else if (builtin[id]) {
+      result = (await builtin[id](id)) || { summary: 'agent failed', failed: true }
+    } else {
+      const vars = extraVars[id] ? extraVars[id]() : {}
+      // "done" is reported by this script after the review loop, so Elixa never shows done-then-in-review.
+      result = await agent(stage(node.prompt, vars, id, 'started'),
+        { label: id, phase: 'Execute', schema: SUMMARY })
+      if (!result) result = { summary: 'agent failed', failed: true }
+    }
+    if (result.stopped) { log(`${id}: not started, the run was stopped`); return result }
+    if (!result.reported) {   // the agent did not confirm its report: say it for it
+      await report('event', { deliverable_id: id, event: result.failed ? 'failed' : 'started' }, id)
+    }
+    if (node.review && !result.failed) result.review = await reviewLoop(node.review, 'Execute', id)
+    if (!result.failed && !builtin[id]) await uploadOutputs(id)
+    await report('event', { deliverable_id: id, event: result.failed ? 'failed' : 'done',
+      payload: result.failed ? { error: result.summary } : { summary: (result.summary || '').slice(0, 500),
+        converged: result.review ? result.review.converged : true, rounds: result.review ? result.review.rounds : 0 } }, id)
+    log(`${id}: ${result.failed ? 'FAILED · ' : ''}${(result.summary || '').slice(0, 140)}` +
+      (result.review ? ` · review ${result.review.converged ? 'clean' : 'NOT clean'} in ${result.review.rounds} round(s)` : ''))
+    results.set(id, result)
+    return result
+  })()
+  running.set(id, p)
+  return p
+}
+
+await Promise.all([...nodes.keys()].map(run))
+if (!nodes.has('pack')) { phase('Finish'); await finishRun() }
+
+const reviews = [...results.values()].map(r => r.review).filter(Boolean)
+const failed = [...results.entries()].filter(([, r]) => r.failed).map(([k]) => k)
+const stopped = [...results.values()].some(r => r.stopped)
+return {
+  mode: 'run', runId: RUN, produced: [...results.keys()], failed, stopped,
+  reviews: reviews.map(r => ({ target: r.target, converged: r.converged, rounds: r.rounds })),
+  unresolvedReviewIssues: reviews.filter(r => !r.converged).flatMap(r => (r.open || []).map(i => `${r.target}: [${i.severity}] ${i.problem}`)),
+  closureConflicts: (results.get('prototype-refresh') || {}).closureConflicts || [],
+  reports: `${REPORTS}/`,
+}

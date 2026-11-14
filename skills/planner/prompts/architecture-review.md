@@ -1,0 +1,21 @@
+# Stage A5: Prototype + requirements + data model → architecture
+
+Read _shared.md and _stable-ids.md (both in {{PROMPTS}}/).
+Architecture: docs/architecture/promoengine-architecture.md (components, flows a–h, qualities, decisions D1–D10) and docs/architecture/promoengine-azure.drawio. Inputs to check it against:
+- docs/requirements/stories.json (RS), plus docs/analysis/nfr-persona-gaps.md (non-functional and permission gaps);
+- docs/analysis/req-coverage.md (what the prototype shows for each story);
+- docs/analysis/data-model-vs-prototype.md (what the model holds, and its conflicts).
+Baseline (if present): docs/analysis/architecture-review.md / .json.
+For each item, say whether the architecture supports it: **Supported** (name the component, flow or decision), **Partly** (what's missing), **Missing** or **Conflict**.
+1. Every RS story that needs something of the architecture: a new flow, API, event, data store, integration, a scale or latency target, availability, a security or permission enforcement point, audit, observability.
+2. Every data-model change or conflict the model review recommends (approval and versions, limits per version, roles, audit fields, the trace scope): which component and flow changes.
+3. Every prototype capability with no home in the architecture: e.g. AI offer review, Ask PromoEngine, calendar, reports, simulator test export.
+4. Decisions D1–D10: does any new requirement change or settle one?
+5. The non-functional evidence plan: for each NFR story, the proof the architecture must produce (a test, a dashboard, a document) and whether it exists.
+Write it through docs/analysis/build_architecture_review.py, which writes docs/analysis/architecture-review.md and .json (ids AR-…, stable). Do NOT edit the architecture document itself; list the proposed changes. Return: counts by status, the top 5 architecture gaps, and the decisions affected.
+
+**Architecture constraints.** If inputs.json lists architecture constraints (e.g. "no Istio, use certificates", "single PostgreSQL database instead of one per service", "use the transactional outbox", "Azure Central US only"), number each as AC-01… (stable across runs) with its source. They are the givens the architecture must respect. This stage is the ANALYSIS the architect report turns into one comprehensive document:
+- for each constraint: the design decisions, components and flows it determines (e.g. "no Istio, use certificates" means mTLS by Key Vault-issued certificates loaded by each service, retries by Resilience4j, canary releases by the platform's traffic splitting; "single PostgreSQL database" means one schema and one DB role per service, one failure domain to protect with zone-redundant HA, a read replica and per-service connection limits);
+- where a constraint costs a quality: which one, why, and how the design recovers it;
+- check everything else in this review (stories, data model, prototype) against the design AS CONSTRAINED. Our default document is only a starting point.
+If a supplied data model is in effect, use it (see inputs.json) instead of the default model.

@@ -1,0 +1,10 @@
+# Deliverable: NFR baseline (the non-functional criteria the work assumes)
+Read _shared.md and _stable-ids.md. Outputs: docs/deliverables/nfr-baseline.md and nfr-baseline.json (ids NFR-…, stable across runs).
+Non-functional requirements are ALWAYS part of the output. When the team supplies them (NFR stories among the requirement stories, or an `nfrs` input in inputs.json), those win. When they don't, we ASSUME them, say so, and show the options.
+For each area (performance and latency, volume and scale, availability and recovery (SLO, RTO, RPO), security and sign-in, roles and permissions, privacy and PCI, accessibility, browsers and devices, audit, observability and operations, compliance, data retention):
+- criterion: a measurable value (e.g. "price a 30-line cart against 500 active promotions in under 300 ms at p95 on one instance");
+- source: supplied (story id) | assumed (why this value: the clarification row, a domain norm or an architecture need);
+- how it is verified (a test, a dashboard or a document; link to acceptance-tests or the test plan when present);
+- possible changes: 2–3 alternatives (stricter or looser), each with its effect on cost, architecture and delivery time;
+- the owner who must confirm it.
+Read docs/analysis/nfr-persona-gaps.md, the requirement stories, the architecture constraints and the clarification workbook in the repo root. JSON: [{id, area, criterion, value, unit, source, sourceRef, rationale, verification, options:[{change, effect}], owner, status: "assumed"|"supplied"|"confirmed"}].

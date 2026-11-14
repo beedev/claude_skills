@@ -1,0 +1,6 @@
+# Stage 5d: Heuristic (usability) review
+
+Read _shared.md and _stable-ids.md (both in {{PROMPTS}}/). Work as an independent UX reviewer and do NOT read the requirement files: judge the product on its own.
+Baseline: docs/analysis/heuristic-review.md (H-01…). Re-review the prototype (prototype/, start at README.md and the BUILD-GUIDE.md route table). Render screens with headless Chrome (command in BUILD-GUIDE.md; pop-ups as #host--overlay; mobile screens inside a 390px iframe) and Read them. Walk all three demo paths from P00 to their ends. Concentrate on the screens changed this run ({{SNAPSHOT}}/figma-diff.md) and on every open finding: is it fixed now? Then sweep the rest.
+Method: Nielsen's 10 heuristics with severity 0–4; enterprise admin needs (bulk actions, undo, audit, roles visible in the UI, error prevention on money settings, segregation of duties, time zones, banner context); checkout clarity; WCAG 2.1 AA basics; missing empty, loading, error and permission-denied states. For each finding: route, observation, why it matters for which persona, severity, a concrete change. Keep the "what works well" section and the prioritised change list (P1–P3, effort S/M/L).
+Return: counts by severity, findings new and resolved, the top 5 changes.

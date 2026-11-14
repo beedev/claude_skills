@@ -1,0 +1,13 @@
+# Stage 5e: Data model against the prototype
+
+Read _shared.md and _stable-ids.md (both in {{PROMPTS}}/).
+Baseline: docs/analysis/data-model-vs-prototype.md and .json (DM-…, conflicts C-…). Model: {{DATA_MODEL}}. If it changed since the last run (check `git log -1 --format=%cd -- {{DATA_MODEL}}`, or compare against the baseline's quoted sections), re-read the changed sections fully.
+For the screens changed this run ({{SNAPSHOT}}/figma-diff.md) and any model sections that changed, re-check every field, status, rule and calculation: supported / partly / missing / conflict, citing the model's section and entity. Re-check the open conflicts, and resolve the ones that no longer apply. Update the reverse list (model concepts with no screen) and the open points the prototype answered implicitly.
+Return: counts by status, conflicts new and resolved, the top 3 conflicts.
+
+**Reference requirements.** If docs/requirements/stories.json exists (the dedicated stories, RS), it is the reference requirement set for this stage. The customer's Excel stories (XR/NR in docs/analysis/requirements-excel.json) are used only by the validation stage (docs/analysis/requirements-validation.md); cite them only where that document does.
+With RS present, check the model against the prototype AND the stories: for every RS story that needs data or a calculation, record Supported / Partly / Missing / Conflict with the model section, and use docs/analysis/req-coverage.md to know what the prototype shows for it.
+
+**Supplied data model.** If inputs.json names a supplied data model, it is the model for this stage, whatever its format (a document, DDL, a workbook or a diagram: read it and normalise its entities, fields, states and rules). Check the prototype and the requirement stories against IT. Add a section "Supplied model vs our default model": what the default has that the supplied model lacks (a candidate point for the data modeler), what the supplied model adds, and where they disagree. Give ids DMX-… (stable).
+
+**Architecture constraints that touch the data model** (inputs.json → architecture constraints, AC-…): apply them. Example: "single PostgreSQL database instead of one per service". The model's database-per-service assumption (section 3) becomes one database with one schema per service, a separate DB role per service (each writes only its own schema), and still no cross-schema foreign keys or cross-schema queries; the outbox, the snapshots and the counters keep working. Record each affected model section as a finding (status "Constraint change"), with the adjusted rule and what it costs (shared failure domain, contention between the cart's writes and the setup screens) and the mitigation.
