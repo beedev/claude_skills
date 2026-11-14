@@ -81,6 +81,11 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    `inputs` = each `{type, status, ref, fingerprint, changed, quality, note}` plus `origin`: "supplied" when it came from
    the request, else "found"; `questions`; `inputs_fingerprint` = plan.json's `inputsFingerprint`.
 6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
+6b. Upload the documents of every **reuse** deliverable, so the team can read them in Elixa now: for each, take its
+   `outputs` from the catalog (paths relative to the project folder; expand a `*` pattern), keep the text files
+   (Markdown, CSV, JSON, YAML) under 1 MB that exist, and call `codeloom_planner_save_outputs` with
+   `deliverable_id` and `files` = [{path, content}] (at most 50 per call). Spreadsheets, diagrams, images and
+   prototype code stay in the folder. Produced deliverables upload their own as they finish.
 7. Tell the person, briefly: the counts (produce / reuse / skip / blocked), the questions, and
    `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
 
