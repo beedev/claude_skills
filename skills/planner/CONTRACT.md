@@ -25,6 +25,7 @@ All paths are relative to the project root. Dates are `YYYY-MM-DD`. A run is ide
       "prompt": "heuristic.md",            // stage prompt in tools/pipeline/prompts/; "builtin:<name>" for script-driven stages
       "needs":    ["prototype"],           // ALL of these input types must be available
       "needsAny": [],                      // at least ONE of these (empty = no condition)
+      "reads":    ["arch-constraints"],    // used when present, never required: a change (or a newly supplied one) forces produce; absence never blocks
       "after":    ["prototype-refresh"],   // deliverables that must finish first (when they are in the plan)
       "review":   "analysis:heuristic-review",  // review-loop target in prompts/review-targets.md; null = no loop
       "outputs":  ["docs/analysis/heuristic-review.md"],
