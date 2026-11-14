@@ -11,7 +11,7 @@ Reads:  tools/pipeline/runs/<latest>/run.json   (written by the workflow's wrap-
         docs/analysis/heuristic-review.md        (finding counts)
         tools/pipeline/state.json, tools/arch-pack/pack.json (tab ids for links)
 Writes: docs/START-HERE.md
-Run:    python3 tools/pipeline/build_start_page.py
+Run:    cd <project> && python3 <planner skill>/scripts/build_start_page.py <runId>
 """
 import os
 import json
@@ -19,7 +19,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(os.environ.get("PLANNER_ROOT") or os.getcwd()).resolve()  # the project folder, not this skill
-PROJECT = os.environ.get("PLANNER_PROJECT_NAME", "the project")
+PROJECT = os.environ.get("PLANNER_PROJECT_NAME") or (json.loads((ROOT / ".elixa" / "planner.json").read_text()).get("projectName")
+           if (ROOT / ".elixa" / "planner.json").is_file() else None) or "the project"
 PIPE = ROOT / "tools" / "pipeline"
 OUT = ROOT / "docs" / "START-HERE.md"
 
@@ -96,7 +97,7 @@ def build():
     h_total, h_fixed = heuristic_numbers()
     md = f"""# Start here: the {PROJECT} POC workspace
 
-This page is the way in. It explains what this workspace produces, how it is kept up to date, and where each reader should go. It is generated from the files by `tools/pipeline/build_start_page.py` on every pipeline run, so its numbers and status are always the latest; don't edit it by hand.
+This page is the way in. It explains what this workspace produces, how it is kept up to date, and where each reader should go. It is generated from the files by the planner skill (`scripts/build_start_page.py` in the skill, not a copy in this folder) on every run, so its numbers and status are always the latest; don't edit it by hand.
 
 ## 1. What this workspace is for
 

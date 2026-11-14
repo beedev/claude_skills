@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Upload a run's files to Elixa EXACTLY: read from disk, send over MCP, verify each checksum.
+
+Why a script (lesson L1, docs/planner/AUDIT-2026-11-14-3.md in the Elixa repo): when an agent read a
+file and pasted it into the upload tool, everything above ~130 KB never arrived and smaller files
+arrived shortened (START-HERE lost 51 lines, a JSON file arrived as `[]`). A copy that passes through a
+model is not a copy. This script is an MCP client of the same Elixa server Claude Code is connected to,
+using the same connection settings, so it works for a local Elixa (stdio) and a shared one (HTTP).
+
+    elixa_upload.py outputs  --run <planner_run_id> [--deliverable <id>] <path> [<path> ...]
+    elixa_upload.py outputs  --run <planner_run_id> --deliverable <id> --catalog --run-key <runKey>
+    elixa_upload.py register --run <planner_run_id> [<register.json>]
+
+Paths are relative to the project folder (the current directory, or PLANNER_ROOT). A folder means
+every text document inside it. With --catalog the paths are the deliverable's `outputs` in the skill's
+catalog.json (<runId> filled with --run-key), so a promised output that is missing fails the upload. It prints one JSON line: what was sent, what Elixa refused (too large;
+kept in the folder) and any checksum mismatch, and exits 1 if anything did not arrive exactly.
+
+Which server: ELIXA_MCP_CONFIG (a file with {"mcpServers": {...}}, set by Elixa's launcher), else the
+project's .mcp.json, else Claude Code's ~/.claude.json for this folder, else its user-level servers.
+The server name comes from --server, else `mcpServer` in .elixa/planner.json, else "codeloom".
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+TEXT_TYPES = {".md", ".markdown", ".csv", ".json", ".yaml", ".yml", ".txt", ".html", ".htm", ".xml", ".puml", ".mmd"}
+MAX_BYTES = 1_000_000          # Elixa keeps larger documents in the project folder only
+MAX_FILES_PER_CALL = 50
+MAX_CALL_BYTES = 4_000_000
+PROTOCOL = "2025-03-26"
+
+
+# ── finding the server ───────────────────────────────────────────────────────
+def server_config(root: Path, name: str) -> Dict[str, Any]:
+    candidates: List[Dict[str, Any]] = []
+    if os.environ.get("ELIXA_MCP_CONFIG"):
+        candidates.append(json.loads(Path(os.environ["ELIXA_MCP_CONFIG"]).read_text()).get("mcpServers", {}))
+    if (root / ".mcp.json").is_file():
+        candidates.append(json.loads((root / ".mcp.json").read_text()).get("mcpServers", {}))
+    cc = Path.home() / ".claude.json"
+    if cc.is_file():
+        data = json.loads(cc.read_text())
+        candidates.append(((data.get("projects") or {}).get(str(root)) or {}).get("mcpServers", {}))
+        candidates.append(data.get("mcpServers", {}))
+    for servers in candidates:
+        if name in (servers or {}):
+            return servers[name]
+    raise SystemExit(json.dumps({"ok": False, "error": f"no MCP server named '{name}' is configured for {root}"}))
+
+
+class Client:
+    """The smallest MCP client that can call a tool: stdio (JSON lines) or streamable HTTP."""
+
+    def __init__(self, cfg: Dict[str, Any], root: Path):
+        self.cfg, self.n, self.session = cfg, 0, None
+        self.http = cfg.get("type") in ("http", "streamable-http", "sse") or "url" in cfg
+        if not self.http:
+            env = {**os.environ, **(cfg.get("env") or {})}
+            self.proc = subprocess.Popen([cfg["command"], *(cfg.get("args") or [])], cwd=cfg.get("cwd") or str(root),
+                                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+                                    "clientInfo": {"name": "planner-upload", "version": "1"}})
+        self.notify("notifications/initialized")
+
+    def _send_http(self, msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                   **(self.cfg.get("headers") or {})}
+        if self.session:
+            headers["Mcp-Session-Id"] = self.session
+        req = urllib.request.Request(self.cfg["url"], data=json.dumps(msg).encode(), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=300) as r:
+            self.session = r.headers.get("Mcp-Session-Id") or self.session
+            body = r.read().decode("utf-8", "replace")
+        if not body.strip():
+            return None
+        if body.lstrip().startswith("{"):
+            return json.loads(body)
+        for line in body.splitlines():               # an event stream: the answer is a `data:` line
+            if line.startswith("data:"):
+                ev = json.loads(line[5:].strip())
+                if ev.get("id") == msg.get("id"):
+                    return ev
+        return None
+
+    def notify(self, method: str) -> None:
+        msg = {"jsonrpc": "2.0", "method": method}
+        if self.http:
+            self._send_http(msg)
+        else:
+            self.proc.stdin.write(json.dumps(msg) + "\n")
+            self.proc.stdin.flush()
+
+    def request(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        self.n += 1
+        msg = {"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}
+        if self.http:
+            ans = self._send_http(msg)
+        else:
+            self.proc.stdin.write(json.dumps(msg) + "\n")
+            self.proc.stdin.flush()
+            ans = None
+            while ans is None:
+                line = self.proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("the MCP server closed the connection")
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue                          # a log line on stdout: not ours
+                if ev.get("id") == self.n:
+                    ans = ev
+        if ans is None or "error" in ans:
+            raise RuntimeError(f"{method} failed: {(ans or {}).get('error')}")
+        return ans["result"]
+
+    def call(self, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        res = self.request("tools/call", {"name": tool, "arguments": arguments})
+        text = "".join(p.get("text", "") for p in res.get("content") or [] if p.get("type") == "text")
+        try:
+            out = json.loads(text) if text else {}
+        except ValueError:
+            out = {"error": "bad_answer", "detail": text[:300]}
+        if res.get("isError") and "error" not in out:
+            out = {"error": "tool_error", "detail": text[:300]}
+        return out
+
+    def close(self) -> None:
+        if not self.http:
+            try:
+                self.proc.stdin.close()
+                self.proc.wait(timeout=10)
+            except Exception:  # noqa: BLE001
+                self.proc.kill()
+
+
+# ── what to send ─────────────────────────────────────────────────────────────
+def expand(root: Path, paths: List[str]) -> List[Path]:
+    out: List[Path] = []
+    for p in paths:
+        full = (root / p).resolve()
+        if root.resolve() not in full.parents and full != root.resolve():
+            raise SystemExit(json.dumps({"ok": False, "error": f"{p} is outside the project folder"}))
+        if full.is_dir():
+            out += sorted(f for f in full.rglob("*") if f.is_file() and f.suffix.lower() in TEXT_TYPES)
+        elif full.is_file():
+            out.append(full)
+        else:
+            out.append(full)                         # reported as missing below
+    return out
+
+
+def upload_outputs(client: Client, root: Path, run_id: str, deliverable: Optional[str], paths: List[str]) -> Dict[str, Any]:
+    report: Dict[str, Any] = {"sent": [], "kept_in_folder": [], "missing": [], "mismatch": [], "refused": []}
+    batch: List[Dict[str, str]] = []
+    expected: Dict[str, str] = {}
+    size = 0
+
+    def flush() -> None:
+        nonlocal batch, size
+        if not batch:
+            return
+        ans = client.call("codeloom_planner_save_outputs",
+                          {"planner_run_id": run_id, "files": batch, **({"deliverable_id": deliverable} if deliverable else {})})
+        if "error" in ans:
+            report["refused"] += [{"path": f["path"], "reason": ans.get("detail")} for f in batch]
+        else:
+            stored = ans.get("sha256") or {}
+            for path in ans.get("saved") or []:
+                (report["sent"] if stored.get(path) == expected[path] else report["mismatch"]).append(path)
+            report["refused"] += ans.get("refused") or []
+        batch, size = [], 0
+
+    for f in expand(root, paths):
+        rel = str(f.relative_to(root.resolve())) if f.is_relative_to(root.resolve()) else str(f)
+        if not f.is_file():
+            report["missing"].append(rel)
+            continue
+        data = f.read_bytes()
+        if len(data) > MAX_BYTES:
+            report["kept_in_folder"].append({"path": rel, "bytes": len(data)})
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            report["kept_in_folder"].append({"path": rel, "reason": "not text"})
+            continue
+        if len(batch) >= MAX_FILES_PER_CALL or size + len(data) > MAX_CALL_BYTES:
+            flush()
+        expected[rel] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        batch.append({"path": rel, "content": text})
+        size += len(data)
+    flush()
+    report["ok"] = not (report["missing"] or report["mismatch"] or report["refused"])
+    return report
+
+
+def upload_register(client: Client, root: Path, run_id: str, path: str) -> Dict[str, Any]:
+    reg = json.loads((root / path).read_text())
+    rows = reg.get("items") if isinstance(reg, dict) else reg
+    columns: List[str] = []
+    for r in rows:
+        for k in r:
+            if k not in columns:
+                columns.append(k)
+    ans = client.call("codeloom_planner_save_register", {"planner_run_id": run_id, "columns": columns, "rows": rows})
+    ok = "error" not in ans and ans.get("rows") == len(rows)
+    return {"ok": ok, "rows_sent": len(rows), "rows_stored": ans.get("rows"), "error": ans.get("detail")}
+
+
+def catalog_outputs(deliverable: Optional[str], run_key: Optional[str]) -> List[str]:
+    if not deliverable:
+        raise SystemExit(json.dumps({"ok": False, "error": "--catalog needs --deliverable"}))
+    catalog = json.loads((Path(__file__).resolve().parent.parent / "catalog.json").read_text())
+    entry = next((d for d in catalog["deliverables"] if d["id"] == deliverable), None)
+    if entry is None:
+        raise SystemExit(json.dumps({"ok": False, "error": f"{deliverable} is not in the catalog"}))
+    outs = [o.replace("<runId>", run_key or "") for o in entry.get("outputs") or []]
+    if deliverable.startswith("prototype-"):
+        outs = [o for o in outs if not o.endswith("/")]   # prototype code stays in the folder; its notes go up
+    if any("<runId>" in o for o in entry.get("outputs") or []) and not run_key:
+        raise SystemExit(json.dumps({"ok": False, "error": f"{deliverable}'s outputs need --run-key"}))
+    return outs
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("what", choices=["outputs", "register"])
+    ap.add_argument("--run", required=True, help="the Elixa planner_run_id")
+    ap.add_argument("--deliverable")
+    ap.add_argument("--server")
+    ap.add_argument("--catalog", action="store_true", help="upload the deliverable's catalog outputs")
+    ap.add_argument("--run-key", help="the run key, for <runId> in catalog paths")
+    ap.add_argument("paths", nargs="*")
+    a = ap.parse_intermixed_args()
+    root = Path(os.environ.get("PLANNER_ROOT") or os.getcwd()).resolve()
+    name = a.server
+    if not name:
+        prof = root / ".elixa" / "planner.json"
+        name = (json.loads(prof.read_text()).get("mcpServer") if prof.is_file() else None) or "codeloom"
+    client = Client(server_config(root, name), root)
+    try:
+        if a.what == "outputs" and a.catalog:
+            a.paths = catalog_outputs(a.deliverable, a.run_key)
+        if a.what == "outputs":
+            if not a.paths:
+                raise SystemExit(json.dumps({"ok": False, "error": "give at least one path"}))
+            out = upload_outputs(client, root, a.run, a.deliverable, a.paths)
+        else:
+            out = upload_register(client, root, a.run, (a.paths or ["docs/requirements/register.json"])[0])
+    finally:
+        client.close()
+    print(json.dumps(out))
+    sys.exit(0 if out.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()

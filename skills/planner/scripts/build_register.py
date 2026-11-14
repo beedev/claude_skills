@@ -24,7 +24,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 ROOT = Path(os.environ.get("PLANNER_ROOT") or os.getcwd()).resolve()  # the project folder, not this skill
-PROJECT = os.environ.get("PLANNER_PROJECT_NAME", "the project")
+PROJECT = os.environ.get("PLANNER_PROJECT_NAME") or (json.loads((ROOT / ".elixa" / "planner.json").read_text()).get("projectName")
+           if (ROOT / ".elixa" / "planner.json").is_file() else None) or "the project"
 ANA = ROOT / "docs" / "analysis"
 OUT = ROOT / "docs" / "requirements"
 
@@ -88,11 +89,18 @@ def build(date):
         })
 
     # Stable ids: carry history from the previous register.
+    # The baseline is the COMMITTED register (git HEAD), the same one the traceability md diffs against.
+    # Diffing against the file on disk would always say "nothing changed", because an earlier build in
+    # the same run already overwrote it. Without git history, fall back to the disk copy.
     prev_path = OUT / "register.json"
-    prev = {i["id"]: i for i in json.loads(prev_path.read_text())["items"]} if prev_path.exists() else {}
+    prev_json = committed_register()
+    if prev_json is None and prev_path.exists():
+        prev_json = json.loads(prev_path.read_text())
+    prev = {i["id"]: i for i in prev_json["items"]} if prev_json else {}
     changes = {"new": [], "changed": [], "resolved": []}
     now_ids = {i["id"] for i in items}
-    keys = ("title", "story", "acceptance", "priority", "prototype_coverage", "model_support", "gap")
+    keys = ("title", "story", "acceptance", "priority", "prototype_coverage", "model_support", "gap",
+            "prototype_stories")
     for i in items:
         p = prev.get(i["id"])
         if not p:
@@ -113,6 +121,17 @@ def build(date):
     prev_path.write_text(json.dumps(register, indent=1, ensure_ascii=False, default=str))
     write_xlsx(register, OUT / f"{PROJECT}_Requirements_Register.xlsx")
     print(json.dumps({"items": len(items), "counts": register["counts"], "changes": {k: len(v) for k, v in changes.items()}}))
+
+
+def committed_register():
+    """The register as committed at git HEAD, or None when git or the file is missing."""
+    import subprocess
+    try:
+        rel = (OUT / "register.json").relative_to(ROOT).as_posix()
+        out = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=ROOT, capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+    except Exception:
+        return None
 
 
 def counts(items):
@@ -140,6 +159,19 @@ def style_sheet(ws, widths, colour_cols=()):
     ws.auto_filter.ref = ws.dimensions
 
 
+def inputs_used_line(run):
+    """'Inputs used: ...' from tools/pipeline/runs/<run>/inputs.json; empty when that file is missing."""
+    f = ROOT / "tools" / "pipeline" / "runs" / run / "inputs.json"
+    if not f.exists():
+        return ""
+    st = {i["type"]: i.get("status", "") for i in json.loads(f.read_text())["inputs"]}
+    req = "supplied team stories" if st.get("requirements-stories") == "supplied" else \
+        "default (client Excel XR/NR plus persona PS stories; no supplied stories)"
+    dm = "supplied" if st.get("data-model") == "supplied" else "default (docs/design/promotion_data_model.md)"
+    arch = "default plus supplied AC- constraints" if st.get("arch-constraints") == "supplied" else "default, no AC- constraints"
+    return f"Inputs used: requirements = {req}, data model = {dm}, architecture = {arch}"
+
+
 def write_xlsx(reg, path):
     wb = Workbook()
     readme = wb.active
@@ -148,6 +180,7 @@ def write_xlsx(reg, path):
     lines = [
         (f"{PROJECT} requirements register", ""),
         ("Built", reg["date"]),
+        ("Inputs used", inputs_used_line(reg["date"]).removeprefix("Inputs used: ")),
         ("What this is", f"Every requirement for the {PROJECT} POC in one list: the client's Excel use cases (XR), the "
          "non-functional needs (NR) and the persona and permission rules (PS). Each row says whether the prototype "
          "shows it, whether the data model can hold it, and what is missing."),

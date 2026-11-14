@@ -3,7 +3,7 @@
 Read _shared.md ({{PROMPTS}}/).
 1. `python3 docs/analysis/build_traceability.py`: rebuilds docs/analysis/traceability-and-gaps.md and traceability-matrix.xlsx from requirements-excel.json, requirements-prototype.json and data-model-vs-prototype.json. If it fails because an input's shape changed, fix the SCRIPT (not the outputs), keep the ids stable, and re-run.
 2. The mapping of new or changed stories: the script holds a mapping table (XR/NR/PS → PR, plus a reason). For every story new or changed this run (see the "Changes since the last run" lists at the top of each requirements md), add or update its mapping row by meaning, not by keyword, then re-run.
-3. `PLANNER_ROOT={{ROOT}} PLANNER_PROJECT_NAME="{{PROJECT_NAME}}" python3 {{SCRIPTS}}/build_register.py {{DATE}}`: builds the single requirements register docs/requirements/register.json and the formatted workbook docs/requirements/{{PROJECT_NAME}}_Requirements_Register.xlsx.
+3. `cd {{ROOT}} && python3 {{SCRIPTS}}/build_register.py {{DATE}}`: builds the single requirements register docs/requirements/register.json and the formatted workbook docs/requirements/{{PROJECT_NAME}}_Requirements_Register.xlsx.
 4. Check: every XR/NR/PS id appears exactly once in the register, and every PR id is either mapped or listed as prototype-only. The summary counts match.
 Return: coverage numbers by priority, the gap counts (prototype, data model, prototype-only), the client-question count, and the changes since the last run.
 

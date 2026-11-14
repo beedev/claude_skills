@@ -54,6 +54,13 @@ A server added during this session is only visible in a NEW Claude Code session.
   because the folder is not allowed, stop and tell the person to allow it once: add SKILL_DIR to
   `permissions.additionalDirectories` in `~/.claude/settings.json` (or start Claude Code with `--add-dir SKILL_DIR`).
   A hand-edited copy is a different pipeline that nobody reviewed.
+- **Uploads are a script, never a copy.** Documents and the register reach Elixa only through
+  `scripts/elixa_upload.py` (run from the project folder), which reads the files itself and checks every checksum
+  Elixa stored. Never read a file and paste its text into a `save_outputs` or `save_register` call: a model's copy
+  dropped every file above about 130 KB and shortened others (audit of run 2026-11-14-3).
+- **No `VAR=value` before a command.** A run started from Elixa's screen refuses commands that begin with an
+  environment assignment. Write `cd <project> && python3 <script>`; the scripts take the project folder from the
+  current directory and the project name from `.elixa/planner.json`.
 - **Wait for it.** A plan takes 10 to 20 minutes, a full run hours. In a non-interactive run (`claude -p`), set the
   environment variable `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`; without it Claude Code stops background work 10
   minutes after the last turn.
@@ -97,12 +104,16 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 
 ## /planner run
 
-1. Find the run: the newest `awaiting_approval` or `approved` run of this project (or the run key the person named),
-   via `codeloom_planner_get_run`. If not approved, say who must approve it where, and stop. If `stop` is true, stop.
+1. Find the run with `codeloom_planner_list_runs` (`project_id` = `elixaProjectId` from `.elixa/planner.json`): the
+   newest run that is `approved`, or that was approved and then stopped part-way (`running`, `failed`, `stopped`), or
+   the run key the person named. Then `codeloom_planner_get_run` with its id. If it was never approved, say who must
+   approve it where, and stop. If `stop` is true, stop.
 2. Show the person's answers and issue decisions from Elixa; pass answers into `request.notes` so stages see them.
 3. Run the workflow with `mode: "run"`, the same args as plan, and `approvedBy` = the approver. If this run stopped
    part-way before (status still `running`, or `failed`/`stopped` by a limit), pass `alreadyDone` = the ids of the
-   deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again.
+   deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again. Also pass
+   `alreadyDoneInfo` = `{<id>: {converged, rounds, open_issues}}` from the same deliverables, so a kept deliverable
+   keeps its review result (an unconverged review must not disappear from the run's report).
 4. When it returns:
    - `stopped: "stale"` → `codeloom_planner_event` (`_run`, `stale`, payload `{detail}`) and tell the person to plan again;
    - otherwise `codeloom_planner_finish` with status `stopped` if it stopped, `failed` if any deliverable failed,
@@ -111,8 +122,9 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 
 ## /planner status
 
-`codeloom_planner_get_run` for the newest run: status, approval, open questions, undecided issues, and what
-the Planner tab will show as "needs you".
+`codeloom_planner_list_runs` (`project_id` = `elixaProjectId` from `.elixa/planner.json`) for the project's runs, then
+`codeloom_planner_get_run` for the newest: status, approval, open questions, undecided issues, and what the Planner tab
+will show as "needs you". Never guess a run id from local files: Elixa's list is the source.
 
 ## /planner review <target>
 

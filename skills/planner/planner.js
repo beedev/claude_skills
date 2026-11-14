@@ -232,7 +232,7 @@ async function prototypeRefresh(id) {
       reported: intake ? Boolean(intake.reported) : false, figmaFallback: true }
   }
   const diff = await ag(
-    `Run: PLANNER_ROOT=${ROOT} python3 ${SKILL}/scripts/figma_diff.py <newest earlier snapshot in tools/pipeline/snapshots/> ${SNAPSHOT} ${SNAPSHOT} (in ${ROOT}). Read ${SNAPSHOT}/figma-diff.json. ` +
+    `Run: cd ${ROOT} && python3 ${SKILL}/scripts/figma_diff.py <newest earlier snapshot in tools/pipeline/snapshots/> ${SNAPSHOT} ${SNAPSHOT} (in ${ROOT}). Read ${SNAPSHOT}/figma-diff.json. ` +
     `Return the counts and, per file in files_to_update, the JSON of its changes as a string (frames_changed for that file, frames_removed, links whose from_route belongs to it). ` +
     `Assign each frame in frames_added to the screen file it belongs with and append it to that file's change JSON as {"new_frame": {...}}.`,
     { label: 'figma-diff', phase: 'Execute', schema: { type: 'object', properties: { counts: { type: 'object' },
@@ -248,32 +248,60 @@ async function prototypeRefresh(id) {
     closureConflicts: updates.filter(Boolean).flatMap(u => u.closureConflicts || []), sharedChanges: updates.filter(Boolean).flatMap(u => u.sharedChanges || []) }
 }
 
-// register and pack: deterministic scripts, then upload to Elixa (no agent judgment involved).
+// Uploads to Elixa are done by scripts/elixa_upload.py, never by an agent reading a file and pasting it
+// (lesson L1: that dropped every file above ~130 KB and shortened others). The agent only runs the command
+// and passes its one-line JSON answer back; the script verifies every checksum Elixa stored.
+const UPLOAD = `cd ${ROOT} && python3 ${SKILL}/scripts/elixa_upload.py`
+const runCommands = (cmds, label, phaseName, extra) => ag(
+  `In ${ROOT}, run exactly these commands, in order, and nothing else:\n` + cmds.map((c, i) => `${i + 1}. ${c}`).join('\n') +
+  `\nThe last one prints one JSON line. Return ok = that JSON's "ok", and answer = the JSON line unchanged. ` +
+  `Do not read, copy or upload any file yourself, and do not edit anything.` + (extra || ''),
+  { label, phase: phaseName, schema: ACK, effort: 'low' })
+
+// register and pack: deterministic scripts, then a deterministic upload (no agent judgment involved).
 const builtin = {
-  register: (id) => ag(
-    `In ${ROOT}, run: PLANNER_ROOT=${ROOT} PLANNER_PROJECT_NAME="${BASE.PROJECT_NAME}" python3 ${SKILL}/scripts/build_register.py ${RUN}. ` +
-    `Then read docs/requirements/register.json and upload it to Elixa: ToolSearch "select:${tool('save_register')}", call it with ` +
-    `{"planner_run_id": "${PRID}", "columns": <the column names, in order, of the register rows>, "rows": <every row as an object>}. ` +
-    `Return a one-line summary (rows uploaded).` + progress(id, 'started'), { label: id, phase: 'Finish', schema: SUMMARY }),
-  pack: (id) => ag(
-    `In ${ROOT}, run: PLANNER_ROOT=${ROOT} PLANNER_PROJECT_NAME="${BASE.PROJECT_NAME}" python3 ${SKILL}/scripts/build_start_page.py ${RUN}. ` +
-    `Then upload the documents to Elixa so the team can read them: ToolSearch "select:${tool('save_outputs')}"; call it with ` +
-    `{"planner_run_id": "${PRID}", "deliverable_id": "pack", "files": [{"path": "docs/START-HERE.md", "content": ...}, ...]} for docs/START-HERE.md ` +
-    `and every Markdown, CSV, YAML or JSON file under ${REPORTS}/ and docs/deliverables/ (at most 50 files per call; skip files over 1 MB). ` +
-    `Return a one-line summary.` + progress(id, 'started'), { label: id, phase: 'Finish', schema: SUMMARY }),
+  register: async (id) => {
+    const r = await runCommands([
+      `cd ${ROOT} && python3 ${SKILL}/scripts/build_register.py ${RUN}`,
+      ...(PRID ? [`${UPLOAD} register --run ${PRID} docs/requirements/register.json`] : [`echo '{"ok": true}'`]),
+    ], id, 'Finish', progress(id, 'started'))
+    return r ? { summary: `register built; Elixa upload ${r.ok ? 'verified' : 'FAILED: ' + r.answer}`, uploadOk: r.ok, reported: true }
+      : { summary: 'agent failed', failed: true }
+  },
+  pack: async (id) => {
+    const r = await runCommands([
+      `cd ${ROOT} && python3 ${SKILL}/scripts/build_start_page.py ${RUN}`,
+      ...(PRID ? [`${UPLOAD} outputs --run ${PRID} --deliverable pack docs/START-HERE.md ${REPORTS} docs/deliverables`] : [`echo '{"ok": true}'`]),
+    ], id, 'Finish', progress(id, 'started'))
+    return r ? { summary: `start page built; Elixa upload ${r.ok ? 'verified' : 'FAILED: ' + r.answer}`, uploadOk: r.ok, reported: true }
+      : { summary: 'agent failed', failed: true }
+  },
 }
 
 async function uploadOutputs(id) {
-  return ag(
-    `Upload deliverable "${id}"'s documents to Elixa. Its outputs are listed under "outputs" for id "${id}" in ${SKILL}/catalog.json; ` +
-    `paths are relative to ${ROOT}. For each that is a text file (Markdown, CSV, JSON, YAML) under 1 MB, read it. Then ToolSearch "select:${tool('save_outputs')}" ` +
-    `and call it once with {"planner_run_id": "${PRID}", "deliverable_id": "${id}", "files": [{"path": <relative path>, "content": <file text>}, ...]}. ` +
-    `Skip spreadsheets, images, folders and binaries (they stay in the project folder). Return ok and the answer.`,
-    { label: `elixa:outputs:${id}`, phase: 'Execute', schema: ACK, effort: 'low' })
+  if (!PRID) return { ok: true, answer: 'no Elixa run' }
+  const r = await runCommands([`${UPLOAD} outputs --run ${PRID} --deliverable ${id} --catalog --run-key ${RUN}`],
+    `elixa:outputs:${id}`, 'Execute')
+  if (!r || !r.ok) log(`${id}: Elixa upload NOT complete: ${r ? r.answer : 'agent failed'}`)
+  return r || { ok: false, answer: 'agent failed' }
+}
+
+// A summary written before the review loop goes stale when the loop changes the document (lesson L4: a
+// stage table said 105 items where the file had 109). After any fix round, it is written again from the files.
+async function refreshSummary(id, result) {
+  const fixed = result.review && (result.review.history || []).length > 1
+  if (!fixed) return result.summary
+  const r = await ag(
+    `Deliverable "${id}" was changed by its review loop after this summary was written: "${(result.summary || '').slice(0, 400)}". ` +
+    `Its outputs are listed under "outputs" for id "${id}" in ${SKILL}/catalog.json (paths relative to ${ROOT}; <runId> = ${RUN}). ` +
+    `Read them now and return a one-line summary of what they contain NOW, with every count taken from the files (count, do not estimate). Change nothing.`,
+    { label: `summary:${id}`, phase: 'Execute', schema: SUMMARY, effort: 'low' })
+  return (r && r.summary) || result.summary
 }
 
 async function finishRun() {
   const done = [...results.entries()].map(([k, v]) => ({ id: k, summary: v.summary, failed: Boolean(v.failed),
+    uploadedToElixa: v.uploadOk !== false,
     review: v.review ? { target: v.review.target, converged: v.review.converged, rounds: v.review.rounds, open: v.review.open } : null }))
   await ag(
     `Finish pipeline run ${RUN} (project ${ROOT}):\n` +
@@ -282,21 +310,34 @@ async function finishRun() {
     `stages {deliverable id: one-line result}, reviews [{target, converged, rounds, open}], outputs {deliverable id: [paths]} (paths from ${SKILL}/catalog.json). Results: ${JSON.stringify(done)}\n` +
     `2. Update ${STATE}: last_run "${RUN}", and the input fingerprints from ${RUN_DIR}/inputs.json. Also write the build record of every deliverable produced without failure in this run: ` +
     `deliverables.<id> = {run: "${RUN}", inputs: {<ref>: <fingerprint>}} for each input it reads (its catalog needs and needsAny that are not missing in inputs.json, plus extraRefs whose readBy names it), with the fingerprints from inputs.json. Keep the records of deliverables not produced this run as they are. The planner's reuse rule compares against these records.\n` +
-    `3. Write ${REPORTS}/README.md: a one-page index in plain English. Unresolved review issues and failed deliverables FIRST, as items for a person (they are also in Elixa, where the lead decides them); then each deliverable with its outputs.\n` +
+    `3. Write ${REPORTS}/README.md: a one-page index in plain English. Unresolved review issues, failed deliverables and any deliverable with uploadedToElixa false FIRST, as items for a person (they are also in Elixa, where the lead decides them); then each deliverable with its outputs.\n` +
     `4. Append a run entry to docs/changes/CHANGES-<today>.md.`,
     { label: 'finish-run', phase: 'Finish' })
 }
 
 // Resuming a run that stopped part-way (usage limit, crash): deliverables Elixa already shows as done are kept, not
-// redone; what comes after them proceeds as usual. Passed by /planner run as args.alreadyDone.
+// redone; what comes after them proceeds as usual. Passed by /planner run as args.alreadyDone, with what Elixa
+// recorded about each (args.alreadyDoneInfo: {id: {converged, rounds, open_issues}}). A kept deliverable keeps its
+// review result and is uploaded again (lesson L5: the 2026-11-14-3 report missed a kept, unconverged review, and a
+// kept deliverable's documents never reached Elixa).
 const ALREADY_DONE = new Set([].concat(A.alreadyDone || []))
+const DONE_INFO = A.alreadyDoneInfo || {}
 
 function run(id) {
   if (running.has(id)) return running.get(id)
   if (ALREADY_DONE.has(id)) {
-    const kept = Promise.resolve({ summary: 'made in an earlier attempt of this run; kept', reported: true, kept: true })
-    log(`${id}: kept from an earlier attempt of this run`)
-    results.set(id, { summary: 'made in an earlier attempt of this run; kept' })
+    const info = DONE_INFO[id] || {}
+    const node = nodes.get(id) || {}
+    const kept = (async () => {
+      const result = { summary: 'made in an earlier attempt of this run; kept', reported: true, kept: true,
+        review: node.review ? { target: node.review, converged: info.converged !== false, rounds: info.rounds || 0, history: [],
+          open: Array.from({ length: info.open_issues || 0 }, () => ({ severity: 'major', problem: 'left open by the earlier attempt; see Elixa' })) } : null }
+      log(`${id}: kept from an earlier attempt of this run` + (result.review && !result.review.converged ? ' (its review did NOT converge)' : ''))
+      const up = await uploadOutputs(id)
+      result.uploadOk = up.ok
+      results.set(id, result)
+      return result
+    })()
     running.set(id, kept)
     return kept
   }
@@ -328,7 +369,8 @@ function run(id) {
       await report('event', { deliverable_id: id, event: result.failed ? 'failed' : 'started' }, id)
     }
     if (node.review && !result.failed) result.review = await reviewLoop(node.review, 'Execute', id)
-    if (!result.failed && !builtin[id]) await uploadOutputs(id)
+    if (!result.failed && result.review) result.summary = await refreshSummary(id, result)
+    if (!result.failed && !builtin[id]) result.uploadOk = (await uploadOutputs(id)).ok
     await report('event', { deliverable_id: id, event: result.failed ? 'failed' : 'done',
       payload: result.failed ? { error: result.summary } : { summary: (result.summary || '').slice(0, 500),
         converged: result.review ? result.review.converged : true, rounds: result.review ? result.review.rounds : 0 } }, id)
@@ -351,6 +393,7 @@ return {
   mode: 'run', runId: RUN, produced: [...results.keys()], failed, stopped,
   reviews: reviews.map(r => ({ target: r.target, converged: r.converged, rounds: r.rounds })),
   unresolvedReviewIssues: reviews.filter(r => !r.converged).flatMap(r => (r.open || []).map(i => `${r.target}: [${i.severity}] ${i.problem}`)),
+  notUploaded: [...results.entries()].filter(([, r]) => r.uploadOk === false).map(([k]) => k),
   closureConflicts: (results.get('prototype-refresh') || {}).closureConflicts || [],
   reports: `${REPORTS}/`,
 }

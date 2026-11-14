@@ -22,7 +22,8 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(os.environ.get("PLANNER_ROOT") or os.getcwd()).resolve()  # the project folder, not this skill
-PROJECT = os.environ.get("PLANNER_PROJECT_NAME", "the project")
+PROJECT = os.environ.get("PLANNER_PROJECT_NAME") or (json.loads((ROOT / ".elixa" / "planner.json").read_text()).get("projectName")
+           if (ROOT / ".elixa" / "planner.json").is_file() else None) or "the project"
 PROTO = ROOT / "prototype"
 NODE = re.compile(r'^(\s*)<(\w[\w-]*) id="([^"]+)" name="([^"]*)" x="([^"]+)" y="([^"]+)" '
                   r'width="([^"]+)" height="([^"]+)"([^>]*?)(/?)>')

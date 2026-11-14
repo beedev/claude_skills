@@ -25,7 +25,7 @@ Checks:
 ## trace
 Files: docs/analysis/traceability-and-gaps.md, docs/analysis/traceability-matrix.xlsx, docs/analysis/build_traceability.py, docs/requirements/register.json, docs/requirements/{{PROJECT_NAME}}_Requirements_Register.xlsx, {{SCRIPTS}}/build_register.py.
 Checks:
-1. Re-run `python3 docs/analysis/build_traceability.py` and `PLANNER_ROOT={{ROOT}} PLANNER_PROJECT_NAME="{{PROJECT_NAME}}" python3 {{SCRIPTS}}/build_register.py <date>`: both succeed, and the self-checks pass.
+1. Re-run `python3 docs/analysis/build_traceability.py` and `cd {{ROOT}} && python3 {{SCRIPTS}}/build_register.py <date>`: both succeed, and the self-checks pass.
 2. Every XR/NR/PS id is in the register exactly once; every PR id is mapped or listed as prototype-only, never both.
 3. The counts agree everywhere: the md section 2 tables, the xlsx Summary sheet, register.json counts and the register "Read me" sheet.
 4. Sample 10 mappings (XR/NR/PS → PR + coverage): does the prototype really show it at that level? Sample 5 model-support values against the data model.
