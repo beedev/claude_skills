@@ -83,9 +83,11 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 1. Read the profile. Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes }`.
 2. Pick the run key: today's date `YYYY-MM-DD`; if `<runs>/<that key>` already exists in this folder, try `-2`, `-3`, …
    until the folder does not exist. (Only this machine can see the folders; Elixa cannot.)
-3. Call `codeloom_planner_start_run` with `project_id` = elixaProjectId, `run_key`, `request`, `catalog` = the parsed
-   `SKILL_DIR/catalog.json`, `client` = `{cli: "claude-code", machine: <hostname>}`. If it answers `conflict`, take the
-   next key and call again. Keep `planner_run_id` and `run_key`.
+3. Write `request` to `<runs>/<run key>/request.json`, then register the run with the script (it reads the catalog from
+   disk; never paste the catalog into a tool call — an agent once sent a shortened copy):
+   `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py start-run --run-key <run key> --request <runs>/<run key>/request.json`.
+   It prints one JSON line with `planner_run_id`, `run_key` and `link`. If it answers `conflict`, take the next key
+   and run it again. Keep `planner_run_id` and `run_key`.
 4. Run the workflow: `Workflow({scriptPath: "SKILL_DIR/planner.js", args: {mode: "plan", root: <absolute project folder>,
    skillDir: SKILL_DIR, runId: run_key, plannerRunId, profile, request, egm, maxRounds, mcpServer}})`. Wait for it.
 5. Read `<runs>/<run_key>/plan.json` and `inputs.json`. Call `codeloom_planner_save_plan` with:

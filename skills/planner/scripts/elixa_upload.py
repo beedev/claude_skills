@@ -10,6 +10,7 @@ using the same connection settings, so it works for a local Elixa (stdio) and a 
     elixa_upload.py outputs  --run <planner_run_id> [--deliverable <id>] <path> [<path> ...]
     elixa_upload.py outputs  --run <planner_run_id> --deliverable <id> --catalog --run-key <runKey>
     elixa_upload.py register --run <planner_run_id> [<register.json>]
+    elixa_upload.py start-run --run-key <runKey> [--request <request.json>]   (registers the run; catalog read from disk)
 
 Paths are relative to the project folder (the current directory, or PLANNER_ROOT). A folder means
 every text document inside it. With --catalog the paths are the deliverable's `outputs` in the skill's
@@ -233,10 +234,25 @@ def catalog_outputs(deliverable: Optional[str], run_key: Optional[str]) -> List[
     return outs
 
 
+def start_run(client: Client, root: Path, run_key: str, request_file: Optional[str]) -> Dict[str, Any]:
+    """Register a planner run with the catalog read from disk (an agent once pasted a shortened copy)."""
+    import socket
+    prof = json.loads((root / ".elixa" / "planner.json").read_text())
+    catalog = json.loads((Path(__file__).resolve().parent.parent / "catalog.json").read_text())
+    request = json.loads((root / request_file).read_text()) if request_file else {}
+    ans = client.call("codeloom_planner_start_run", {
+        "project_id": prof["elixaProjectId"], "run_key": run_key, "request": request, "catalog": catalog,
+        "client": {"cli": "claude-code", "machine": socket.gethostname()}})
+    if "error" in ans:
+        return {"ok": False, "error": ans.get("error"), "detail": ans.get("detail")}
+    return {"ok": True, **ans, "deliverables_in_catalog": len(catalog.get("deliverables") or [])}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("what", choices=["outputs", "register"])
-    ap.add_argument("--run", required=True, help="the Elixa planner_run_id")
+    ap.add_argument("what", choices=["outputs", "register", "start-run"])
+    ap.add_argument("--run", help="the Elixa planner_run_id (outputs, register)")
+    ap.add_argument("--request", help="start-run: a JSON file holding the run's request")
     ap.add_argument("--deliverable")
     ap.add_argument("--server")
     ap.add_argument("--catalog", action="store_true", help="upload the deliverable's catalog outputs")
@@ -250,6 +266,14 @@ def main() -> None:
         name = (json.loads(prof.read_text()).get("mcpServer") if prof.is_file() else None) or "codeloom"
     client = Client(server_config(root, name), root)
     try:
+        if a.what == "start-run":
+            if not a.run_key:
+                raise SystemExit(json.dumps({"ok": False, "error": "start-run needs --run-key"}))
+            out = start_run(client, root, a.run_key, a.request)
+            print(json.dumps(out))
+            sys.exit(0 if out.get("ok") else 1)
+        if not a.run:
+            raise SystemExit(json.dumps({"ok": False, "error": "--run is required"}))
         if a.what == "outputs" and a.catalog:
             a.paths = catalog_outputs(a.deliverable, a.run_key)
         if a.what == "outputs":
