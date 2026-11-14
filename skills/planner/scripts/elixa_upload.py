@@ -219,14 +219,31 @@ def upload_register(client: Client, root: Path, run_id: str, path: str) -> Dict[
     return {"ok": ok, "rows_sent": len(rows), "rows_stored": ans.get("rows"), "error": ans.get("detail")}
 
 
-def catalog_outputs(deliverable: Optional[str], run_key: Optional[str]) -> List[str]:
+def _built_in(root: Path, deliverable: str) -> Optional[str]:
+    """The run that last built this deliverable, from the project's state.json build record."""
+    prof = root / ".elixa" / "planner.json"
+    paths = json.loads(prof.read_text()).get("paths", {}) if prof.is_file() else {}
+    state = root / (paths.get("state") or ".elixa/planner/state.json")
+    if not state.is_file():
+        return None
+    return ((json.loads(state.read_text()).get("deliverables") or {}).get(deliverable) or {}).get("run")
+
+
+def catalog_outputs(deliverable: Optional[str], run_key: Optional[str], root: Optional[Path] = None) -> List[str]:
     if not deliverable:
         raise SystemExit(json.dumps({"ok": False, "error": "--catalog needs --deliverable"}))
     catalog = json.loads((Path(__file__).resolve().parent.parent / "catalog.json").read_text())
     entry = next((d for d in catalog["deliverables"] if d["id"] == deliverable), None)
     if entry is None:
         raise SystemExit(json.dumps({"ok": False, "error": f"{deliverable} is not in the catalog"}))
-    outs = [o.replace("<runId>", run_key or "") for o in entry.get("outputs") or []]
+    outs = []
+    for o in entry.get("outputs") or []:
+        path = o.replace("<runId>", run_key or "")
+        if "<runId>" in o and root is not None and not (root / path).exists():
+            built = _built_in(root, deliverable)          # reused: its files are under the run that made it
+            if built:
+                path = o.replace("<runId>", built)
+        outs.append(path)
     if deliverable.startswith("prototype-"):
         outs = [o for o in outs if not o.endswith("/")]   # prototype code stays in the folder; its notes go up
     if any("<runId>" in o for o in entry.get("outputs") or []) and not run_key:
@@ -248,6 +265,30 @@ def start_run(client: Client, root: Path, run_key: str, request_file: Optional[s
     return {"ok": True, **ans, "deliverables_in_catalog": len(catalog.get("deliverables") or [])}
 
 
+def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) -> Dict[str, Any]:
+    """Every made or reused deliverable's catalog outputs, each under its own id. Run at the end of a run: a fix made
+    while reviewing one deliverable may change another's files after that one was uploaded (run 2026-11-14-6)."""
+    if not run_key:
+        raise SystemExit(json.dumps({"ok": False, "error": "--all needs --run-key"}))
+    prof = root / ".elixa" / "planner.json"
+    runs = (json.loads(prof.read_text()).get("paths", {}).get("runs") if prof.is_file() else None) or ".elixa/planner/runs"
+    plan = json.loads((root / runs / run_key / "plan.json").read_text())
+    total: Dict[str, Any] = {"deliverables": 0, "sent": 0, "missing": [], "mismatch": [], "refused": [],
+                             "never_made": []}
+    for d in plan.get("deliverables") or []:
+        if d.get("decision") not in ("produce", "reuse"):
+            continue
+        rep = upload_outputs(client, root, run_id, d["id"], catalog_outputs(d["id"], run_key, root))
+        total["deliverables"] += 1
+        total["sent"] += len(rep["sent"])
+        for k in ("missing", "mismatch", "refused"):
+            # a reused deliverable's missing file was never made by the run that made it: say so, it is not a failure
+            key = "never_made" if (k == "missing" and d.get("decision") == "reuse") else k
+            total[key] += [f"{d['id']}: {x if isinstance(x, str) else x.get('path')}" for x in rep[k]]
+    total["ok"] = not (total["missing"] or total["mismatch"] or total["refused"])
+    return total
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("what", choices=["outputs", "register", "start-run"])
@@ -256,6 +297,8 @@ def main() -> None:
     ap.add_argument("--deliverable")
     ap.add_argument("--server")
     ap.add_argument("--catalog", action="store_true", help="upload the deliverable's catalog outputs")
+    ap.add_argument("--all", action="store_true",
+                    help="with --run-key: every deliverable the run's plan.json made or reused (end of a run)")
     ap.add_argument("--run-key", help="the run key, for <runId> in catalog paths")
     ap.add_argument("paths", nargs="*")
     a = ap.parse_intermixed_args()
@@ -274,8 +317,12 @@ def main() -> None:
             sys.exit(0 if out.get("ok") else 1)
         if not a.run:
             raise SystemExit(json.dumps({"ok": False, "error": "--run is required"}))
+        if a.what == "outputs" and a.all:
+            out = upload_all(client, root, a.run, a.run_key)
+            print(json.dumps(out))
+            sys.exit(0 if out.get("ok") else 1)
         if a.what == "outputs" and a.catalog:
-            a.paths = catalog_outputs(a.deliverable, a.run_key)
+            a.paths = catalog_outputs(a.deliverable, a.run_key, root)
         if a.what == "outputs":
             if not a.paths:
                 raise SystemExit(json.dumps({"ok": False, "error": "give at least one path"}))

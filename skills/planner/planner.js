@@ -277,7 +277,9 @@ const builtin = {
   pack: async (id) => {
     const r = await runCommands([
       `cd ${ROOT} && python3 ${SKILL}/scripts/build_start_page.py ${RUN}`,
-      ...(PRID ? [`${UPLOAD} outputs --run ${PRID} --deliverable pack docs/START-HERE.md ${REPORTS} docs/deliverables`] : [`echo '{"ok": true}'`]),
+      // every deliverable's documents again, so Elixa ends equal to the folder whichever fix changed which file
+      ...(PRID ? [`${UPLOAD} outputs --run ${PRID} --deliverable pack docs/START-HERE.md ${REPORTS}`,
+                  `${UPLOAD} outputs --run ${PRID} --all --run-key ${RUN}`] : [`echo '{"ok": true}'`]),
     ], id, 'Finish', progress(id, 'started'))
     return r ? { summary: `start page built; Elixa upload ${r.ok ? 'verified' : 'FAILED: ' + r.answer}`, uploadOk: r.ok, reported: true }
       : { summary: 'agent failed', failed: true }
