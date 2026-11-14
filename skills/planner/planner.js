@@ -52,6 +52,12 @@ const REQUEST = {
   select: { phases: [].concat((R.select || {}).phases || []), deliverables: [].concat((R.select || {}).deliverables || []) },
 }
 
+// Every agent runs on Sonnet: mandatory (Bharath, 2026-11-14). The first full bp_promo run inherited the session's
+// default model for ~100 agents and ran out of the plan's 5-hour allowance. Set here once, applied to every call
+// (producers, our reviewer, the EGM lenses, fixers, the small Elixa reporters); no argument can override it.
+const MODEL = 'sonnet'
+const ag = (prompt, opts) => agent(prompt, { ...(opts || {}), model: MODEL })
+
 const fill = (vars) => Object.entries(vars).map(([k, v]) => `{{${k}}} = ${v}`).join('\n')
 const BASE = {
   DATE: RUN, RUN_ID: RUN, SNAPSHOT, REPORTS, ROOT, SKILL, PROMPTS: `${SKILL}/prompts`, SCRIPTS: `${SKILL}/scripts`,
@@ -100,11 +106,11 @@ const PLAN = { type: 'object', properties: {
   required: ['summary', 'deliverables'] }
 const ACK = { type: 'object', properties: { ok: { type: 'boolean' }, answer: { type: 'string' } }, required: ['ok'] }
 
-// A tiny agent whose only job is one MCP call the script decided on. Cheap model, low effort.
-const report = (name, payload, label) => !PRID ? Promise.resolve(null) : agent(
+// A tiny agent whose only job is one MCP call the script decided on (Sonnet like every agent, low effort).
+const report = (name, payload, label) => !PRID ? Promise.resolve(null) : ag(
   `Load the tool with ToolSearch "select:${tool(name)}" and call it once with exactly these arguments: ` +
   `${JSON.stringify({ planner_run_id: PRID, ...payload })}. Return ok = (the answer has no "error" field) and answer = the answer as JSON text.`,
-  { label: `elixa:${name}${label ? ':' + label : ''}`, phase: MODE === 'plan' ? 'Plan' : 'Execute', schema: ACK, model: 'haiku', effort: 'low' })
+  { label: `elixa:${name}${label ? ':' + label : ''}`, phase: MODE === 'plan' ? 'Plan' : 'Execute', schema: ACK, effort: 'low' })
 
 // ---------- the review -> fix -> review-again loop (unchanged rules) ----------
 // Each round: our reviewer + the EGM lenses review in parallel (fresh agents, never the producer or a previous
@@ -134,10 +140,10 @@ async function reviewLoop(target, phaseTitle, id) {
   let result = null
   for (let round = 1; round <= MAX_ROUNDS && !result; round++) {
     const reviewers = [
-      () => agent(stage('review.md', { TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) }) +
+      () => ag(stage('review.md', { TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) }) +
         (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
         { label: `review:${target}#${round}`, phase: phaseTitle, schema: REVIEW }),
-      ...lenses.map(lens => () => agent(egmPrompt(target, lens, round, previous.filter(i => String(i.key).startsWith(`egm-${lens}:`))),
+      ...lenses.map(lens => () => ag(egmPrompt(target, lens, round, previous.filter(i => String(i.key).startsWith(`egm-${lens}:`))),
         { label: `egm-${lens}:${target}#${round}`, phase: phaseTitle, schema: REVIEW, agentType: `egm:egm-${lens}` })),
     ]
     const reviews = (await parallel(reviewers)).filter(Boolean)
@@ -154,7 +160,7 @@ async function reviewLoop(target, phaseTitle, id) {
       result = { target, converged: false, rounds: round, history, open: serious }
       break
     }
-    await agent(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }) + (id ? progress(id, 'fix') : ''),
+    await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }) + (id ? progress(id, 'fix') : ''),
       { label: `fix:${target}#${round}`, phase: phaseTitle, schema: SUMMARY })
     previous = serious
   }
@@ -175,7 +181,7 @@ if (MODE === 'review') {
 // ---------- plan: inventory, decide, review the plan, and stop ----------
 if (MODE === 'plan') {
   phase('Plan')
-  const plan = await agent(stage('planner.md', { REQUEST_JSON: JSON.stringify(REQUEST),
+  const plan = await ag(stage('planner.md', { REQUEST_JSON: JSON.stringify(REQUEST),
     PROFILE_JSON: JSON.stringify(PROFILE) }) + progress('_run', 'started'), { label: 'planner', phase: 'Plan', schema: PLAN })
   if (!plan) return { mode: 'plan', stopped: 'planner-failed', runId: RUN }
   const planReview = await reviewLoop('planner', 'Plan')
@@ -189,7 +195,7 @@ if (MODE === 'plan') {
 
 // ---------- run: load the approved plan, refuse a stale one ----------
 phase('Plan')
-const loaded = await agent(
+const loaded = await ag(
   `Load the approved plan for run ${RUN} (project ${ROOT}). Read ${RUN_DIR}/plan.json and ${RUN_DIR}/inputs.json. ` +
   `Recompute every input fingerprint listed in inputs.json, including each input's extraRefs, with \`python3 ${SKILL}/scripts/fingerprint.py <ref>\` run in ${ROOT} (the same script the planner used), and recompute inputsFingerprint with \`python3 ${SKILL}/scripts/fingerprint.py --combine <all of them>\`. If any differs, return stale: true and say which in problem (the inputs changed since the plan; it must be planned again). ` +
   `Otherwise set "approved": true, "approvedBy": "${A.approvedBy || ''}" and "approvedAt": <now ISO> in plan.json (approval itself happened in Elixa), ` +
@@ -212,7 +218,7 @@ const extraVars = {
 }
 
 async function prototypeRefresh(id) {
-  const intake = await agent(stage('intake.md', { PREV: 'the newest tools/pipeline/snapshots/<date> before ' + RUN }, id, 'started'), {
+  const intake = await ag(stage('intake.md', { PREV: 'the newest tools/pipeline/snapshots/<date> before ' + RUN }, id, 'started'), {
     label: 'figma-intake', phase: 'Execute', schema: { type: 'object', properties: {
       source: { type: 'string', enum: ['mcp', 'png', 'none'] }, frames: { type: 'number' }, edges: { type: 'number' }, problem: { type: 'string' },
       stopped: { type: 'boolean' } }, required: ['source', 'frames', 'edges'] } })
@@ -225,17 +231,17 @@ async function prototypeRefresh(id) {
     return { summary: `Figma not available (${why}); the HTML prototype in ${BASE.PROTOTYPE_DIR} stands as the design, unchanged this run`,
       reported: intake ? Boolean(intake.reported) : false, figmaFallback: true }
   }
-  const diff = await agent(
+  const diff = await ag(
     `Run: PLANNER_ROOT=${ROOT} python3 ${SKILL}/scripts/figma_diff.py <newest earlier snapshot in tools/pipeline/snapshots/> ${SNAPSHOT} ${SNAPSHOT} (in ${ROOT}). Read ${SNAPSHOT}/figma-diff.json. ` +
     `Return the counts and, per file in files_to_update, the JSON of its changes as a string (frames_changed for that file, frames_removed, links whose from_route belongs to it). ` +
     `Assign each frame in frames_added to the screen file it belongs with and append it to that file's change JSON as {"new_frame": {...}}.`,
     { label: 'figma-diff', phase: 'Execute', schema: { type: 'object', properties: { counts: { type: 'object' },
       files: { type: 'array', items: { type: 'object', properties: { file: { type: 'string' }, changes_json: { type: 'string' } }, required: ['file', 'changes_json'] } } },
       required: ['counts', 'files'] } })
-  const updates = await pipeline(diff.files, f => agent(stage('update-area.md', { FILE: f.file, CHANGES_JSON: f.changes_json }),
+  const updates = await pipeline(diff.files, f => ag(stage('update-area.md', { FILE: f.file, CHANGES_JSON: f.changes_json }),
     { label: `update:${f.file.split('/').pop()}`, phase: 'Execute', schema: { type: 'object', properties: { summary: { type: 'string' },
       closureConflicts: { type: 'array', items: { type: 'string' } }, sharedChanges: { type: 'array', items: { type: 'string' } } }, required: ['summary'] } }))
-  const verify = await agent(stage('verify.md', {}), { label: 'verify', phase: 'Execute', schema: { type: 'object', properties: {
+  const verify = await ag(stage('verify.md', {}), { label: 'verify', phase: 'Execute', schema: { type: 'object', properties: {
     found: { type: 'number' }, missing: { type: 'number' }, money: { type: 'string' }, summary: { type: 'string' } }, required: ['missing', 'summary'] } })
   const notes = updates.filter(Boolean).map((u, i) => `${diff.files[i].file}: ${u.summary}`).join(' | ') || 'no screen changes'
   return { summary: `Figma ${intake.source}; diff ${JSON.stringify(diff.counts)}; ${notes}; links missing ${verify.missing}`, reported: true,
@@ -244,12 +250,12 @@ async function prototypeRefresh(id) {
 
 // register and pack: deterministic scripts, then upload to Elixa (no agent judgment involved).
 const builtin = {
-  register: (id) => agent(
+  register: (id) => ag(
     `In ${ROOT}, run: PLANNER_ROOT=${ROOT} PLANNER_PROJECT_NAME="${BASE.PROJECT_NAME}" python3 ${SKILL}/scripts/build_register.py ${RUN}. ` +
     `Then read docs/requirements/register.json and upload it to Elixa: ToolSearch "select:${tool('save_register')}", call it with ` +
     `{"planner_run_id": "${PRID}", "columns": <the column names, in order, of the register rows>, "rows": <every row as an object>}. ` +
     `Return a one-line summary (rows uploaded).` + progress(id, 'started'), { label: id, phase: 'Finish', schema: SUMMARY }),
-  pack: (id) => agent(
+  pack: (id) => ag(
     `In ${ROOT}, run: PLANNER_ROOT=${ROOT} PLANNER_PROJECT_NAME="${BASE.PROJECT_NAME}" python3 ${SKILL}/scripts/build_start_page.py ${RUN}. ` +
     `Then upload the documents to Elixa so the team can read them: ToolSearch "select:${tool('save_outputs')}"; call it with ` +
     `{"planner_run_id": "${PRID}", "deliverable_id": "pack", "files": [{"path": "docs/START-HERE.md", "content": ...}, ...]} for docs/START-HERE.md ` +
@@ -258,18 +264,18 @@ const builtin = {
 }
 
 async function uploadOutputs(id) {
-  return agent(
+  return ag(
     `Upload deliverable "${id}"'s documents to Elixa. Its outputs are listed under "outputs" for id "${id}" in ${SKILL}/catalog.json; ` +
     `paths are relative to ${ROOT}. For each that is a text file (Markdown, CSV, JSON, YAML) under 1 MB, read it. Then ToolSearch "select:${tool('save_outputs')}" ` +
     `and call it once with {"planner_run_id": "${PRID}", "deliverable_id": "${id}", "files": [{"path": <relative path>, "content": <file text>}, ...]}. ` +
     `Skip spreadsheets, images, folders and binaries (they stay in the project folder). Return ok and the answer.`,
-    { label: `elixa:outputs:${id}`, phase: 'Execute', schema: ACK, model: 'haiku', effort: 'low' })
+    { label: `elixa:outputs:${id}`, phase: 'Execute', schema: ACK, effort: 'low' })
 }
 
 async function finishRun() {
   const done = [...results.entries()].map(([k, v]) => ({ id: k, summary: v.summary, failed: Boolean(v.failed),
     review: v.review ? { target: v.review.target, converged: v.review.converged, rounds: v.review.rounds, open: v.review.open } : null }))
-  await agent(
+  await ag(
     `Finish pipeline run ${RUN} (project ${ROOT}):\n` +
     `1. Write ${RUN_DIR}/run.json (CONTRACT section 6 in ${SKILL}/CONTRACT.md): contract 2, runId "${RUN}", date, kind "pipeline run", a 2-3 sentence plain summary, ` +
     `inputs (from ${RUN_DIR}/inputs.json: requirements / dataModel / architecture in one line each), plan "plan.json", ` +
@@ -302,7 +308,7 @@ function run(id) {
     } else {
       const vars = extraVars[id] ? extraVars[id]() : {}
       // "done" is reported by this script after the review loop, so Elixa never shows done-then-in-review.
-      result = await agent(stage(node.prompt, vars, id, 'started'),
+      result = await ag(stage(node.prompt, vars, id, 'started'),
         { label: id, phase: 'Execute', schema: SUMMARY })
       if (!result) result = { summary: 'agent failed', failed: true }
     }

@@ -43,7 +43,12 @@ The project folder (the current directory) holds `.elixa/planner.json`:
 `claude mcp add --transport http elixa <elixa address>/mcp --header "Authorization: Bearer <Elixa API key from Settings>"`.
 A server added during this session is only visible in a NEW Claude Code session.
 
-## Running the workflow: two rules
+## Running the workflow: three rules
+
+- **Sonnet only.** Every workflow agent runs on Sonnet; `planner.js` forces it and nothing overrides it. The session
+  that runs `/planner` should be Sonnet too: in a non-interactive run pass `--model sonnet`; interactively, `/model sonnet`
+  before `/planner`. (The first full bp_promo run inherited the default model for about 100 agents and used up the
+  plan's 5-hour allowance, which every Claude Code session on the account shares.)
 
 - **Never paste, copy or edit `planner.js`.** Always start it by `scriptPath`. If the Workflow tool refuses the path
   because the folder is not allowed, stop and tell the person to allow it once: add SKILL_DIR to
