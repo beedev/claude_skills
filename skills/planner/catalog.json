@@ -78,7 +78,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "inputs"
+   "phase": "inputs",
+   "shortTitle": "Prototype from Figma"
   },
   {
    "id": "excel-stories",
@@ -99,7 +100,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "inputs"
+   "phase": "inputs",
+   "shortTitle": "Excel as stories"
   },
   {
    "id": "requirements-intake",
@@ -120,7 +122,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "inputs"
+   "phase": "inputs",
+   "shortTitle": "Stories normalised"
   },
   {
    "id": "requirements-validation",
@@ -144,7 +147,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "inputs"
+   "phase": "inputs",
+   "shortTitle": "Stories vs customer Excel"
   },
   {
    "id": "prototype-stories",
@@ -167,7 +171,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "analysis"
+   "phase": "analysis",
+   "shortTitle": "Stories from prototype"
   },
   {
    "id": "req-coverage",
@@ -192,7 +197,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "analysis"
+   "phase": "analysis",
+   "shortTitle": "Prototype vs stories"
   },
   {
    "id": "nfr-persona-check",
@@ -218,7 +224,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "analysis"
+   "phase": "analysis",
+   "shortTitle": "NFR and persona gaps"
   },
   {
    "id": "nfr-baseline",
@@ -246,7 +253,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "analysis"
+   "phase": "analysis",
+   "shortTitle": "NFR baseline"
   },
   {
    "id": "heuristic-review",
@@ -269,7 +277,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "analysis"
+   "phase": "analysis",
+   "shortTitle": "Heuristic review"
   },
   {
    "id": "data-model-review",
@@ -296,7 +305,8 @@
     "Architect"
    ],
    "default": true,
-   "phase": "analysis"
+   "phase": "analysis",
+   "shortTitle": "Data model review"
   },
   {
    "id": "architecture-review",
@@ -323,7 +333,8 @@
     "Architect"
    ],
    "default": true,
-   "phase": "architecture"
+   "phase": "architecture",
+   "shortTitle": "Architecture review"
   },
   {
    "id": "prototype-generate",
@@ -349,7 +360,8 @@
     "Client"
    ],
    "default": true,
-   "phase": "design"
+   "phase": "design",
+   "shortTitle": "Persona prototype"
   },
   {
    "id": "design-spec",
@@ -373,7 +385,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "design"
+   "phase": "design",
+   "shortTitle": "Design spec for gaps"
   },
   {
    "id": "acceptance-tests",
@@ -401,7 +414,8 @@
     "QA"
    ],
    "default": true,
-   "phase": "planning"
+   "phase": "planning",
+   "shortTitle": "Acceptance tests"
   },
   {
    "id": "api-contracts",
@@ -428,7 +442,8 @@
     "Data modeler"
    ],
    "default": true,
-   "phase": "architecture"
+   "phase": "architecture",
+   "shortTitle": "API contracts"
   },
   {
    "id": "threat-model",
@@ -454,7 +469,8 @@
     "Architect"
    ],
    "default": true,
-   "phase": "architecture"
+   "phase": "architecture",
+   "shortTitle": "Threat model"
   },
   {
    "id": "traceability-register",
@@ -485,7 +501,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "planning"
+   "phase": "planning",
+   "shortTitle": "Traceability and gaps"
   },
   {
    "id": "decisions-risks",
@@ -513,7 +530,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "architecture"
+   "phase": "architecture",
+   "shortTitle": "Decisions and risks"
   },
   {
    "id": "delivery-plan",
@@ -539,7 +557,8 @@
     "Architect"
    ],
    "default": true,
-   "phase": "planning"
+   "phase": "planning",
+   "shortTitle": "Delivery plan"
   },
   {
    "id": "report-architect",
@@ -566,7 +585,8 @@
     "Architect"
    ],
    "default": true,
-   "phase": "reports"
+   "phase": "reports",
+   "shortTitle": "Architect report"
   },
   {
    "id": "report-ba",
@@ -591,7 +611,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "reports"
+   "phase": "reports",
+   "shortTitle": "BA report"
   },
   {
    "id": "report-designer",
@@ -616,7 +637,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "reports"
+   "phase": "reports",
+   "shortTitle": "Designer report"
   },
   {
    "id": "report-data-modeler",
@@ -640,7 +662,8 @@
     "Data modeler"
    ],
    "default": true,
-   "phase": "reports"
+   "phase": "reports",
+   "shortTitle": "Data modeler report"
   },
   {
    "id": "demo-script",
@@ -665,7 +688,8 @@
     "Designer"
    ],
    "default": true,
-   "phase": "design"
+   "phase": "design",
+   "shortTitle": "Client demo script"
   },
   {
    "id": "register",
@@ -685,7 +709,8 @@
     "BA"
    ],
    "default": true,
-   "phase": "publish"
+   "phase": "publish",
+   "shortTitle": "Requirements register"
   },
   {
    "id": "pack",
@@ -708,7 +733,8 @@
     "Data modeler"
    ],
    "default": true,
-   "phase": "publish"
+   "phase": "publish",
+   "shortTitle": "Start here and pack"
   }
  ],
  "phases": [
