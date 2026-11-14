@@ -43,13 +43,24 @@ The project folder (the current directory) holds `.elixa/planner.json`:
 `claude mcp add --transport http elixa <elixa address>/mcp --header "Authorization: Bearer <Elixa API key from Settings>"`.
 A server added during this session is only visible in a NEW Claude Code session.
 
+## Running the workflow: two rules
+
+- **Never paste, copy or edit `planner.js`.** Always start it by `scriptPath`. If the Workflow tool refuses the path
+  because the folder is not allowed, stop and tell the person to allow it once: add SKILL_DIR to
+  `permissions.additionalDirectories` in `~/.claude/settings.json` (or start Claude Code with `--add-dir SKILL_DIR`).
+  A hand-edited copy is a different pipeline that nobody reviewed.
+- **Wait for it.** A plan takes 10 to 20 minutes, a full run hours. In a non-interactive run (`claude -p`), set the
+  environment variable `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`; without it Claude Code stops background work 10
+  minutes after the last turn.
+
 ## /planner init
 
 1. If `.elixa/planner.json` exists, show it and ask what to change.
 2. Otherwise: list projects (`codeloom_list_projects`) and ask which Elixa project this folder belongs to.
 3. Draft `paths` from what is in the folder (prototype folder, data-model document, the customer's Excel,
    an architecture document) and show the draft. Write it only after the person confirms.
-4. Check one Planner tool answers (e.g. `codeloom_planner_get_run` with a made-up id must answer `not_found`, not "unknown tool").
+4. Check the Workflow tool may read SKILL_DIR (see the rules above); if not, show the person the one-time setting.
+5. Check one Planner tool answers (e.g. `codeloom_planner_get_run` with a made-up id must answer `not_found`, not "unknown tool").
 
 ## /planner plan [options]
 
@@ -58,16 +69,19 @@ model, architecture constraints (files or `text:` lines), design docs, an NFR fi
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.
 
 1. Read the profile. Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes }`.
-2. Call `codeloom_planner_start_run` with `project_id` = elixaProjectId, `request`, `catalog` = the parsed
-   `SKILL_DIR/catalog.json`, `client` = `{cli: "claude-code", machine: <hostname>}`. Keep `planner_run_id` and `run_key`.
-3. Run the workflow: `Workflow({scriptPath: "SKILL_DIR/planner.js", args: {mode: "plan", root: <absolute project folder>,
+2. Pick the run key: today's date `YYYY-MM-DD`; if `<runs>/<that key>` already exists in this folder, try `-2`, `-3`, …
+   until the folder does not exist. (Only this machine can see the folders; Elixa cannot.)
+3. Call `codeloom_planner_start_run` with `project_id` = elixaProjectId, `run_key`, `request`, `catalog` = the parsed
+   `SKILL_DIR/catalog.json`, `client` = `{cli: "claude-code", machine: <hostname>}`. If it answers `conflict`, take the
+   next key and call again. Keep `planner_run_id` and `run_key`.
+4. Run the workflow: `Workflow({scriptPath: "SKILL_DIR/planner.js", args: {mode: "plan", root: <absolute project folder>,
    skillDir: SKILL_DIR, runId: run_key, plannerRunId, profile, request, egm, maxRounds, mcpServer}})`. Wait for it.
-4. Read `<runs>/<run_key>/plan.json` and `inputs.json`. Call `codeloom_planner_save_plan` with:
+5. Read `<runs>/<run_key>/plan.json` and `inputs.json`. Call `codeloom_planner_save_plan` with:
    `summary`; `deliverables` = each plan deliverable `{id, decision, reason, missing, after, review}`;
    `inputs` = each `{type, status, ref, fingerprint, changed, quality, note}` plus `origin`: "supplied" when it came from
    the request, else "found"; `questions`; `inputs_fingerprint` = plan.json's `inputsFingerprint`.
-5. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
-6. Tell the person, briefly: the counts (produce / reuse / skip / blocked), the questions, and
+6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
+7. Tell the person, briefly: the counts (produce / reuse / skip / blocked), the questions, and
    `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
 
 ## /planner run
