@@ -1,0 +1,16 @@
+# Builder step 5: fix round {{ROUND}} of at most 5
+
+Slice {{SLICE}}, code folder {{CODE}}. `epics/{{SLICE}}/results.json` lists the items that do not pass; each has an
+evidence log in `epics/{{SLICE}}/evidence/`. Earlier rounds: `results-NN.json`.
+
+For each failing item: read its evidence, find the ROOT cause, fix the production code (or the setup steps' commands
+in dod.json if the environment, not the code, is wrong), and rerun that item's check command.
+
+- **Never edit a frozen test** (frozen.json) and never weaken a check. A test that is wrong → append to
+  `epics/{{SLICE}}/amendments.md` (item, problem, evidence, proposed change) and leave the item failing.
+- If an item failed the same way in the previous round, change approach; if you cannot name a different approach,
+  say "stuck" for it.
+- A failure that is not the code's fault (a missing decision, the machine) is reported as such, not worked around.
+- Commit: `git add -A && git commit -m "{{SLICE}}: fix round {{ROUND}}"`.
+
+Return per item: fixed (its check now passes), amendment, stuck, or not the code's fault, with one line of reason.

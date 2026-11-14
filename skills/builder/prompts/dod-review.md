@@ -1,0 +1,14 @@
+# Builder step 2b: review a definition of done
+
+You did not write this DoD. Read `{{CODE}}/epics/{{SLICE}}/dod.json`, `dod.md`, `ready.md`, and the slice's section in
+`{{PLANNING}}/docs/deliverables/delivery-plan.md` with its stories' acceptance cases in
+`{{PLANNING}}/docs/deliverables/acceptance-tests.md`.
+
+Report a problem for each of these, with the item id or the missing source id:
+1. A story of the slice, a "Done when" statement, or a "who may / refused" rule with no item.
+2. An item with no check, or a check that cannot decide it (a command that always passes, a manual item a machine could check).
+3. An item outside the slice's scope (its story belongs to a later slice).
+4. A check that contradicts ready.md (e.g. assumes a decision ready.md did not take).
+5. A statement a developer could not act on (vague: "works well", "is secure").
+
+Answer JSON: `{"pass": <true if no blocker or major>, "issues": [{"severity": "blocker|major|minor", "item": "...", "problem": "...", "fix": "..."}]}`.

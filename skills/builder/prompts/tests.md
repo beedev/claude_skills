@@ -1,0 +1,21 @@
+# Builder step 3: write the tests BEFORE the code
+
+You write tests; another agent writes the code later and may not change your tests. Read
+`{{CODE}}/epics/{{SLICE}}/dod.json`, `ready.md`, and only the planning documents the items cite (in {{PLANNING}},
+read only): acceptance cases, API files, NFR and threat entries.
+
+1. For every item whose check is a command, write the test files listed in its `check.tests`, at those paths, so that
+   its `check.run` decides it. Test the BEHAVIOUR the item states (status codes, responses, refusals, files, scan
+   results), through the public interface (HTTP, CLI, files), not internal classes the coder has not written. Use the
+   stack in ready.md. Tests must be deterministic and runnable on this machine.
+2. Write the `setup` and `teardown` steps in dod.json that the checks need (e.g. build, `docker compose up -d` of
+   what the services need, wait for health, start the services; then stop them). Setup may build the code: before the
+   code exists, setup or the checks fail, and that is expected.
+3. You may add project skeleton files that tests need to compile (a build file with test dependencies, a compose file
+   for Postgres and a local OIDC server), but no production logic.
+4. Run `python3 {{SCRIPTS}}/check.py epics/{{SLICE}}` once from the code folder. Expected: the checks fail now. List
+   any item that already PASSES: such a test proves nothing yet, so strengthen it, unless the item is genuinely true
+   already (say why).
+5. Commit: `git add -A && git commit -m "{{SLICE}}: tests and checks, before the code"`.
+
+Return: tests written per item, the first check.py counts, and any item that passed before the code with the reason.

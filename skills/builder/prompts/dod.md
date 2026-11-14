@@ -1,0 +1,28 @@
+# Builder step 2: the definition of done (DoD) for one slice
+
+Inputs: planning folder {{PLANNING}} (read only), slice {{SLICE}}, code folder {{CODE}}, and `{{CODE}}/epics/{{SLICE}}/ready.md`
+(the decisions and defaults this build assumes; follow it).
+
+A DoD is a list of **checkable items**. "Fix until done" can only end honestly if "done" can be measured, so every
+item names the check that proves it. Build it from the planner's documents; do not invent scope:
+
+| item kind | source | check |
+|---|---|---|
+| story | each story of the slice (delivery-plan section for {{SLICE}}) → its acceptance cases in `docs/deliverables/acceptance-tests.md` (AT-… ids) | an automated test per case that applies to this slice |
+| done-when | the slice's "Done when", split into separate statements | an end-to-end test or a scripted demo step |
+| permission | the slice's "Who may do what, and what is refused" | one allowed and one refused call per rule |
+| contract | the API operations the slice names, in `docs/deliverables/api/*.yaml` | a contract test against the OpenAPI file |
+| nfr / security | NFR criteria (`docs/deliverables/nfr-baseline.md`) and threats (`docs/deliverables/threat-model.md`) the slice touches | the criterion's own verification, a test or a scan |
+| engineering | build, unit tests, no secrets in the repository, dependency scan | commands |
+| manual | only what a machine cannot judge | `{"type": "manual", "how": "what a person looks at"}` |
+
+Keep the slice's scope: an acceptance case whose story is in a LATER slice is not in this DoD. Where an acceptance case
+needs behaviour the slice does not build yet (e.g. real promotion rules), say which part this slice proves.
+
+Write `{{CODE}}/epics/{{SLICE}}/dod.json` (shape in SKILL.md; `planningCommit` = `git -C {{PLANNING}} rev-parse HEAD`)
+and `dod.md` (the same items as a readable table, plus a short "what this slice proves" paragraph). Every `check.run`
+is the exact command that will decide it, run from the code folder root, and `check.tests` lists the test files it
+runs (they do not exist yet: the tests step writes them at those paths). Prefer a few clear commands over many: one
+test class may hold several items' cases, each item then runs only its own tests (e.g. `-Dtest=Class#method*`).
+
+Return a summary: item counts per kind, and any acceptance case left out with the reason.
