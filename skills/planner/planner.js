@@ -211,7 +211,14 @@ async function prototypeRefresh(id) {
       source: { type: 'string', enum: ['mcp', 'png', 'none'] }, frames: { type: 'number' }, edges: { type: 'number' }, problem: { type: 'string' },
       stopped: { type: 'boolean' } }, required: ['source', 'frames', 'edges'] } })
   if (intake && intake.stopped) return { summary: 'stopped by a person', stopped: true }
-  if (!intake || intake.source === 'none') return { summary: `Figma not available (${intake && intake.problem || 'no MCP answer and no PNGs'}); prototype unchanged`, failed: true }
+  // Figma unreachable (MCP error, seat limit) and no PNG export: the HTML prototype stands as the design (Bharath,
+  // 2026-11-14). Not a failure: failing here would skip every deliverable that comes after the prototype.
+  if (!intake || intake.source === 'none') {
+    const why = (intake && intake.problem) || 'no Figma MCP answer and no PNG export'
+    log(`prototype-refresh: Figma not available (${why}); the HTML prototype (${BASE.PROTOTYPE_DIR}) is used as the current design`)
+    return { summary: `Figma not available (${why}); the HTML prototype in ${BASE.PROTOTYPE_DIR} stands as the design, unchanged this run`,
+      reported: intake ? Boolean(intake.reported) : false, figmaFallback: true }
+  }
   const diff = await agent(
     `Run: PLANNER_ROOT=${ROOT} python3 ${SKILL}/scripts/figma_diff.py <newest earlier snapshot in tools/pipeline/snapshots/> ${SNAPSHOT} ${SNAPSHOT} (in ${ROOT}). Read ${SNAPSHOT}/figma-diff.json. ` +
     `Return the counts and, per file in files_to_update, the JSON of its changes as a string (frames_changed for that file, frames_removed, links whose from_route belongs to it). ` +

@@ -15,6 +15,6 @@ Figma calls are scarce (the account has a View seat with a tiny monthly quota). 
 
 FALLBACK. If ANY Figma call is refused ("tool call limit", rate limit, auth), do not retry. Look for PNG exports in `{{PNG_DIR}}` (files named like their frames: "P10 · Your cart · Bass Pro Shops.png").
 - If PNGs are present: build outline.xml for the frames you can read. For each PNG, Read the image and write a top-level `<frame id="png:<file stem>" name="<frame name>">` with one `<text>` child per visible text line. Positions are approximate; copy the text EXACTLY. Map each PNG to an existing frame id by its name using {{PREV}}/outline.xml. Set source "png", and write no edges.json (links can't be read from images). Then say clearly which frames were covered.
-- If there are no PNGs: write manifest.json with source "none" and stop.
+- If there are no PNGs: write manifest.json with source "none" and the reason, and stop. The workflow then uses the HTML prototype ({{PROTOTYPE_DIR}}) as the current design for this run: every later stage reads the prototype, not Figma. Say so in your summary.
 
 Return: source, frame count, edge count, the snapshot path, and any problem.
