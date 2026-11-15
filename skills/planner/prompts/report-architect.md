@@ -22,3 +22,19 @@ Also read docs/analysis/requirements-validation.md (Excel vs stories), docs/anal
 - Regenerate the diagram: copy docs/architecture/tools/gen_drawio.py into the report folder, change the copy to match the document, and run it → {{REPORTS}}/architect/promoengine-azure.drawio.
 - architect-report.md stays the short cover note (summary, what changed since the last run, decisions waiting) and links to architecture.md.
 Never overwrite docs/architecture/promoengine-architecture.md: the run's document lives in the report folder, and the pack shows the latest one.
+
+**Library notes at the pinned versions (Context7).** When `.elixa/stack.json` exists in the planning folder, write
+`.elixa/library-notes.md` beside it; the builder's agents read it and call no documentation service themselves.
+Rewrite it only when it is missing or a version in stack.json differs from the version it records.
+- For each library or framework in stack.json that code is written against (not the database server, the JDK or
+  the build tool), resolve its Context7 library id, then query the VERSIONED id `/org/project/vX.Y.Z` matching
+  stack.json, else the nearest lower version of the same minor line (4.1.0 for 4.1.2), else of the same major line;
+  never the plain id, which serves Context7's default version.
+- Per library, in plain words: the version, the Context7 id used, and what code at this version must get right
+  for this architecture: configuration properties and their names, APIs removed, renamed or deprecated since the
+  previous major version, and the idioms the architecture relies on (security, persistence, migrations, tests).
+  Short code shapes, not tutorials. Ask about these topics only.
+- Send Context7 only library names and questions, never this project's code, data or requirements.
+- If Context7 is not available, write that at the top of the file and leave the sections empty; do not fill them
+  from memory.
+Name the file in architect-report.md.
