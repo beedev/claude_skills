@@ -16,6 +16,11 @@ item names the check that proves it. Build it from the planner's documents; do n
 | engineering | build, unit tests, no secrets in the repository, dependency scan, **documentation** | commands; documentation is always `python3 scripts/doc_check.py` |
 | manual | only what a machine cannot judge | `{"type": "manual", "how": "what a person looks at"}` |
 
+**Copy answers from the contracts, never from memory.** Every HTTP status, error code and response field an item
+names is copied from the operation in `docs/deliverables/api/*.yaml`, and the item cites the operation id (e.g.
+"scheduleVersion answers 202"). If the contract does not define the case, say so in the item instead of inventing a
+code. (SL-02, 2026-11-15: three review rounds were spent on 200 vs 202, 409 vs 412 and a 422 the contract never had.)
+
 **Always include** one engineering item "Every class and method of the production code is documented to the
 builder's documentation standard (what it is for, every input, the output, the failures)", check
 `{"type": "command", "run": "python3 scripts/doc_check.py", "tests": []}`. It is checked for the whole code folder,

@@ -11,6 +11,8 @@ Report a problem for each of these, with the item id or the missing source id:
 4. A check that contradicts ready.md (e.g. assumes a decision ready.md did not take).
 5. A statement a developer could not act on (vague: "works well", "is secure").
 6. No engineering item "documentation" whose check is `python3 scripts/doc_check.py` (always a blocker).
+8. A status code, error code or field that differs from the operation in the API files, or an item naming a code
+   without the operation it comes from (major).
 7. No engineering items for identity (`eng_check.py`) and versions (`stack_check.py`) (always a blocker).
 
 Answer JSON: `{"pass": <true if no blocker or major>, "issues": [{"severity": "blocker|major|minor", "item": "...", "problem": "...", "fix": "..."}]}`.
