@@ -107,7 +107,9 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
    frozen.json → skip 3; a story whose commit `<SL-id> <story>:` exists → skip it in 4. A slice whose last report
    is NOT DONE starts again at 5 (verify), with fix rounds counted from results-NN.json. A slice already approved
    only syncs and says so.
-1. **Ready** — first run `python3 SKILL_DIR/scripts/stack_check.py <planning>/.elixa/stack.json` (FAIL: a version is
+1. **Ready** — first sync (`elixa_sync.py <slice-dir>`): if its answer's `slice_plan_state` is set and is not
+   `accepted`, the slice came through a sprint backlog whose slice plan (gate 1) is not accepted yet: stop and say it
+   waits in Elixa (Planner → Build). Then run `python3 SKILL_DIR/scripts/stack_check.py <planning>/.elixa/stack.json` (FAIL: a version is
    out of support or vulnerable: stop and raise it as an amendment; UNKNOWN: note it; missing manifest: create it with
    `--init SKILL_DIR/stacks/<stack>.json`, with auto-approve accept the defaults) and confirm
    `<planning>/.elixa/engineering.json` names a basePackage (missing: ask; with auto-approve stop, identity is a
