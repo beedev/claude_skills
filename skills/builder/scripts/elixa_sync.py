@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 _HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent.parent / "planner" / "scripts"))
 try:
     from elixa_upload import Client, server_config  # noqa: E402  (the planner skill's MCP client)
@@ -130,7 +131,11 @@ def rounds_of(root: Path, sdir: Path) -> List[Dict[str, Any]]:
                           "evidence_path": it.get("evidence"),
                           # only what a person reads to see why: the end of a failing item's log
                           "evidence_tail": tail(root, it.get("evidence")) if st not in ("pass", "manual") else None})
-        out.append({"round": int(m.group(1)), "at": res.get("at"), "items": items})
+        # earlier slices' items run again in this round (regression), so the Build view shows them per round
+        regression = [{"slice": it.get("slice"), "id": it.get("id"), "status": it.get("status"), "note": it.get("note"),
+                       "evidence_tail": tail(root, it.get("evidence")) if it.get("status") != "pass" else None}
+                      for it in res.get("regression") or []]
+        out.append({"round": int(m.group(1)), "at": res.get("at"), "items": items, "regression": regression})
     return out
 
 
@@ -177,8 +182,18 @@ def payload(root: Path, sdir: Path, profile: Dict[str, Any], applied: List[str])
         "verdict": verdict_of(report), "report_md": report, "amendments_md": read_text(sdir / "amendments.md"),
         "ready_md": read_text(sdir / "ready.md"), "rounds": rounds, "applied_decisions": applied,
     }
+    running = read_json(sdir / "running.json", None)      # written by check.py while a round runs
+    s["running"] = running or None
+    if running:
+        s["state"] = "verifying"
+    try:                                                   # each amendment as a record: decided vs applied
+        from amend_record import records as amendment_records
+        planning = Path(profile["planningRoot"]) if profile.get("planningRoot") else None
+        s["amendments"] = amendment_records(root, sdir, planning)
+    except Exception as e:                                 # noqa: BLE001 - reported, never hides the sync
+        s["amendments_error"] = f"amendment records not computed: {e}"
     if dod:
-        s["dod_items"] = [{"item_id": it["id"], "kind": it.get("kind"), "statement": it.get("statement"),
+        s["dod_items"] = [{"item_id": it["id"], "name": it.get("name"), "kind": it.get("kind"), "statement": it.get("statement"),
                            "source": it.get("source") or [], "check": it.get("check") or {},
                            "test_checksums": {t: frozen.get(t) for t in ((it.get("check") or {}).get("tests") or [])}}
                           for it in dod.get("items") or []]

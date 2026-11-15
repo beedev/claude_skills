@@ -146,7 +146,40 @@ def main() -> None:
     tampered = {f for f, h in frozen.items() if sha(root / f) != h}
     ev = sdir / "evidence"
     ev.mkdir(exist_ok=True)
+    # Mark the round as running, so Elixa can hold "Approve the slice" while the report on screen is being replaced
+    # (SL-02, 15:20). The marker is removed when the round ends, whatever happens.
+    running = sdir / "running.json"
+    running.write_text(json.dumps({"round": len(sorted(sdir.glob("results-*.json"))) + 1,
+                                   "since": datetime.now().isoformat(timespec="seconds")}))
+    tell_elixa(sdir)
+    try:
+        run_round(root, sdir, dod, tampered, ev, regression_on)
+    finally:
+        running.unlink(missing_ok=True)
 
+
+def tell_elixa(sdir: Path) -> None:
+    """Send the slice to Elixa now (best effort, never fatal): the elixa_sync.py next to this script, when the
+    folder is tied to an Elixa project. ELIXA_SYNC_ON_ROUND=0 switches it off.
+
+    sdir: the slice folder.
+    """
+    sync = Path(__file__).resolve().parent / "elixa_sync.py"
+    if os.environ.get("ELIXA_SYNC_ON_ROUND", "1") == "0" or not sync.is_file() or not Path(".elixa/builder.json").is_file():
+        return
+    try:
+        subprocess.run([sys.executable, str(sync), str(sdir.relative_to(Path.cwd()))], capture_output=True, timeout=120)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        pass
+
+
+def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regression_on: bool) -> None:
+    """Run one verify round: setup, every item, regression of earlier slices, teardown; write the results files and
+    exit 0 only when every automated item passes.
+
+    root: the code folder. sdir: the slice folder. dod: its dod.json. tampered: frozen test files whose fingerprint
+    changed. ev: the evidence folder. regression_on: run earlier slices' items too.
+    """
     results, setup_failed = [], None
     for i, step in enumerate(dod.get("setup") or []):
         code, took, tail = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
@@ -196,7 +229,8 @@ def main() -> None:
     automated_ok = all(r["status"] in ("pass", "manual") for r in results + regression)
     print(json.dumps({"round": out["round"], "counts": counts, "regression_counts": reg_counts,
                       "setup_failed": setup_failed, "all_automated_pass": automated_ok}))
-    sys.exit(0 if automated_ok else 1)
+    if not automated_ok:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

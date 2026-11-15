@@ -61,7 +61,8 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
   `dod` approved: go on from step 3; sent-back: a NEW DoD agent fixes the DoD per the note, review again.
   `slice` approved: step 7; sent-back: the note becomes the failing items for fix rounds (5 more, once).
   `amendment:A-n` approved: apply the amendment as its note says (it may change frozen tests: record each change
-  under the amendment in amendments.md, then refreeze); rejected: leave the item failing.
+  under the amendment in amendments.md, then refreeze) in **one commit per amendment**, `<SL-id> A-n: applied`, so
+  Elixa can show what it changed (scripts/amend_record.py reads that commit); rejected: leave the item failing.
   `manual:DOD-nn` approved: the item is accepted (check.py keeps it `manual`; the report lists who accepted it);
   rejected: it becomes a failing item with the note as its reason. Then sync with `--applied <id,id>`.
 
@@ -72,7 +73,7 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
 `<slice>/amendments.md` · `<slice>/gates.json` · `<slice>/report.md`.
 
 `dod.json`: `{slice, title, planningCommit, setup: [{run, cwd?, timeoutSec?}], teardown: [...], howToRun: [cmd],
-items: [{id: "DOD-01", kind: story|done-when|permission|contract|nfr|security|engineering|manual, statement,
+items: [{id: "DOD-01", name: "the cart gives the same answer twice", kind: story|done-when|permission|contract|nfr|security|engineering|manual, statement,
 source: [story / AT / NFR / TM / ADR ids], check: {type: command|manual, run, cwd?, timeoutSec?, tests: [test file
 paths], how?}}]}`. Checks run from the code folder root.
 

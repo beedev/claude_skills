@@ -9,7 +9,8 @@ Report a problem for each of these, with the item id or the missing source id:
 2. An item with no check, or a check that cannot decide it (a command that always passes, a manual item a machine could check).
 3. An item outside the slice's scope (its story belongs to a later slice).
 4. A check that contradicts ready.md (e.g. assumes a decision ready.md did not take).
-5. A statement a developer could not act on (vague: "works well", "is secure").
+5. A statement a developer could not act on (vague: "works well", "is secure"), or an item without a `name` a person
+   understands at first sight (at most 70 characters).
 6. No engineering item "documentation" whose check is `python3 scripts/doc_check.py` (always a blocker).
 8. A status code, error code or field that differs from the operation in the API files, or an item naming a code
    without the operation it comes from (major).

@@ -36,7 +36,9 @@ Keep the slice's scope: an acceptance case whose story is in a LATER slice is no
 needs behaviour the slice does not build yet (e.g. real promotion rules), say which part this slice proves.
 
 Write `{{CODE}}/epics/{{SLICE}}/dod.json` (shape in SKILL.md; `planningCommit` = `git -C {{PLANNING}} rev-parse HEAD`)
-and `dod.md` (the same items as a readable table, plus a short "what this slice proves" paragraph). Every `check.run`
+and `dod.md` (the same items as a readable table, plus a short "what this slice proves" paragraph). Every item has a
+`name`: what it proves in at most 70 characters, in plain words ("the cart gives the same answer twice"), shown beside
+its id wherever a person reads it. Every `check.run`
 is the exact command that will decide it, run from the code folder root, and `check.tests` lists the test files it
 runs (they do not exist yet: the tests step writes them at those paths). Prefer a few clear commands over many: one
 test class may hold several items' cases, each item then runs only its own tests (e.g. `-Dtest=Class#method*`).
