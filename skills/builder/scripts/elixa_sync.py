@@ -133,7 +133,8 @@ def rounds_of(root: Path, sdir: Path) -> List[Dict[str, Any]]:
                           "evidence_tail": tail(root, it.get("evidence")) if st not in ("pass", "manual") else None})
         # earlier slices' items run again in this round (regression), so the Build view shows them per round
         regression = [{"slice": it.get("slice"), "id": it.get("id"), "status": it.get("status"), "note": it.get("note"),
-                       "evidence_tail": tail(root, it.get("evidence")) if it.get("status") != "pass" else None}
+                       "alone": it.get("alone"), "drift": it.get("drift"), "seconds": it.get("seconds"),
+                       "evidence_tail": tail(root, it.get("evidence")) if it.get("status") not in ("pass", "superseded") else None}
                       for it in res.get("regression") or []]
         out.append({"round": int(m.group(1)), "at": res.get("at"), "items": items, "regression": regression})
     return out
@@ -182,6 +183,7 @@ def payload(root: Path, sdir: Path, profile: Dict[str, Any], applied: List[str])
         "verdict": verdict_of(report), "report_md": report, "amendments_md": read_text(sdir / "amendments.md"),
         "ready_md": read_text(sdir / "ready.md"), "rounds": rounds, "applied_decisions": applied,
     }
+    s["supersedes"] = (dod or {}).get("supersedes") or []   # earlier promises this slice replaces (gate 2)
     running = read_json(sdir / "running.json", None)      # written by check.py while a round runs
     s["running"] = running or None
     if running:

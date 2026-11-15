@@ -73,9 +73,10 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
 `<slice>/amendments.md` · `<slice>/gates.json` · `<slice>/report.md`.
 
 `dod.json`: `{slice, title, planningCommit, setup: [{run, cwd?, timeoutSec?}], teardown: [...], howToRun: [cmd],
-items: [{id: "DOD-01", name: "the cart gives the same answer twice", kind: story|done-when|permission|contract|nfr|security|engineering|manual, statement,
+supersedes: [{slice: "SL-01", item: "DOD-01", by: "DOD-12", reason}], items: [{id: "DOD-01", name: "the cart gives the same answer twice", kind: story|done-when|permission|contract|nfr|security|engineering|manual, statement,
 source: [story / AT / NFR / TM / ADR ids], check: {type: command|manual, run, cwd?, timeoutSec?, tests: [test file
-paths], how?}}]}`. Checks run from the code folder root.
+paths], how?}}]}`. Checks run from the code folder root. `supersedes` lists earlier slices' promises this slice
+legitimately replaces; it is approved with the DoD at gate 2, and check.py then reports those items "superseded".
 
 ## /builder init
 
@@ -130,7 +131,9 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
 6. **Report** — `python3 SKILL_DIR/scripts/report.py <slice>`; then add at the top of report.md a three-sentence
    plain-English summary written ONLY from results.json (what passes, what does not, what a person must tick).
    Commit.
-7. **Approve** — gate `slice`: with auto-approve, record it and `git tag <SL-id>-approved`; otherwise stop and ask.
+7. **Approve** — gate `slice`: with auto-approve, record it and `git tag <SL-id>-approved` only when the last sync
+   answer's `approval_block` is empty (a difference between a decision and what was applied, or an item for a person,
+   waits for a named person; standing approval never acknowledges it); otherwise stop and ask.
    Merge only if the person asks.
 8. Sync a last time. Tell the person: the verdict line from report.md, the counts, the path of report.md, and
    anything waiting (amendments, manual items, blockers) — each to be decided in Elixa's Build view. Nothing else

@@ -86,25 +86,42 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
     """Run every automated item of every approved earlier slice again and return their results.
 
     root: the code folder. sdir: this slice's folder. ev: this slice's evidence folder. dod: this slice's DoD (its
-    setup has already run; an earlier slice's setup step with a different command runs first). setup_failed: the
-    reason this slice's setup failed, if it did (then the earlier items are reported blocked).
+    setup has already run). setup_failed: the reason this slice's setup failed, if it did (then the earlier items are
+    reported blocked). Rules (design section 17):
+    - each earlier slice's setup runs again before its block, so its items start from the state it expects (the
+      stack reset that SL-02's A-5 needed is the runner's job, never a DoD's);
+    - an earlier item this slice's DoD lists under `supersedes` (approved with the DoD at gate 2) is not run: it is
+      reported "superseded", with what replaces it and why; an approved slice's own files are never edited;
+    - a failing item runs once more alone, after its slice's setup again: `alone` is "pass" (it fails only in company:
+      the environment or the order) or "fail" (a real break, or an earlier assumption no longer true);
+    - each passing item's time is compared with that slice's own last round: `drift` when it is more than 25% slower
+      and at least 2 seconds slower (a check's time, not an operation's p95).
     Each earlier slice is judged under its own frozen.json, so a test it froze cannot be changed silently either.
     """
     out = []
-    mine = {s.get("run") for s in dod.get("setup") or []}
+    superseded = {(x.get("slice"), x.get("item")): x for x in dod.get("supersedes") or []}
+
+    def setup_of(prev: Path, pdod: dict, tag: str):
+        for i, step in enumerate(pdod.get("setup") or []):
+            code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
+                             ev / f"regression-{prev.name}-{tag}setup-{i + 1}.log")
+            if code != 0:
+                return f"{prev.name} setup step {i + 1} failed (exit {code})"
+        return None
+
     for prev in approved_slices(root, sdir):
         pdod = json.loads((prev / "dod.json").read_text())
         pfrozen_file = prev / "frozen.json"
         pfrozen = json.loads(pfrozen_file.read_text()).get("files", {}) if pfrozen_file.is_file() else {}
         ptampered = {f for f, h in pfrozen.items() if sha(root / f) != h}
-        blocked = setup_failed
-        for i, step in enumerate(pdod.get("setup") or []):
-            if blocked or step.get("run") in mine:
-                continue
-            code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
-                             ev / f"regression-{prev.name}-setup-{i + 1}.log")
-            if code != 0:
-                blocked = f"{prev.name} setup step {i + 1} failed (exit {code})"
+        own_times = {}
+        last_own = prev / "results.json"
+        if last_own.is_file():
+            try:
+                own_times = {i["id"]: i.get("seconds") for i in json.loads(last_own.read_text()).get("items") or []}
+            except ValueError:
+                own_times = {}
+        blocked = setup_failed or setup_of(prev, pdod, "")
         for item in pdod.get("items") or []:
             chk = item.get("check") or {}
             if chk.get("type") == "manual":
@@ -112,7 +129,10 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
             rec = {"slice": prev.name, "id": item["id"], "statement": item.get("statement"),
                    "evidence": str((ev / f"regression-{prev.name}-{item['id']}.log").relative_to(root))}
             names = set(chk.get("tests") or [])
-            if names & ptampered:
+            sup = superseded.get((prev.name, item["id"]))
+            if sup:
+                rec.update(status="superseded", note=f"superseded by {dod.get('slice') or sdir.name} {sup.get('by')}: {sup.get('reason')}")
+            elif names & ptampered:
                 rec.update(status="tampered", note=f"frozen test of {prev.name} changed: {sorted(names & ptampered)}")
             elif blocked:
                 rec.update(status="blocked", note=blocked)
@@ -124,6 +144,16 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
                 rec.update(status="pass" if code == 0 else "fail", exit=code, seconds=took)
                 if code != 0:
                     rec["tail"] = tail[-1500:]
+                    again = setup_of(prev, pdod, f"{item['id']}-alone-")
+                    if again is None:
+                        c2, _, _ = run(chk["run"], root / chk.get("cwd", "."), int(chk.get("timeoutSec", 600)),
+                                       ev / f"regression-{prev.name}-{item['id']}-alone.log")
+                        rec["alone"] = "pass" if c2 == 0 else "fail"
+                else:
+                    before = own_times.get(item["id"])
+                    if before and took > before * 1.25 and took - before >= 2:
+                        rec["drift"] = {"before": round(before, 1), "now": round(took, 1),
+                                        "slower_pct": round((took / before - 1) * 100)}
             out.append(rec)
     return out
 

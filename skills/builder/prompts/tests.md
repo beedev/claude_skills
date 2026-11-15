@@ -7,7 +7,12 @@ read only): acceptance cases, API files, NFR and threat entries.
 1. For every item whose check is a command, write the test files listed in its `check.tests`, at those paths, so that
    its `check.run` decides it. Test the BEHAVIOUR the item states (status codes, responses, refusals, files, scan
    results), through the public interface (HTTP, CLI, files), not internal classes the coder has not written. Use the
-   stack in ready.md. Tests must be deterministic and runnable on this machine.
+   stack in ready.md. Tests must be deterministic and runnable on this machine. **Each test owns its data**: it
+   creates what it needs under unique names and checks only that, never a global state ("the list is empty", "the
+   seeded record exists"); later slices add data, and an assumption about all of it breaks in their regression
+   (SL-02's A-5). A configuration promise (".local/ is ignored", "no real password in the realm template") is a test
+   of that promise, never a configuration file listed in `check.tests` (freeze.py refuses it). A new test's class or
+   spec name must not equal another slice's test (freeze.py refuses that too).
 2. Write the `setup` and `teardown` steps in dod.json that the checks need (e.g. build, `docker compose up -d` of
    what the services need, wait for health, start the services; then stop them). Setup may build the code: before the
    code exists, setup or the checks fail, and that is expected.

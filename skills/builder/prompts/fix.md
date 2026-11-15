@@ -21,6 +21,12 @@ in dod.json if the environment, not the code, is wrong), and rerun that item's c
 - If an item failed the same way in the previous round, change approach; if you cannot name a different approach,
   say "stuck" for it.
 - A failure that is not the code's fault (a missing decision, the machine) is reported as such, not worked around.
+- **An earlier slice's item failing in regression** is classified before anything is changed, from its evidence and
+  its `alone` result (check.py reran it alone after that slice's setup): `alone: pass` → the environment or the order
+  (another slice's data or state): fix the isolation (an amendment if a frozen test must change); `alone: fail` → a real
+  break (fix the code in this slice) or an earlier assumption no longer true because of this slice's legitimate
+  behaviour (propose a `supersedes` entry for the DoD: `{slice, item, by: <this slice's item>, reason}`, decided by a
+  person). Never edit an approved slice's files. Write the kind and its evidence in your answer for each.
 - Commit: `git add -A && git commit -m "{{SLICE}}: fix round {{ROUND}}"`.
 
 Return per item: fixed (its check now passes), amendment, stuck, or not the code's fault, with one line of reason.
