@@ -118,6 +118,14 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    the run key the person named. Then `codeloom_planner_get_run` with its id. If it was never approved, say who must
    approve it where, and stop. If `stop` is true, stop.
 2. Show the person's answers and issue decisions from Elixa; pass answers into `request.notes` so stages see them.
+   **People's requirement decisions** (Elixa holds them; this run is the one bridge to the files):
+   `codeloom_planner_get_decisions` (`project_id`). For every entry in `changes` (an edited criterion, an answered
+   question, a test case accepted, edited or rejected, a requirement created), write it into
+   `docs/requirements/register.json` and `docs/deliverables/acceptance-tests.md` exactly as decided (an edited case
+   replaces its text; a rejected one is removed and listed under "Rejected cases" with its reason; an answer marked
+   `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
+   the locked answers; record a conflict as a question. Then `codeloom_planner_mark_applied` (`run_key`, the
+   `event_ids` you wrote, `reviewed_keys`). Never write a decision you did not get from this call.
 3. Run the workflow with `mode: "run"`, the same args as plan, and `approvedBy` = the approver. If this run stopped
    part-way before (status still `running`, or `failed`/`stopped` by a limit), pass `alreadyDone` = the ids of the
    deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again. Also pass
