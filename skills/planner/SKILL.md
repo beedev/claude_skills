@@ -132,7 +132,11 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    fixed unless that deliverable's review converged with `openIssues` 0; never repeat what the plan intended. (Run
    2026-11-14-5's summary said rows were fixed that the file still showed unchanged.)
    - Then `.elixa/planner/redo.json`: remove the entries whose deliverable was redone and converged; delete the file
-     when none is left. An entry that did not converge stays for the next plan.
+     when none is left. An entry that did not converge stays for the next plan. (Delete it with a command of its own,
+     not inside `cd … && …`: a run started from Elixa refuses compound commands that remove files.)
+   - **Commit the run** when the project folder is a git repository: `git add -A docs .elixa` then
+     `git commit -m "Planner run <run key>: <made deliverables>"`. The builder records the planning commit each slice
+     is built from, so an uncommitted run would be invisible to it (found 2026-11-15, run 2026-11-15). Never push.
 5. Tell the person what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
    from the same `results`.
 
