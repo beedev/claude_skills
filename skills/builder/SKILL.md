@@ -37,8 +37,10 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
   (base package, groupId, conventions). `stack_check.py` judges the versions live; `eng_check.py` judges the code.
   A version change after code exists is an amendment.
 - **Library docs at the right version.** Agents that write code look up any library API they are not sure of at
-  the manifest's version with Context7 when its tools are available (`resolve-library-id`, then the docs query),
-  sending only library names and questions, never the project's code or data. Without Context7 they say so.
+  the manifest's version with Context7 when its tools are available (`resolve-library-id`, then the docs query on
+  the versioned id `/org/project/vX.Y.Z`: the manifest's version, else the nearest lower one of the same minor, then
+  major, line; never the plain id, which serves Context7's default version), sending only library names and
+  questions, never the project's code or data. Without Context7 they say so.
 - **Sprints: nothing earlier may break.** A slice belongs to a sprint (`/builder slice SL-nn sprint S-nn`, recorded
   in `<slice>/sprint.json`; default: the slice number). `check.py` re-runs every automated item of every approved
   earlier slice (regression); a slice is done only when its own items pass and no earlier check broke.

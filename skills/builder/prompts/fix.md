@@ -11,9 +11,11 @@ in dod.json if the environment, not the code, is wrong), and rerun that item's c
   that standard, never by excluding files from the check.
 - **Versions and libraries**: use the versions in `{{PLANNING}}/.elixa/stack.json` and the identity in
   `{{PLANNING}}/.elixa/engineering.json` (base package, groupId); never choose either from memory. If the Context7 MCP
-  tools are available, look up any library API you are not sure of at that version (resolve the library id, then
-  query its docs); send only library names and questions, never this project's code or data. If they are not
-  available, say so in your answer. Follow `{{SCRIPTS}}/../reference/<stack>.md` for the structure of the code.
+  tools are available, look up any library API you are not sure of at that version: resolve the library id, then
+  query the VERSIONED id (`/org/project/vX.Y.Z`) that matches the manifest, else the nearest lower version of the
+  same minor line (4.1.0 for 4.1.2), else of the same major line; never the plain id, which serves whatever version
+  Context7 holds by default. Name the id you used in your answer. Send only library names and questions, never this
+  project's code or data. If the tools are not available, say so in your answer. Follow `{{SCRIPTS}}/../reference/<stack>.md` for the structure of the code.
 - **Never edit a frozen test** (frozen.json) and never weaken a check. A test that is wrong → append to
   `epics/{{SLICE}}/amendments.md` (item, problem, evidence, proposed change) and leave the item failing.
 - If an item failed the same way in the previous round, change approach; if you cannot name a different approach,
