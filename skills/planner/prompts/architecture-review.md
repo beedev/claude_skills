@@ -14,6 +14,14 @@ For each item, say whether the architecture supports it: **Supported** (name the
 5. The non-functional evidence plan: for each NFR story, the proof the architecture must produce (a test, a dashboard, a document) and whether it exists.
 Write it through docs/analysis/build_architecture_review.py, which writes docs/analysis/architecture-review.md and .json (ids AR-…, stable). Do NOT edit the architecture document itself; list the proposed changes. Return: counts by status, the top 5 architecture gaps, and the decisions affected.
 
+**The architecture questionnaire.** If `.elixa/architecture.json` exists (written from Elixa's questionnaire at
+the start of the run), it holds the decisions people made about how the application is built: pattern, isolation
+between features and layers, shared parts, data rules, integration, stack, targets, security, operations and
+conventions, each `answered`, `default` or `assumed`, and `locked` or not. Design WITHIN them: never against a locked
+answer, never silently changing one; name an `assumed` answer as an assumption wherever it matters. Report every
+contradiction, between two answers or between an answer and a requirement (e.g. 99.99% availability with one
+database; a database per feature with a story that reports across three features), as a question for a person.
+
 **Architecture constraints.** If inputs.json lists architecture constraints (e.g. "no Istio, use certificates", "single PostgreSQL database instead of one per service", "use the transactional outbox", "Azure Central US only"), number each as AC-01… (stable across runs) with its source. They are the givens the architecture must respect. This stage is the ANALYSIS the architect report turns into one comprehensive document:
 - for each constraint: the design decisions, components and flows it determines (e.g. "no Istio, use certificates" means mTLS by Key Vault-issued certificates loaded by each service, retries by Resilience4j, canary releases by the platform's traffic splitting; "single PostgreSQL database" means one schema and one DB role per service, one failure domain to protect with zone-redundant HA, a read replica and per-service connection limits);
 - where a constraint costs a quality: which one, why, and how the design recovers it;

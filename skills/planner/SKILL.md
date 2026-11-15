@@ -80,6 +80,8 @@ Options (all optional, from the person's words): stories source (`jira-export:<f
 model, architecture constraints (files or `text:` lines), design docs, an NFR file, `skipFigma`, select phases or
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.
 
+0. **The architecture questionnaire**: `codeloom_planner_get_architecture` (`project_id`); write its answer as
+   `.elixa/architecture.json` in the project folder (overwrite). The architect stages design within it.
 1. Read the profile. Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.
    **`redo`** = `{<deliverable id>: "<what is wrong and must be fixed>"}`, from two sources:
    - `.elixa/planner/redo.json` in the project folder, if it exists (a person or a reviewer writes it);
