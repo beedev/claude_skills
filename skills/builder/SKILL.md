@@ -11,7 +11,12 @@ never edits the planning folder.
 
 `SKILL_DIR` = the real folder of this file. Scripts in `SKILL_DIR/scripts` (run with `python3`, from the code folder):
 `check.py` (runs every DoD check, writes results and evidence), `freeze.py` (freezes test files), `report.py`
-(builds the report from results). They are the only judges of "done": never claim a check passes, run it.
+(builds the report from results), `elixa_sync.py` (sends the slice to Elixa as the files say it is, and reads
+back people's gate decisions). They are the only judges of "done": never claim a check passes, run it.
+
+**Elixa shows the build.** After every step below (and after every gate entry), run
+`cd <code> && python3 SKILL_DIR/scripts/elixa_sync.py epics/<SL-id>`. Its answer lists `pending_decisions`: what
+people decided in Elixa's Build view. If the sync fails, say so in your final message; do not stop the build for it.
 
 ## Rules that do not bend
 
@@ -26,8 +31,19 @@ never edits the planning folder.
 - **No `VAR=value` before a command, no shell loops with variables**: a run started from Elixa refuses them.
 - **Commit locally** after each story and each step (`git commit` in the code folder). Never push.
 - Gates: `<slice>/gates.json` (a list of `{gate, decision, by, at, note}`). With `auto-approve` in the request, write
-  `decision: "auto-approved"`, `by: "<who authorised it>"`, and carry on; otherwise stop at the gate and tell the
-  person what to approve and where.
+  `decision: "auto-approved"`, `by: "<who authorised it>"`, and carry on — except an amendment and a manual item:
+  auto-approve never decides those (accepting a known vulnerability, changing the stack or reading a requirement
+  differently is a person's call). Without auto-approve, sync and stop at the gate, and tell the person to decide
+  it in Elixa (the Planner page, Build view) and start the slice again.
+- **People's decisions from Elixa** (`elixa_sync.py --pull`, or `pending_decisions` in any sync answer), each
+  `{id, gate, decision, note, by_name, at}`, gate one of `dod`, `slice`, `amendment:A-n`, `manual:DOD-nn`. Apply
+  each: append `{gate, decision, by: by_name, at, note, source: "elixa"}` to gates.json, then act on it —
+  `dod` approved: go on from step 3; sent-back: a NEW DoD agent fixes the DoD per the note, review again.
+  `slice` approved: step 7; sent-back: the note becomes the failing items for fix rounds (5 more, once).
+  `amendment:A-n` approved: apply the amendment as its note says (it may change frozen tests: record each change
+  under the amendment in amendments.md, then refreeze); rejected: leave the item failing.
+  `manual:DOD-nn` approved: the item is accepted (check.py keeps it `manual`; the report lists who accepted it);
+  rejected: it becomes a failing item with the note as its reason. Then sync with `--applied <id,id>`.
 
 ## Files (in the code folder, `<slice>` = `epics/<SL-id>`)
 
@@ -42,6 +58,13 @@ paths], how?}}]}`. Checks run from the code folder root.
 
 ## /builder init
 
+0. **The Elixa this folder talks to.** The `codeloom` MCP server configured for the code folder must be the Elixa
+   that holds the project (on a laptop: the local one, the same entry the planning folder has). A folder with no
+   entry of its own falls through to a global one, which may be a shared server. Check with
+   `python3 SKILL_DIR/scripts/elixa_sync.py epics/<first slice> --pull`: `ok: true` means it answers for this
+   project. If not, tell the person to add the planning folder's `codeloom` entry for this folder
+   (`claude mcp add codeloom --scope local …` run in the code folder) and stop.
+
 1. Ask for (or take from the request) the planning folder, the code folder and the slice order. Read the planning
    folder's `.elixa/planner.json` (elixaProjectId) and `docs/deliverables/delivery-plan.md` (the slices).
 2. Create the code folder if missing: `git init -b main`, a README naming the planning folder and its commit
@@ -54,7 +77,12 @@ Use the Agent tool for each step below, one fresh agent per step (model sonnet).
 folder, absolute), `{{CODE}}` (code folder, absolute), `{{SLICE}}`, `{{SCRIPTS}}` (= SKILL_DIR/scripts), and for
 build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Keep your own context small: you orchestrate, the agents work.
 
-0. **Branch.** In the code folder: `git checkout -b build/<SL-id>` (or switch to it if it exists).
+0. **Branch, decisions, resume.** In the code folder: `git checkout -b build/<SL-id>` (or switch to it if it
+   exists). Pull and apply people's decisions (above). Then **resume**: skip every step whose result is already in
+   the files and whose gate is decided — ready.md with gate `ready` → skip 1; gate `dod` approved → skip 2;
+   frozen.json → skip 3; a story whose commit `<SL-id> <story>:` exists → skip it in 4. A slice whose last report
+   is NOT DONE starts again at 5 (verify), with fix rounds counted from results-NN.json. A slice already approved
+   only syncs and says so.
 1. **Ready** — agent with `prompts/ready.md`. Output `<slice>/ready.md`. If it lists a blocker that is not
    answered by a stated default: without auto-approve, stop and ask; with auto-approve, accept the default, record
    the gate `ready` in gates.json with the accepted defaults in `note`.
@@ -75,9 +103,11 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
    Commit.
 7. **Approve** — gate `slice`: with auto-approve, record it and `git tag <SL-id>-approved`; otherwise stop and ask.
    Merge only if the person asks.
-8. Tell the person: the verdict line from report.md, the counts, the path of report.md, and anything waiting
-   (amendments, manual items, blockers). Nothing else is claimed.
+8. Sync a last time. Tell the person: the verdict line from report.md, the counts, the path of report.md, and
+   anything waiting (amendments, manual items, blockers) — each to be decided in Elixa's Build view. Nothing else
+   is claimed.
 
 ## /builder status
 
-For each `epics/*/`: the last gate, the last results counts, and the verdict line of report.md if any.
+For each `epics/*/`: the last gate, the last results counts, and the verdict line of report.md if any. Sync each
+slice to Elixa.

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Send a slice's state to Elixa as the code folder's files say it is, and read back people's decisions.
+
+    elixa_sync.py <slice-dir>                      send the build order and this slice (run from the code folder root)
+    elixa_sync.py <slice-dir> --pull               print the decisions people made in Elixa that are not applied yet
+    elixa_sync.py <slice-dir> --applied <id,id>    send, and mark those decisions applied (after writing them to gates.json)
+
+The project is `.elixa/builder.json` elixaProjectId; the server is the `codeloom` MCP server configured for this
+folder (or ELIXA_MCP_CONFIG), the same way the planner's upload script finds it (its client is reused). The
+state is worked out from the files only: gates.json, dod.json, frozen.json, results-NN.json, report.md. Prints
+one JSON line. Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE.parent.parent / "planner" / "scripts"))
+try:
+    from elixa_upload import Client, server_config  # noqa: E402  (the planner skill's MCP client)
+except ImportError:  # pragma: no cover
+    sys.exit(json.dumps({"ok": False, "error": "the planner skill's scripts/elixa_upload.py is needed next to this skill"}))
+
+TAIL_LINES = 40
+
+
+def git(*args: str) -> str:
+    try:
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return ""
+
+
+def read_json(p: Path, default: Any) -> Any:
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def read_text(p: Path) -> Optional[str]:
+    try:
+        return p.read_text(errors="replace")
+    except OSError:
+        return None
+
+
+def last_decision(gates: List[Dict[str, Any]], gate: str) -> Optional[str]:
+    for g in reversed(gates):
+        if g.get("gate") == gate:
+            return str(g.get("decision") or "")
+    return None
+
+
+def state_of(sdir: Path, gates: List[Dict[str, Any]]) -> str:
+    """The furthest step the files show. A slice sent back is building again until its next report."""
+    sl = last_decision(gates, "slice")
+    if sl in ("approved", "auto-approved"):
+        return "approved"
+    if sl == "sent-back":
+        return "sent-back"
+    if (sdir / "report.md").is_file():
+        return "report"
+    if (sdir / "results.json").is_file():
+        return "verifying"
+    if (sdir / "frozen.json").is_file():
+        return "building"
+    if last_decision(gates, "dod") in ("approved", "auto-approved"):
+        return "dod-approved"
+    if (sdir / "dod.json").is_file():
+        return "dod-review"
+    if (sdir / "ready.md").is_file():
+        return "ready"
+    return "waiting"
+
+
+def tail(root: Path, rel: Optional[str]) -> Optional[str]:
+    if not rel:
+        return None
+    text = read_text(root / rel)
+    return None if text is None else "\n".join(text.splitlines()[-TAIL_LINES:])
+
+
+def rounds_of(root: Path, sdir: Path) -> List[Dict[str, Any]]:
+    out = []
+    for f in sorted(sdir.glob("results-*.json")):
+        m = re.match(r"results-(\d+)\.json$", f.name)
+        res = read_json(f, None)
+        if not m or not res:
+            continue
+        items = []
+        for it in res.get("items") or []:
+            st = it.get("status")
+            items.append({"item_id": it.get("id"), "status": st, "seconds": it.get("seconds"), "note": it.get("note"),
+                          "evidence_path": it.get("evidence"),
+                          # only what a person reads to see why: the end of a failing item's log
+                          "evidence_tail": tail(root, it.get("evidence")) if st not in ("pass", "manual") else None})
+        out.append({"round": int(m.group(1)), "at": res.get("at"), "items": items})
+    return out
+
+
+def titles_from_plan(planning: Optional[str]) -> Dict[str, str]:
+    """Slice titles from the planning folder's delivery plan (`### SL-01. Title`)."""
+    text = read_text(Path(planning) / "docs" / "deliverables" / "delivery-plan.md") if planning else None
+    return {m.group(1): m.group(2).strip() for m in re.finditer(r"^###\s+(SL-\d+)\.?\s+(.+)$", text or "", re.M)}
+
+
+def verdict_of(report: Optional[str]) -> Optional[str]:
+    m = re.search(r"\*\*Verdict:\s*(.+?)\*\*", report or "")
+    return m.group(1).strip() if m else None
+
+
+def payload(root: Path, sdir: Path, profile: Dict[str, Any], applied: List[str]) -> Dict[str, Any]:
+    gates = read_json(sdir / "gates.json", [])
+    dod = read_json(sdir / "dod.json", None)
+    frozen = (read_json(sdir / "frozen.json", {}) or {}).get("files") or {}
+    results = read_json(sdir / "results.json", None)
+    report = read_text(sdir / "report.md")
+    rounds = rounds_of(root, sdir)
+    sid = sdir.name
+    titles = titles_from_plan(profile.get("planningRoot"))
+    tag = f"{sid}-approved"
+    s: Dict[str, Any] = {
+        "slice_id": sid, "title": (dod or {}).get("title") or titles.get(sid), "state": state_of(sdir, gates),
+        "fix_rounds": max(0, len(rounds) - 1), "counts": (results or {}).get("counts") or {}, "gates": gates,
+        "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "code_commit": git("rev-parse", "--short", "HEAD"),
+        "planning_commit": (dod or {}).get("planningCommit") or profile.get("planningCommit"),
+        "git_tag": tag if git("tag", "-l", tag) == tag else None,
+        "verdict": verdict_of(report), "report_md": report, "amendments_md": read_text(sdir / "amendments.md"),
+        "ready_md": read_text(sdir / "ready.md"), "rounds": rounds, "applied_decisions": applied,
+    }
+    if dod:
+        s["dod_items"] = [{"item_id": it["id"], "kind": it.get("kind"), "statement": it.get("statement"),
+                           "source": it.get("source") or [], "check": it.get("check") or {},
+                           "test_checksums": {t: frozen.get(t) for t in ((it.get("check") or {}).get("tests") or [])}}
+                          for it in dod.get("items") or []]
+    order = [{"slice_id": x, "order_no": i + 1, "title": titles.get(x)} for i, x in enumerate(profile.get("sliceOrder") or [])]
+    return {"project_id": profile["elixaProjectId"], "order": order, "slice": s}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    ap.add_argument("slice_dir")
+    ap.add_argument("--pull", action="store_true")
+    ap.add_argument("--applied", default="")
+    ap.add_argument("--server", default="codeloom")
+    a = ap.parse_args()
+    root = Path.cwd()
+    sdir = (root / a.slice_dir).resolve()
+    profile = read_json(root / ".elixa" / "builder.json", None)
+    if not profile or not profile.get("elixaProjectId"):
+        sys.exit(json.dumps({"ok": False, "error": "no .elixa/builder.json with elixaProjectId here; run from the code folder"}))
+    client = Client(server_config(root, a.server), root)
+    try:
+        if a.pull:
+            out = client.call("codeloom_builder_get", {"project_id": profile["elixaProjectId"], "slice_id": sdir.name})
+            print(json.dumps({"ok": "error" not in out, "pending": out.get("pending", []), **({"error": out} if "error" in out else {})}))
+            return
+        applied = [x for x in a.applied.split(",") if x.strip()]
+        out = client.call("codeloom_builder_sync", payload(root, sdir, profile, applied))
+        print(json.dumps({"ok": "error" not in out, **out}))
+    finally:
+        client.close()
+
+
+if __name__ == "__main__":
+    main()
