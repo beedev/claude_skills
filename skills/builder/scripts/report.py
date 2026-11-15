@@ -16,6 +16,10 @@ from pathlib import Path
 
 
 def git(*args: str) -> str:
+    """Run git with args in the current folder and return its output, or "" when git fails or is missing.
+
+    args: the git arguments.
+    """
     try:
         return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -23,6 +27,11 @@ def git(*args: str) -> str:
 
 
 def main() -> None:
+    """Write report.md for one slice from results.json, the DoD, the gates and the amendments only.
+
+    Reads the command line: the slice folder. Failing items come first; the verdict says DONE only when every
+    automated item passes.
+    """
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     root = Path.cwd()

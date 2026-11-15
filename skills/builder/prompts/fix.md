@@ -6,6 +6,9 @@ evidence log in `epics/{{SLICE}}/evidence/`. Earlier rounds: `results-NN.json`.
 For each failing item: read its evidence, find the ROOT cause, fix the production code (or the setup steps' commands
 in dod.json if the environment, not the code, is wrong), and rerun that item's check command.
 
+- Code you change keeps its comments true: update the comment with the code, to
+  `{{SCRIPTS}}/../prompts/doc-standard.md`. A failing "documentation" item is fixed by writing the missing comments to
+  that standard, never by excluding files from the check.
 - **Never edit a frozen test** (frozen.json) and never weaken a check. A test that is wrong → append to
   `epics/{{SLICE}}/amendments.md` (item, problem, evidence, proposed change) and leave the item failing.
 - If an item failed the same way in the previous round, change approach; if you cannot name a different approach,

@@ -10,5 +10,6 @@ Report a problem for each of these, with the item id or the missing source id:
 3. An item outside the slice's scope (its story belongs to a later slice).
 4. A check that contradicts ready.md (e.g. assumes a decision ready.md did not take).
 5. A statement a developer could not act on (vague: "works well", "is secure").
+6. No engineering item "documentation" whose check is `python3 scripts/doc_check.py` (always a blocker).
 
 Answer JSON: `{"pass": <true if no blocker or major>, "issues": [{"severity": "blocker|major|minor", "item": "...", "problem": "...", "fix": "..."}]}`.

@@ -17,6 +17,11 @@ from pathlib import Path
 
 
 def main() -> None:
+    """Record the sha256 of every test file the slice's DoD names (plus extra paths given) in frozen.json.
+
+    Reads the command line: the slice folder, then optional extra files. Keeps the history of earlier freezes, so a
+    refreeze after an approved amendment is visible.
+    """
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     root = Path.cwd()

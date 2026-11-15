@@ -27,10 +27,19 @@ TAIL = 60
 
 
 def sha(path: Path) -> str:
+    """Return the sha256 of a file as hex, or "missing" when it does not exist.
+
+    path: the file to fingerprint (a frozen test, compared with frozen.json to catch an edited test).
+    """
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
 
 
 def run(cmd: str, cwd: Path, timeout: int, log: Path) -> tuple[int, float, str]:
+    """Run one check command and return (exit code, seconds taken, the last lines of its output).
+
+    cmd: the shell command from dod.json. cwd: the folder it runs in. timeout: seconds before the whole process
+    group is killed (the code is then 124). log: the evidence file; the command and all its output are written there.
+    """
     start = time.monotonic()
     with open(log, "w") as out:
         out.write(f"$ {cmd}\n(cwd {cwd})\n\n")
@@ -50,6 +59,11 @@ def run(cmd: str, cwd: Path, timeout: int, log: Path) -> tuple[int, float, str]:
 
 
 def main() -> None:
+    """Run every item of one slice's DoD, write results.json, results-NN.json and the evidence logs.
+
+    Takes the slice folder from the command line. Exits 0 only when every automated item passes; prints the counts
+    as one JSON line. Setup steps run first and teardown steps always run last.
+    """
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     root = Path.cwd()

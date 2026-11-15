@@ -7,6 +7,10 @@ documents they cite (API files, ADRs, architecture) for the shape the code must 
 
 - Write the production code that makes those items' checks pass. Follow the stack and structure already in the code
   folder; keep it simple and readable; no speculative features beyond the slice.
+- **Document as you write**, to `{{SCRIPTS}}/../prompts/doc-standard.md` (read it first): every class and every
+  method you add or change gets a SEDFP comment — what it is for, every parameter, what it returns, what it throws and
+  when, and the planning id (story, AT, ADR, NFR) that decides a rule. Before committing run
+  `python3 scripts/doc_check.py` from the code folder root: no problem may be left in a file you touched.
 - **You may not edit any file listed in frozen.json.** If a frozen test looks wrong, do not work around it: append the
   case to `epics/{{SLICE}}/amendments.md` (item, what is wrong, evidence, proposed change) and build to the DoD as written.
 - No secrets in the repository: local-only test credentials go in a `.env.example` or the compose file, clearly marked.

@@ -31,6 +31,10 @@ TAIL_LINES = 40
 
 
 def git(*args: str) -> str:
+    """Run git with args in the current folder and return its output, or "" when git fails or is missing.
+
+    args: the git arguments, e.g. ("rev-parse", "HEAD").
+    """
     try:
         return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -38,6 +42,10 @@ def git(*args: str) -> str:
 
 
 def read_json(p: Path, default: Any) -> Any:
+    """Return the parsed JSON of file p, or default when it is missing or not valid JSON.
+
+    p: the file. default: what to return instead (None, [] or {} as the caller needs).
+    """
     try:
         return json.loads(p.read_text())
     except (OSError, ValueError):
@@ -45,6 +53,10 @@ def read_json(p: Path, default: Any) -> Any:
 
 
 def read_text(p: Path) -> Optional[str]:
+    """Return the text of file p, or None when it cannot be read.
+
+    p: the file (a report, the amendments, the ready check).
+    """
     try:
         return p.read_text(errors="replace")
     except OSError:
@@ -52,6 +64,10 @@ def read_text(p: Path) -> Optional[str]:
 
 
 def last_decision(gates: List[Dict[str, Any]], gate: str) -> Optional[str]:
+    """Return the latest decision recorded for one gate, or None when the gate has none.
+
+    gates: the entries of gates.json, oldest first. gate: the gate name (dod, slice, amendment:A-1, ...).
+    """
     for g in reversed(gates):
         if g.get("gate") == gate:
             return str(g.get("decision") or "")
@@ -59,7 +75,11 @@ def last_decision(gates: List[Dict[str, Any]], gate: str) -> Optional[str]:
 
 
 def state_of(sdir: Path, gates: List[Dict[str, Any]]) -> str:
-    """The furthest step the files show. A slice sent back is building again until its next report."""
+    """Return the slice's state: the furthest step its files show (waiting, ready, dod-review, ... approved).
+
+    sdir: the slice folder. gates: the entries of gates.json. A slice sent back is building again until its next
+    report; the state never comes from what an agent says, only from which files and gate decisions exist.
+    """
     sl = last_decision(gates, "slice")
     if sl in ("approved", "auto-approved"):
         return "approved"
@@ -81,6 +101,10 @@ def state_of(sdir: Path, gates: List[Dict[str, Any]]) -> str:
 
 
 def tail(root: Path, rel: Optional[str]) -> Optional[str]:
+    """Return the last lines of an evidence log, or None when there is no log or it cannot be read.
+
+    root: the code folder. rel: the log's path relative to it, as results.json records it (may be None).
+    """
     if not rel:
         return None
     text = read_text(root / rel)
@@ -88,6 +112,11 @@ def tail(root: Path, rel: Optional[str]) -> Optional[str]:
 
 
 def rounds_of(root: Path, sdir: Path) -> List[Dict[str, Any]]:
+    """Return one entry per check round (results-NN.json), oldest first, as Elixa stores rounds.
+
+    root: the code folder. sdir: the slice folder. Each round holds every item's status, time and note; only items
+    that did not pass carry the end of their evidence log, which is what a person reads to see why.
+    """
     out = []
     for f in sorted(sdir.glob("results-*.json")):
         m = re.match(r"results-(\d+)\.json$", f.name)
@@ -106,17 +135,30 @@ def rounds_of(root: Path, sdir: Path) -> List[Dict[str, Any]]:
 
 
 def titles_from_plan(planning: Optional[str]) -> Dict[str, str]:
-    """Slice titles from the planning folder's delivery plan (`### SL-01. Title`)."""
+    """Return the slice titles, {slice id: title}, from the planning folder's delivery plan (`### SL-01. Title`).
+
+    planning: the planning folder, or None (then the answer is empty).
+    """
     text = read_text(Path(planning) / "docs" / "deliverables" / "delivery-plan.md") if planning else None
     return {m.group(1): m.group(2).strip() for m in re.finditer(r"^###\s+(SL-\d+)\.?\s+(.+)$", text or "", re.M)}
 
 
 def verdict_of(report: Optional[str]) -> Optional[str]:
+    """Return the verdict line of a report (the text in **Verdict: ...**), or None when there is none.
+
+    report: the text of report.md, or None.
+    """
     m = re.search(r"\*\*Verdict:\s*(.+?)\*\*", report or "")
     return m.group(1).strip() if m else None
 
 
 def payload(root: Path, sdir: Path, profile: Dict[str, Any], applied: List[str]) -> Dict[str, Any]:
+    """Return the sync message for Elixa: the build order and one slice as its files say it is.
+
+    root: the code folder. sdir: the slice folder. profile: .elixa/builder.json. applied: ids of people's
+    decisions this run has applied, so Elixa marks them applied. Nothing is invented: every field comes from a file
+    or from git.
+    """
     gates = read_json(sdir / "gates.json", [])
     dod = read_json(sdir / "dod.json", None)
     frozen = (read_json(sdir / "frozen.json", {}) or {}).get("files") or {}
@@ -145,6 +187,11 @@ def payload(root: Path, sdir: Path, profile: Dict[str, Any], applied: List[str])
 
 
 def main() -> None:
+    """Send the slice to Elixa (or, with --pull, read people's pending decisions) and print the answer as JSON.
+
+    Reads the command line: the slice folder, --pull, --applied id,id and --server (the MCP server's name).
+    Exits with a JSON error when the folder has no .elixa/builder.json.
+    """
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("slice_dir")
     ap.add_argument("--pull", action="store_true")

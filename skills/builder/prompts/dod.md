@@ -13,8 +13,13 @@ item names the check that proves it. Build it from the planner's documents; do n
 | permission | the slice's "Who may do what, and what is refused" | one allowed and one refused call per rule |
 | contract | the API operations the slice names, in `docs/deliverables/api/*.yaml` | a contract test against the OpenAPI file |
 | nfr / security | NFR criteria (`docs/deliverables/nfr-baseline.md`) and threats (`docs/deliverables/threat-model.md`) the slice touches | the criterion's own verification, a test or a scan |
-| engineering | build, unit tests, no secrets in the repository, dependency scan | commands |
+| engineering | build, unit tests, no secrets in the repository, dependency scan, **documentation** | commands; documentation is always `python3 scripts/doc_check.py` |
 | manual | only what a machine cannot judge | `{"type": "manual", "how": "what a person looks at"}` |
+
+**Always include** one engineering item "Every class and method of the production code is documented to the
+builder's documentation standard (what it is for, every input, the output, the failures)", check
+`{"type": "command", "run": "python3 scripts/doc_check.py", "tests": []}`. It is checked for the whole code folder,
+not only this slice's files: earlier slices' code must stay documented too.
 
 Keep the slice's scope: an acceptance case whose story is in a LATER slice is not in this DoD. Where an acceptance case
 needs behaviour the slice does not build yet (e.g. real promotion rules), say which part this slice proves.

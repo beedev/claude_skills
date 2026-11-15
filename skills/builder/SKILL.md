@@ -12,7 +12,9 @@ never edits the planning folder.
 `SKILL_DIR` = the real folder of this file. Scripts in `SKILL_DIR/scripts` (run with `python3`, from the code folder):
 `check.py` (runs every DoD check, writes results and evidence), `freeze.py` (freezes test files), `report.py`
 (builds the report from results), `elixa_sync.py` (sends the slice to Elixa as the files say it is, and reads
-back people's gate decisions). They are the only judges of "done": never claim a check passes, run it.
+back people's gate decisions), `doc_check.py` (is every class and method of the production code documented; it is
+copied into the code folder so the project's own pipeline runs it too), `same_code.py` (proves a change touched
+comments only). They are the only judges of "done": never claim a check passes, run it.
 
 **Elixa shows the build.** After every step below (and after every gate entry), run
 `cd <code> && python3 SKILL_DIR/scripts/elixa_sync.py epics/<SL-id>`. Its answer lists `pending_decisions`: what
@@ -24,6 +26,11 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
 - **Tests are written by a different agent from the one that writes the code**, before the code, and then frozen.
   No agent may edit a frozen test. A test that is wrong becomes a **DoD amendment** (`<slice>/amendments.md`: item,
   problem, evidence, proposed change) for a person; only after approval is it changed and refrozen.
+- **The code is documented as it is written.** Every class and every method of the production code carries a
+  comment to `prompts/doc-standard.md` (SEDFP: what it is for, every input, the output, the failures, the rule and
+  its planning id). Every DoD has the item "documentation" whose check is `python3 scripts/doc_check.py`; a
+  slice with undocumented code is not done. Every agent that writes code gets the standard by path. Test code is
+  not checked (it is frozen; its names and assertions are its documentation).
 - **Every DoD item has a check** (a command whose exit code decides, or `manual` with how a person checks it).
 - **Fix rounds: at most 5.** Stop earlier when the same item fails twice in a row with the same error and the fixer
   cannot name a different approach, or when the failure is not the code's fault (a wrong test → amendment; a missing
@@ -68,7 +75,7 @@ paths], how?}}]}`. Checks run from the code folder root.
 1. Ask for (or take from the request) the planning folder, the code folder and the slice order. Read the planning
    folder's `.elixa/planner.json` (elixaProjectId) and `docs/deliverables/delivery-plan.md` (the slices).
 2. Create the code folder if missing: `git init -b main`, a README naming the planning folder and its commit
-   (`git -C <planning> rev-parse HEAD`), `.gitignore`, `.elixa/builder.json`. Commit.
+   (`git -C <planning> rev-parse HEAD`), `.gitignore`, `.elixa/builder.json`, and `scripts/doc_check.py` (copied from `SKILL_DIR/scripts`). Commit.
 
 ## /builder slice <SL-id> [auto-approve] [by "<name>"]
 
@@ -78,7 +85,9 @@ folder, absolute), `{{CODE}}` (code folder, absolute), `{{SLICE}}`, `{{SCRIPTS}}
 build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Keep your own context small: you orchestrate, the agents work.
 
 0. **Branch, decisions, resume.** In the code folder: `git checkout -b build/<SL-id>` (or switch to it if it
-   exists). Pull and apply people's decisions (above). Then **resume**: skip every step whose result is already in
+   exists). Copy `SKILL_DIR/scripts/doc_check.py` to `<code>/scripts/doc_check.py` when it is missing or differs
+   (commit "builder: documentation check"); if the code folder has a pipeline gate script (e.g. `scripts/ci-gate.sh`)
+   it runs the documentation check too. Pull and apply people's decisions (above). Then **resume**: skip every step whose result is already in
    the files and whose gate is decided — ready.md with gate `ready` → skip 1; gate `dod` approved → skip 2;
    frozen.json → skip 3; a story whose commit `<SL-id> <story>:` exists → skip it in 4. A slice whose last report
    is NOT DONE starts again at 5 (verify), with fix rounds counted from results-NN.json. A slice already approved
@@ -94,7 +103,8 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
    fail (an item that already passes is flagged in its report). Then `python3 SKILL_DIR/scripts/freeze.py <slice>`.
    Commit ("tests frozen").
 4. **Build** — for each story of the slice in dependency order, a NEW agent with `prompts/build-story.md` (the
-   story id, the DoD items it serves, the frozen test files it must make pass; it may not edit them). Commit per story.
+   story id, the DoD items it serves, the frozen test files it must make pass; it may not edit them; and
+   `SKILL_DIR/prompts/doc-standard.md`). Commit per story.
 5. **Verify and fix** — run `python3 SKILL_DIR/scripts/check.py <slice>`. If all automated items pass, go to 6.
    Otherwise a NEW agent with `prompts/fix.md` gets the failing items and their evidence logs; then check again.
    Up to 5 fix rounds, with the stop rules above. Commit after each round.
