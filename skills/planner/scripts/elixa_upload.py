@@ -285,6 +285,13 @@ def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) 
             # a reused deliverable's missing file was never made by the run that made it: say so, it is not a failure
             key = "never_made" if (k == "missing" and d.get("decision") == "reuse") else k
             total[key] += [f"{d['id']}: {x if isinstance(x, str) else x.get('path')}" for x in rep[k]]
+    # the data model is an input, not a deliverable, yet chat must read it (Elixa's chat set, Tier A): send it too
+    paths = json.loads(prof.read_text()).get("paths", {}) if prof.is_file() else {}
+    model = paths.get("dataModel")
+    if model and (root / model).is_file():
+        rep = upload_outputs(client, root, run_id, "input-data-model", [model])
+        total["sent"] += len(rep["sent"])
+        total["refused"] += [f"input-data-model: {x if isinstance(x, str) else x.get('path')}" for x in rep["refused"]]
     total["ok"] = not (total["missing"] or total["mismatch"] or total["refused"])
     return total
 
