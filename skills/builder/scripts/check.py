@@ -2,11 +2,15 @@
 """Run every check of a slice's definition of done and record the evidence. A script, not an agent, decides
 "done" (lesson L3 in Elixa's docs/planner/BUILDER-DESIGN.md: an agent's claim is not evidence).
 
-    check.py <slice-dir>            e.g. check.py epics/SL-01      (run from the code repository root)
+    check.py <slice-dir> [--no-regression]     e.g. check.py epics/SL-02      (run from the code repository root)
 
 Reads <slice-dir>/dod.json and <slice-dir>/frozen.json. Writes <slice-dir>/results.json (latest), a numbered copy
 results-<n>.json (the history the report counts rounds from) and one evidence log per item in <slice-dir>/evidence/.
 Prints one JSON line with the counts; exits 0 only when every automated item passes.
+
+Regression (sprint mode): every automated item of every APPROVED earlier slice (epics/*/gates.json, last `slice`
+decision approved) runs again after this slice's own items, under its own frozen tests. A slice is done only when its
+own items pass AND nothing earlier broke. Results go to `regression` in results.json; --no-regression skips them.
 
 Frozen tests: a test file whose sha256 differs from frozen.json fails every item that names it, as "tampered".
 Only a person-approved DoD amendment may change a frozen test (the amendment refreezes it).
@@ -58,16 +62,84 @@ def run(cmd: str, cwd: Path, timeout: int, log: Path) -> tuple[int, float, str]:
     return code, round(took, 1), tail
 
 
+def approved_slices(root: Path, current: Path) -> list:
+    """Return the folders of the slices approved before this one (last `slice` gate approved), in name order.
+
+    root: the code folder. current: this slice's folder (never included).
+    """
+    out = []
+    for g in sorted((root / "epics").glob("*/gates.json")):
+        sdir = g.parent.resolve()
+        if sdir == current:
+            continue
+        try:
+            gates = json.loads(g.read_text())
+        except ValueError:
+            continue
+        last = next((x for x in reversed(gates) if x.get("gate") == "slice"), None)
+        if last and last.get("decision") in ("approved", "auto-approved") and (sdir / "dod.json").is_file():
+            out.append(sdir)
+    return out
+
+
+def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) -> list:
+    """Run every automated item of every approved earlier slice again and return their results.
+
+    root: the code folder. sdir: this slice's folder. ev: this slice's evidence folder. dod: this slice's DoD (its
+    setup has already run; an earlier slice's setup step with a different command runs first). setup_failed: the
+    reason this slice's setup failed, if it did (then the earlier items are reported blocked).
+    Each earlier slice is judged under its own frozen.json, so a test it froze cannot be changed silently either.
+    """
+    out = []
+    mine = {s.get("run") for s in dod.get("setup") or []}
+    for prev in approved_slices(root, sdir):
+        pdod = json.loads((prev / "dod.json").read_text())
+        pfrozen_file = prev / "frozen.json"
+        pfrozen = json.loads(pfrozen_file.read_text()).get("files", {}) if pfrozen_file.is_file() else {}
+        ptampered = {f for f, h in pfrozen.items() if sha(root / f) != h}
+        blocked = setup_failed
+        for i, step in enumerate(pdod.get("setup") or []):
+            if blocked or step.get("run") in mine:
+                continue
+            code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
+                             ev / f"regression-{prev.name}-setup-{i + 1}.log")
+            if code != 0:
+                blocked = f"{prev.name} setup step {i + 1} failed (exit {code})"
+        for item in pdod.get("items") or []:
+            chk = item.get("check") or {}
+            if chk.get("type") == "manual":
+                continue                     # a person accepted it when that slice was approved
+            rec = {"slice": prev.name, "id": item["id"], "statement": item.get("statement"),
+                   "evidence": str((ev / f"regression-{prev.name}-{item['id']}.log").relative_to(root))}
+            names = set(chk.get("tests") or [])
+            if names & ptampered:
+                rec.update(status="tampered", note=f"frozen test of {prev.name} changed: {sorted(names & ptampered)}")
+            elif blocked:
+                rec.update(status="blocked", note=blocked)
+            elif not chk.get("run"):
+                rec.update(status="fail", note="no check command")
+            else:
+                code, took, tail = run(chk["run"], root / chk.get("cwd", "."), int(chk.get("timeoutSec", 600)),
+                                       ev / f"regression-{prev.name}-{item['id']}.log")
+                rec.update(status="pass" if code == 0 else "fail", exit=code, seconds=took)
+                if code != 0:
+                    rec["tail"] = tail[-1500:]
+            out.append(rec)
+    return out
+
+
 def main() -> None:
     """Run every item of one slice's DoD, write results.json, results-NN.json and the evidence logs.
 
     Takes the slice folder from the command line. Exits 0 only when every automated item passes; prints the counts
     as one JSON line. Setup steps run first and teardown steps always run last.
     """
-    if len(sys.argv) != 2:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) != 1:
         sys.exit(__doc__)
     root = Path.cwd()
-    sdir = (root / sys.argv[1]).resolve()
+    sdir = (root / args[0]).resolve()
+    regression_on = "--no-regression" not in sys.argv
     dod = json.loads((sdir / "dod.json").read_text())
     frozen_file = sdir / "frozen.json"
     frozen = json.loads(frozen_file.read_text()).get("files", {}) if frozen_file.is_file() else {}
@@ -104,6 +176,8 @@ def main() -> None:
                 rec["tail"] = tail[-1500:]
         results.append(rec)
 
+    regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on else []
+
     for i, step in enumerate(dod.get("teardown") or []):
         run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_teardown-{i + 1}.log")
 
@@ -111,13 +185,17 @@ def main() -> None:
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     history = sorted(sdir.glob("results-*.json"))
+    reg_counts: dict = {}
+    for r in regression:
+        reg_counts[r["status"]] = reg_counts.get(r["status"], 0) + 1
     out = {"slice": dod.get("slice"), "round": len(history) + 1, "at": datetime.now().isoformat(timespec="seconds"),
-           "counts": counts, "setup_failed": setup_failed, "tampered": sorted(tampered), "items": results}
+           "counts": counts, "setup_failed": setup_failed, "tampered": sorted(tampered), "items": results,
+           "regression": regression, "regression_counts": reg_counts}
     (sdir / "results.json").write_text(json.dumps(out, indent=1))
     (sdir / f"results-{out['round']:02d}.json").write_text(json.dumps(out, indent=1))
-    automated_ok = all(r["status"] in ("pass", "manual") for r in results)
-    print(json.dumps({"round": out["round"], "counts": counts, "setup_failed": setup_failed,
-                      "all_automated_pass": automated_ok}))
+    automated_ok = all(r["status"] in ("pass", "manual") for r in results + regression)
+    print(json.dumps({"round": out["round"], "counts": counts, "regression_counts": reg_counts,
+                      "setup_failed": setup_failed, "all_automated_pass": automated_ok}))
     sys.exit(0 if automated_ok else 1)
 
 

@@ -19,3 +19,9 @@ read only): acceptance cases, API files, NFR and threat entries.
 5. Commit: `git add -A && git commit -m "{{SLICE}}: tests and checks, before the code"`.
 
 Return: tests written per item, the first check.py counts, and any item that passed before the code with the reason.
+
+- **Versions and libraries**: use the versions in `{{PLANNING}}/.elixa/stack.json` and the identity in
+  `{{PLANNING}}/.elixa/engineering.json` (base package, groupId); never choose either from memory. If the Context7 MCP
+  tools are available, look up any library API you are not sure of at that version (resolve the library id, then
+  query its docs); send only library names and questions, never this project's code or data. If they are not
+  available, say so in your answer. Follow `{{SCRIPTS}}/../reference/<stack>.md` for the structure of the code.

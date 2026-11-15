@@ -14,7 +14,8 @@ never edits the planning folder.
 (builds the report from results), `elixa_sync.py` (sends the slice to Elixa as the files say it is, and reads
 back people's gate decisions), `doc_check.py` (is every class and method of the production code documented; it is
 copied into the code folder so the project's own pipeline runs it too), `same_code.py` (proves a change touched
-comments only). They are the only judges of "done": never claim a check passes, run it.
+comments only), `stack_check.py` (is every chosen version supported, current and free of serious advisories, from
+live sources), `eng_check.py` (does the code carry the organisation's identity: base package, groupId). They are the only judges of "done": never claim a check passes, run it.
 
 **Elixa shows the build.** After every step below (and after every gate entry), run
 `cd <code> && python3 SKILL_DIR/scripts/elixa_sync.py epics/<SL-id>`. Its answer lists `pending_decisions`: what
@@ -31,6 +32,16 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
   its planning id). Every DoD has the item "documentation" whose check is `python3 scripts/doc_check.py`; a
   slice with undocumented code is not done. Every agent that writes code gets the standard by path. Test code is
   not checked (it is frozen; its names and assertions are its documentation).
+- **Versions and identity are inputs, never an agent's memory.** The planning folder holds `.elixa/stack.json` (every
+  component and its version, with why; defaults from `SKILL_DIR/stacks/<stack>.json`) and `.elixa/engineering.json`
+  (base package, groupId, conventions). `stack_check.py` judges the versions live; `eng_check.py` judges the code.
+  A version change after code exists is an amendment.
+- **Library docs at the right version.** Agents that write code look up any library API they are not sure of at
+  the manifest's version with Context7 when its tools are available (`resolve-library-id`, then the docs query),
+  sending only library names and questions, never the project's code or data. Without Context7 they say so.
+- **Sprints: nothing earlier may break.** A slice belongs to a sprint (`/builder slice SL-nn sprint S-nn`, recorded
+  in `<slice>/sprint.json`; default: the slice number). `check.py` re-runs every automated item of every approved
+  earlier slice (regression); a slice is done only when its own items pass and no earlier check broke.
 - **Every DoD item has a check** (a command whose exit code decides, or `manual` with how a person checks it).
 - **Fix rounds: at most 5.** Stop earlier when the same item fails twice in a row with the same error and the fixer
   cannot name a different approach, or when the failure is not the code's fault (a wrong test → amendment; a missing
@@ -87,12 +98,17 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
 0. **Branch, decisions, resume.** In the code folder: `git checkout -b build/<SL-id>` (or switch to it if it
    exists). Copy `SKILL_DIR/scripts/doc_check.py` to `<code>/scripts/doc_check.py` when it is missing or differs
    (commit "builder: documentation check"); if the code folder has a pipeline gate script (e.g. `scripts/ci-gate.sh`)
-   it runs the documentation check too. Pull and apply people's decisions (above). Then **resume**: skip every step whose result is already in
+   it runs the documentation check too; copy `eng_check.py` the same way. Pull and apply people's decisions (above). Then **resume**: skip every step whose result is already in
    the files and whose gate is decided — ready.md with gate `ready` → skip 1; gate `dod` approved → skip 2;
    frozen.json → skip 3; a story whose commit `<SL-id> <story>:` exists → skip it in 4. A slice whose last report
    is NOT DONE starts again at 5 (verify), with fix rounds counted from results-NN.json. A slice already approved
    only syncs and says so.
-1. **Ready** — agent with `prompts/ready.md`. Output `<slice>/ready.md`. If it lists a blocker that is not
+1. **Ready** — first run `python3 SKILL_DIR/scripts/stack_check.py <planning>/.elixa/stack.json` (FAIL: a version is
+   out of support or vulnerable: stop and raise it as an amendment; UNKNOWN: note it; missing manifest: create it with
+   `--init SKILL_DIR/stacks/<stack>.json`, with auto-approve accept the defaults) and confirm
+   `<planning>/.elixa/engineering.json` names a basePackage (missing: ask; with auto-approve stop, identity is a
+   person's call). Write `<slice>/sprint.json` `{"sprint": "S-nn", "slice": "SL-nn", "started": "<date>"}`.
+   Then the agent with `prompts/ready.md`. Output `<slice>/ready.md`. If it lists a blocker that is not
    answered by a stated default: without auto-approve, stop and ask; with auto-approve, accept the default, record
    the gate `ready` in gates.json with the accepted defaults in `note`.
 2. **DoD** — agent with `prompts/dod.md` writes `dod.json` and `dod.md`. Then a DIFFERENT agent with

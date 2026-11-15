@@ -11,6 +11,11 @@ documents they cite (API files, ADRs, architecture) for the shape the code must 
   method you add or change gets a SEDFP comment — what it is for, every parameter, what it returns, what it throws and
   when, and the planning id (story, AT, ADR, NFR) that decides a rule. Before committing run
   `python3 scripts/doc_check.py` from the code folder root: no problem may be left in a file you touched.
+- **Versions and libraries**: use the versions in `{{PLANNING}}/.elixa/stack.json` and the identity in
+  `{{PLANNING}}/.elixa/engineering.json` (base package, groupId); never choose either from memory. If the Context7 MCP
+  tools are available, look up any library API you are not sure of at that version (resolve the library id, then
+  query its docs); send only library names and questions, never this project's code or data. If they are not
+  available, say so in your answer. Follow `{{SCRIPTS}}/../reference/<stack>.md` for the structure of the code.
 - **You may not edit any file listed in frozen.json.** If a frozen test looks wrong, do not work around it: append the
   case to `epics/{{SLICE}}/amendments.md` (item, what is wrong, evidence, proposed change) and build to the DoD as written.
 - No secrets in the repository: local-only test credentials go in a `.env.example` or the compose file, clearly marked.

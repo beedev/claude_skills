@@ -21,6 +21,12 @@ builder's documentation standard (what it is for, every input, the output, the f
 `{"type": "command", "run": "python3 scripts/doc_check.py", "tests": []}`. It is checked for the whole code folder,
 not only this slice's files: earlier slices' code must stay documented too.
 
+**Always include** two more engineering items: "The code carries the organisation's identity (base package,
+groupId) from the engineering profile", check `{"type": "command", "run": "python3 scripts/eng_check.py
+{{PLANNING}}/.elixa/engineering.json .", "tests": []}`; and "Every chosen version is supported and free of serious
+advisories", check `{"type": "command", "run": "python3 {{SCRIPTS}}/stack_check.py {{PLANNING}}/.elixa/stack.json",
+"tests": []}`. Earlier slices' items are NOT repeated here: check.py re-runs them by itself (regression).
+
 Keep the slice's scope: an acceptance case whose story is in a LATER slice is not in this DoD. Where an acceptance case
 needs behaviour the slice does not build yet (e.g. real promotion rules), say which part this slice proves.
 

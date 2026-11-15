@@ -45,8 +45,12 @@ def main() -> None:
     counts = res.get("counts", {})
     failing = [r for r in res["items"] if r["status"] not in ("pass", "manual")]
     manual = [r for r in res["items"] if r["status"] == "manual"]
-    if failing:
-        verdict = f"NOT DONE: {len(failing)} of {len(res['items'])} items do not pass"
+    regression = res.get("regression") or []
+    broke = [r for r in regression if r["status"] not in ("pass", "manual")]
+    if failing or broke:
+        parts = [f"{len(failing)} of {len(res['items'])} items do not pass"] if failing else []
+        parts += [f"{len(broke)} check{'s' if len(broke) != 1 else ''} of earlier slices broke"] if broke else []
+        verdict = "NOT DONE: " + "; ".join(parts)
     elif manual:
         verdict = f"DONE, with {len(manual)} manual item(s) for a person to tick"
     else:
@@ -65,6 +69,15 @@ def main() -> None:
             L += [f"- **{r['id']}** ({r['status']}): {r.get('statement', '')}", f"  - {r.get('note') or ''} evidence: `{r['evidence']}`"]
             if r.get("tail"):
                 L += ["  ```", *["  " + x for x in r["tail"].splitlines()[-12:]], "  ```"]
+        L.append("")
+    if regression:
+        rc = res.get("regression_counts") or {}
+        L += ["## Earlier slices still pass (regression)", "",
+              f"Every automated check of the slices approved before this one ran again: "
+              + ", ".join(f"{k} {v}" for k, v in sorted(rc.items())) + ".", ""]
+        for r in broke:
+            L += [f"- **{r['slice']} {r['id']}** ({r['status']}): {r.get('statement', '')}",
+                  f"  - {r.get('note') or ''} evidence: `{r['evidence']}`"]
         L.append("")
     L += ["## Definition of done", "", "| id | kind | statement | source | check | result |", "|---|---|---|---|---|---|"]
     for it in dod["items"]:
