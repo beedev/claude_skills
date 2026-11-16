@@ -9,6 +9,8 @@ each token of the DESIGN.md → the custom property and where it is used; anythi
 not define, with the value chosen and marked ASSUMED. When no DESIGN.md is supplied: use a plain neutral set
 (system font, one accent colour, 4-pixel spacing scale), and the start screen shows a banner "Design system assumed:
 no DESIGN.md was supplied", so nobody mistakes it for the brand.
+Assets the design system names (a logo, icons) are copied from where DESIGN.md says they are into prototype-generated/assets/
+and used as DESIGN.md says (the logo's size and place in the app bar).
 Never send the requirements or screens to an outside service (no Stitch, no hosted generators): build locally.
 
 Work persona first; screens come last:
@@ -19,5 +21,5 @@ Work persona first; screens come last:
 5. **View-as switch.** A persona selector in the prototype bar. Switching persona changes the navigation, the actions available, and shows the refused states ("Authors can't approve their own changes", read-only views, masked values).
 6. **NFR criteria screen (always).** A screen "Non-functional criteria" reachable from every page. It lists each NFR from nfr-baseline.json: the criterion, the value, supplied or ASSUMED (clearly badged), how it's verified, and the possible changes with their effect, so the client can see and challenge what we assumed. If the stories supplied no NFRs at all, the screen opens with "None were supplied; these are our assumptions" and the questions to confirm.
 7. **Traceability.** prototype-generated/TRACE.md: story id → screens/routes → state shown; persona → journeys → routes. Every Must story appears; a story that can't be shown says why.
-8. Verify: node --check every script; a link audit (every route reachable from the start screen; no dead links); render each screen with headless Chrome (command in prototype/BUILD-GUIDE.md) and Read them; recompute every money figure.
+8. Verify: node --check every script; a link audit (every route reachable from the start screen; no dead links); render each screen with headless Chrome (the command in prototype/BUILD-GUIDE.md when it exists; otherwise `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars --window-size=1440,900 --screenshot=<png> file://<path>#<route>`) and Read them; recompute every money figure.
 Plain, short UI copy (SEDFP for labels: plain words, no jargon). WCAG 2.1 AA contrast; visible focus.

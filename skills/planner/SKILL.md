@@ -77,7 +77,7 @@ A server added during this session is only visible in a NEW Claude Code session.
 ## /planner plan [options]
 
 Options (all optional, from the person's words): `stage requirements` or `stage foundation` (design 17.3: then
-`select.deliverables` = `catalog.stages[stage]`; without a stage everything is planned, the complete-feature way),
+`select.deliverables` = `catalog.stages[stage]` and `select.stage` = the stage; without a stage everything is planned, the complete-feature way),
 stories source (`jira-export:<file>`, `excel:<file>`), a supplied data
 model, design docs, an NFR file, `skipFigma`, select phases or
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.

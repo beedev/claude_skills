@@ -11,3 +11,9 @@ Return: coverage numbers by priority, the gap counts (prototype, data model, pro
 With RS present: build_traceability.py and {{SCRIPTS}}/build_register.py must take RS as the requirement rows (prototype coverage from docs/analysis/req-coverage.json, model support from data-model-vs-prototype.json, architecture support from architecture-review.json). Add a column "Customer Excel" with the XR/NR ids each story traces to (from requirements-validation.json). Excel needs missing from the stories go on their own register sheet, "Excel gaps"; the gaps from docs/analysis/nfr-persona-gaps.json go on a sheet "Non-functional and persona gaps" (with the proposed story text). Adapt the SCRIPTS (keeping the current XR-based path working when RS is absent), re-run them, and keep their self-checks.
 
 **Inputs.** Use the sources resolved in {{RUNS}}/{{DATE}}/inputs.json (supplied requirement stories, data model and architecture constraints supersede the defaults).
+
+**A new project.** If docs/analysis/build_traceability.py does not exist yet, write it first: it builds the same two
+outputs from the requirement sets that exist (requirements-excel.json, requirements-documents.json, stories.json,
+requirements-personas.json), and records "not yet" in the prototype, data model and architecture columns when those
+analyses do not exist. Stories from documents (DR/DN) are reference requirements like RS. The register carries each
+story's `questions` and its `assumed` criteria unchanged (build_register.py passes them through).

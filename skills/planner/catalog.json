@@ -26,6 +26,12 @@
    "argument": "reqSource"
   },
   {
+   "id": "requirement-documents",
+   "title": "Requirement documents",
+   "detect": "reqDocs in the request: the customer's Word, PDF or Markdown documents (briefs, designs, specifications)",
+   "argument": "reqDocs"
+  },
+  {
    "id": "data-model",
    "title": "Data model",
    "detect": "dataModel (supplied) or {{DATA_MODEL}} (default)",
@@ -135,6 +141,32 @@
    "reads": []
   },
   {
+   "id": "stories-from-documents",
+   "title": "Requirements from the customer's documents",
+   "purpose": "Every need in the customer's documents as a numbered story with its source, assumed criteria marked, open questions linked, and a two-way coverage check.",
+   "prompt": "stories-from-documents.md",
+   "needs": [
+    "requirement-documents"
+   ],
+   "needsAny": [],
+   "after": [],
+   "review": "analysis:stories-from-documents",
+   "outputs": [
+    "docs/analysis/requirements-documents.md",
+    "docs/analysis/requirements-documents.json",
+    "docs/analysis/requirements-documents-coverage.md"
+   ],
+   "readers": [
+    "BA",
+    "Client"
+   ],
+   "default": true,
+   "phase": "inputs",
+   "shortTitle": "Stories from documents",
+   "reads": [],
+   "providesInput": "requirements-stories"
+  },
+  {
    "id": "requirements-validation",
    "title": "Stories validated against the customer Excel",
    "purpose": "Which customer needs the stories miss, what they add, where they conflict.",
@@ -226,7 +258,8 @@
    ],
    "after": [
     "requirements-intake",
-    "excel-stories"
+    "excel-stories",
+    "stories-from-documents"
    ],
    "review": "analysis:nfr-persona-check",
    "outputs": [
@@ -369,7 +402,8 @@
    "after": [
     "requirements-intake",
     "nfr-persona-check",
-    "nfr-baseline"
+    "nfr-baseline",
+    "stories-from-documents"
    ],
    "review": "prototype-generated",
    "outputs": [
@@ -520,7 +554,8 @@
     "req-coverage",
     "nfr-persona-check",
     "data-model-review",
-    "architecture-review"
+    "architecture-review",
+    "stories-from-documents"
    ],
    "review": "trace",
    "outputs": [
@@ -821,19 +856,21 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
+   "stories-from-documents",
    "requirements-validation",
    "prototype-stories",
    "req-coverage",
    "nfr-persona-check",
+   "nfr-baseline",
+   "prototype-generate",
    "traceability-register",
    "register"
   ],
   "foundation": [
-   "nfr-baseline",
    "data-model-review",
    "architecture-review",
    "api-contracts",

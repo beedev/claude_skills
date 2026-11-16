@@ -62,14 +62,25 @@ def text(v):
 
 
 def build(date):
-    stories = json.loads((ANA / "requirements-excel.json").read_text())
-    ps_path = ANA / "requirements-personas.json"
-    stories += json.loads(ps_path.read_text()) if ps_path.exists() else []
+    # every requirement set that exists: the client Excel (XR/NR), the customer's documents (DR/DN, 2026-11-16) and the
+    # persona and permission stories (PS). A new project may have only one of them.
+    stories = []
+    for name in ("requirements-excel.json", "requirements-documents.json", "requirements-personas.json"):
+        f = ANA / name
+        if f.exists():
+            stories += json.loads(f.read_text())
+    if not stories:
+        sys.exit("No requirement set in docs/analysis/ (requirements-excel.json or requirements-documents.json)")
     by_id = {s["id"]: s for s in stories}
 
-    wb = load_workbook(ANA / "traceability-matrix.xlsx", read_only=True)
-    matrix = {r["ID"]: r for r in sheet_rows(wb, "Matrix")}
-    extra = {name: sheet_rows(wb, name) for name in ("Prototype-only", "Conflicts", "Client questions")}
+    # the traceability matrix is optional: a project with no prototype or data model yet has none
+    tm = ANA / "traceability-matrix.xlsx"
+    if tm.exists():
+        wb = load_workbook(tm, read_only=True)
+        matrix = {r["ID"]: r for r in sheet_rows(wb, "Matrix")}
+        extra = {name: sheet_rows(wb, name) for name in ("Prototype-only", "Conflicts", "Client questions") if name in wb.sheetnames}
+    else:
+        matrix, extra = {}, {}
 
     items = []
     for sid, s in by_id.items():
@@ -78,7 +89,9 @@ def build(date):
         items.append({
             "id": sid, "title": s.get("title", ""), "priority": s.get("priority", ""),
             "persona": s.get("persona") or s.get("role", ""), "category": s.get("category", ""),
-            "story": s.get("story", ""), "acceptance": text(s.get("acceptance")),
+            "story": s.get("story", ""), "acceptance": text(acceptance_marked(s)),
+            # stories from documents: questions linked to the story, assumed criteria, functional or not
+            "questions": s.get("questions") or [], "nfr": bool(s.get("nfr")) or sid.startswith(("NR-", "DN-")),
             "source": " · ".join(x for x in [s.get("source_ref", ""), s.get("source_quote", "")] if x),
             "prototype_coverage": text(m.get("Prototype coverage") or s.get("prototype_coverage")),
             "model_support": text(m.get("Data model support") or s.get("model_support")),
@@ -113,7 +126,7 @@ def build(date):
                 p = {**p, "status": "Resolved", "resolved": date}
                 changes["resolved"].append(pid)
             items.append(p)
-    order = {"XR": 0, "NR": 1, "PS": 2}
+    order = {"DR": 0, "DN": 1, "XR": 2, "NR": 3, "PS": 4}
     items.sort(key=lambda i: (i["status"] == "Resolved", order.get(i["id"][:2], 9), i["id"]))
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -121,6 +134,15 @@ def build(date):
     prev_path.write_text(json.dumps(register, indent=1, ensure_ascii=False, default=str))
     write_xlsx(register, OUT / f"{PROJECT}_Requirements_Register.xlsx")
     print(json.dumps({"items": len(items), "counts": register["counts"], "changes": {k: len(v) for k, v in changes.items()}}))
+
+
+def acceptance_marked(s):
+    """The criteria, with the ones the generator had to assume marked "(assumed)": never shown as given."""
+    acc = s.get("acceptance") or []
+    if not isinstance(acc, list):
+        return acc
+    assumed = set(s.get("assumed") or [])
+    return [f"(assumed) {a}" if n in assumed else a for n, a in enumerate(acc)]
 
 
 def committed_register():

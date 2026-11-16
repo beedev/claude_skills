@@ -50,10 +50,12 @@ const REQUEST = {
     archConstraints: [].concat(RI.archConstraints || []), designDocs: [].concat(RI.designDocs || []),
     nfrs: RI.nfrs || '', pngDir: RI.pngDir || `tools/pipeline/png/${RUN}`, skipFigma: Boolean(RI.skipFigma),
     designSystem: RI.designSystem || '', prototypeGenerated: Boolean(RI.prototypeGenerated),
+    reqDocs: [].concat(RI.reqDocs || []),
     figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
   },
   want: [].concat(R.want || []), skip: [].concat(R.skip || []),
-  select: { phases: [].concat((R.select || {}).phases || []), deliverables: [].concat((R.select || {}).deliverables || []) },
+  select: { phases: [].concat((R.select || {}).phases || []), deliverables: [].concat((R.select || {}).deliverables || []),
+    stage: (R.select || {}).stage || '' },
 }
 
 // Every agent runs on Sonnet: mandatory (Bharath, 2026-11-14). The first full bp_promo run inherited the session's
@@ -221,6 +223,7 @@ const running = new Map()
 const extraVars = {
   'prototype-stories': () => ({ UPDATE_NOTES: (results.get('prototype-refresh') || {}).summary || 'prototype not refreshed this run' }),
   'requirements-intake': () => ({ REQ_SOURCE: REQUEST.inputs.reqSource }),
+  'stories-from-documents': () => ({ REQ_DOCS: JSON.stringify(REQUEST.inputs.reqDocs) }),
   'excel-stories': () => ({ EXCEL: `${BASE.CUSTOMER_EXCEL} (project root)`, EXCEL_NOTE: 'the customer Excel changed, or no itemisation exists yet' }),
 }
 

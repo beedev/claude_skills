@@ -9,6 +9,9 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
 2. **Decide each deliverable**, in catalog order:
    - **blocked**: a `needs` input is missing, or none of `needsAny` is available. List them in `missing`.
    - **Selection first.** If request.select names phases and/or deliverables, only those are wanted (a phase = every catalog deliverable with that `phase`). Every deliverable a wanted one depends on (through `after`, recursively) is also needed: **reuse** it if its outputs exist and nothing it reads changed, otherwise **produce** it with the reason "needed by <id>". Everything else is **skip** with the reason "not selected". With no selection, every deliverable is wanted.
+   - **A stage is a boundary.** When request.select.stage names a stage (catalog `stages`), a deliverable of ANOTHER
+     stage is never pulled in through `after`: drop that link (the wanted one uses the other's outputs if they exist,
+     and says "not yet" where they do not). Stage 1 must not quietly do stage 2's work.
    - **Redo before reuse.** request.redo is `{<deliverable id>: "<what is wrong and must be fixed>"}`. A deliverable
      in it is **produce**, never reuse, even when nothing it reads changed; its `reason` starts with "redo:" and
      repeats what must be fixed. A deliverable with a known problem is not reusable either (the person never sees a
@@ -16,6 +19,9 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      Deliverables that come after a redone one follow the reuse rule below (they are produce, because something in
      their `after` is produce); say so in their reason ("follows the redo of <id>").
    - **skip**: `default` is false and it's not in request.want, or it's in request.skip, or it's not selected.
+   - **A deliverable that provides an input** (`providesInput`, e.g. stories-from-documents provides
+     requirements-stories): when it is produce or reuse in this plan, that input counts as available for every
+     deliverable after it, so they are not blocked; in inputs.json record the input as "produced by <id> this run".
    - **Only when missing** (`onlyWhenMissing`, e.g. prototype-generate): produce it only when every input it names is
      missing; when they exist it is **skip**, reason "a prototype exists" (or **reuse**, when its own outputs exist and
      the inputs it names are its own approved output, see below).
