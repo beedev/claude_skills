@@ -79,11 +79,16 @@ A server added during this session is only visible in a NEW Claude Code session.
 Options (all optional, from the person's words): `stage requirements` or `stage foundation` (design 17.3: then
 `select.deliverables` = `catalog.stages[stage]`; without a stage everything is planned, the complete-feature way),
 stories source (`jira-export:<file>`, `excel:<file>`), a supplied data
-model, architecture constraints (files or `text:` lines), design docs, an NFR file, `skipFigma`, select phases or
+model, design docs, an NFR file, `skipFigma`, select phases or
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.
 
 0. **The architecture questionnaire**: `codeloom_planner_get_architecture` (`project_id`); write its answer as
    `.elixa/architecture.json` in the project folder (overwrite). The architect stages design within it.
+   **It is the only source of architecture constraints** (2026-11-16): set `request.inputs.archConstraints` to
+   `[".elixa/architecture.json"]` and nothing else, so the "Architecture constraints" input is the questionnaire
+   (its answers, their notes, and the accepted `other_constraints`). A constraints document given anywhere (the
+   command, `prefill_sources`) is NOT a constraint by itself: it is what `/planner prefill` reads. If
+   `undecided_proposals` > 0, say in the plan summary that that many proposals wait on the Architecture page.
 0b. **Where people said the inputs are**: `codeloom_planner_get_input_locations` (`project_id`). People type a location
    on an input's card in Elixa ("What we have"). Apply it before building the request: `profile_paths` override the
    profile's `paths`, `figma` overrides the profile's `figma`, `request_inputs` fill `request.inputs`. Order of
@@ -173,6 +178,13 @@ The slice plan of a sprint backlog people sent from Elixa's Board (stage 2b; gat
    then `codeloom_planner_mark_applied` with the `event_ids` of the changes written for these requirements.
 6. Tell the person: the plan waits at gate 1 in Elixa (Planner → Build, the slice); the builder starts only after it is
    accepted, and it is accepted only when every test case of the slice is decided (Test cases view).
+
+## /planner prefill [documents]
+
+Read the project's architecture documents and PROPOSE answers for the architecture questionnaire in Elixa; a person
+accepts each one on the Architecture page ("Prefill from documents" there starts this). Follow
+`prompts/architecture-prefill.md`. No workflow and no files: read, propose through
+`codeloom_planner_propose_architecture`, report.
 
 ## /planner status
 
