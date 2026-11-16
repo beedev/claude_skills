@@ -47,7 +47,12 @@ database transaction; a repeated order id is answered from the stored redemption
 behaviour through the public interface (the tests agent writes it WITHOUT seeing the design). The design check proves
 the decision: a script (`grep` for a forbidden call, a migration listing, a schema query), a test that forces the
 case (a failure half way leaves no partial rows), or `{"type": "manual", "how": "…"}` with the evidence a person looks
-at. Design decisions that serve no single case (Flyway migrations F2, schema per feature C2, a trace id in every log
+at. **A generative AI feature** (questionnaire section N): its answers differ between runs, so beside the items that must
+hold every time (the answer always matches its schema, N9; a guardrail is never broken, N4 and N12; the feature works
+with the model down, N7) it gets an `eval` item: a command that runs the sample set of inputs with expected outcomes
+and fails below the pass rate of N10, recording each sample's result as evidence. Tests of the AI feature call a
+stand-in model through the same OpenAI-compatible client (N2) for the every-time items; the eval item calls the real
+configured model. Design decisions that serve no single case (Flyway migrations F2, schema per feature C2, a trace id in every log
 line, the base package L1) are items of kind `design`, once per slice, with their own check.
 **Every id in section 1's `applies` is cited** by some item (its `source` or `design.source`) or listed in
 `design.not_checkable` with why. Run `python3 {{SCRIPTS}}/sources.py check epics/{{SLICE}} {{PLANNING}}` from the code

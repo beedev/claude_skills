@@ -12,7 +12,7 @@ copy another project's architecture; build this one from this project's sources.
   an accepted default is an assumption), else the run's stories file.
 - The architecture decisions: .elixa/architecture.json (answers, notes, accepted other constraints). They are BINDING:
   the pattern (B1), isolation (C), shared parts (D), data rules (E), integration (G), stack (H), targets (A, I), security
-  (J), operations (K), conventions (L). Design within them; an answer still on its default is used and marked
+  (J), operations (K), conventions (L), generative AI (N). Design within them; an answer still on its default is used and marked
   ASSUMED (default) where it shapes the design; a contradiction between answers is a question, never a silent pick.
 - The data model in effect (supplied, or data-model-generated/ when a person approved it, or generated this run), the
   prototype in effect (its screens and personas), docs/deliverables/nfr-baseline.json, docs/analysis/nfr-persona-gaps.md
@@ -35,13 +35,19 @@ copy another project's architecture; build this one from this project's sources.
 6. **The major flows**, each as a sequence diagram plus the steps in words: the flows the stories need most (for a
    promotion engine typically: author and approve, publish, cart pricing, order redemption, code import or export, the
    simulator; take them from the stories, not from this example). Each flow names its stories.
-7. **How each quality is met**: performance, availability (with the recovery answer, even when it is "none": say what
+7. **Generative AI, when N1 says the system uses it**: the module that calls the model and the only modules that may
+   reach it (N4; the deciding path never can); the model client through the OpenAI-compatible API with base URL, key
+   and model name from configuration (N2), so the provider (N3) changes by configuration; what is sent and what never
+   is (N5), the region and retention (N6); time-out, its own small pool of threads and the behaviour without AI (N7);
+   cost limits (N8); structured output validated by the server and the repair limit (N9); prompt and model versions in
+   the audit (N11); the human control (N12); and its flow as a sequence diagram. The quality bar (N10) goes to section 8.
+8. **How each quality is met**: performance, availability (with the recovery answer, even when it is "none": say what
    that means), security request by request (who calls what, how it is authenticated and authorised, where the
    permission rules are enforced), traceability ("why did order X get this price?"), observability, resilience.
-8. **Environments and deployment**, as the answers say.
-9. **Decisions and open questions**: the design choices made here (D-01…, stable), each with its reason and the answer or
+9. **Environments and deployment**, as the answers say.
+10. **Decisions and open questions**: the design choices made here (D-01…, stable), each with its reason and the answer or
    story it rests on; the open questions with what would change.
-10. **Glossary.**
+11. **Glossary.**
 
 **Diagrams** are Mermaid code blocks (```mermaid): `flowchart` for components, `sequenceDiagram` for flows. Elixa draws
 them in Documents. Keep each one readable: at most about 15 boxes; split a bigger one.
