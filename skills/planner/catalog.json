@@ -1,835 +1,850 @@
 {
-  "contract": 1,
-  "inputTypes": [
-    {
-      "id": "figma",
-      "title": "Figma design",
-      "detect": "Figma file key in the request/workflow defaults (MCP), or PNG exports in pngDir",
-      "argument": "pngDir"
-    },
-    {
-      "id": "prototype",
-      "title": "Clickable prototype",
-      "detect": "{{PROTOTYPE_DIR}}index.html and {{PROTOTYPE_DIR}}screens/*.js",
-      "argument": ""
-    },
-    {
-      "id": "customer-excel",
-      "title": "Customer requirements Excel",
-      "detect": "the customer Excel {{CUSTOMER_EXCEL}}; itemised in docs/analysis/requirements-excel.json",
-      "argument": ""
-    },
-    {
-      "id": "requirements-stories",
-      "title": "Requirement stories (Jira or Excel)",
-      "detect": "reqSource, or docs/requirements/stories.json",
-      "argument": "reqSource"
-    },
-    {
-      "id": "data-model",
-      "title": "Data model",
-      "detect": "dataModel (supplied) or {{DATA_MODEL}} (default)",
-      "argument": "dataModel"
-    },
-    {
-      "id": "arch-constraints",
-      "title": "Architecture constraints",
-      "detect": "archConstraints: files or text lines",
-      "argument": "archConstraints"
-    },
-    {
-      "id": "architecture",
-      "title": "Architecture (default document)",
-      "detect": "{{ARCHITECTURE_DOC}}",
-      "argument": ""
-    },
-    {
-      "id": "design-docs",
-      "title": "Design documents",
-      "detect": "designDocs: UX specs, style guides, design notes",
-      "argument": "designDocs"
-    },
-    {
-      "id": "nfr",
-      "title": "Non-functional requirements",
-      "detect": "NFR stories among the requirement stories, or an nfrs file in the request",
-      "argument": "nfrs"
-    }
-  ],
-  "deliverables": [
-    {
-      "id": "prototype-refresh",
-      "title": "Prototype refreshed from Figma",
-      "purpose": "Snapshot Figma, diff against the last snapshot, update only the changed screens, verify links and money.",
-      "prompt": "builtin:prototype-refresh",
-      "needs": [
-        "figma",
-        "prototype"
-      ],
-      "needsAny": [],
-      "after": [],
-      "review": "prototype",
-      "outputs": [
-        "prototype/",
-        "tools/pipeline/snapshots/<runId>/figma-diff.md"
-      ],
-      "readers": [
-        "Designer",
-        "BA"
-      ],
-      "default": true,
-      "phase": "inputs",
-      "shortTitle": "Prototype from Figma",
-      "reads": []
-    },
-    {
-      "id": "excel-stories",
-      "title": "Customer Excel itemised as stories",
-      "purpose": "Every row of the customer's Excel as a numbered story with its cell reference (the yardstick for validation).",
-      "prompt": "stories-excel.md",
-      "needs": [
-        "customer-excel"
-      ],
-      "needsAny": [],
-      "after": [],
-      "review": "analysis:excel-stories",
-      "outputs": [
-        "docs/analysis/requirements-excel.md",
-        "docs/analysis/requirements-excel.json"
-      ],
-      "readers": [
-        "BA"
-      ],
-      "default": true,
-      "phase": "inputs",
-      "shortTitle": "Excel as stories",
-      "reads": []
-    },
-    {
-      "id": "requirements-intake",
-      "title": "Requirement stories normalised",
-      "purpose": "The team's stories (Jira or Excel) in one set with stable ids, plus a story-quality report.",
-      "prompt": "requirements-intake.md",
-      "needs": [
-        "requirements-stories"
-      ],
-      "needsAny": [],
-      "after": [],
-      "review": "requirements",
-      "outputs": [
-        "docs/requirements/stories.json",
-        "docs/requirements/stories.md"
-      ],
-      "readers": [
-        "BA"
-      ],
-      "default": true,
-      "phase": "inputs",
-      "shortTitle": "Stories normalised",
-      "reads": []
-    },
-    {
-      "id": "requirements-validation",
-      "title": "Stories validated against the customer Excel",
-      "purpose": "Which customer needs the stories miss, what they add, where they conflict.",
-      "prompt": "requirements-validate.md",
-      "needs": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "needsAny": [],
-      "after": [
-        "excel-stories",
-        "requirements-intake"
-      ],
-      "review": "validation",
-      "outputs": [
-        "docs/analysis/requirements-validation.md"
-      ],
-      "readers": [
-        "BA"
-      ],
-      "default": true,
-      "phase": "inputs",
-      "shortTitle": "Stories vs customer Excel",
-      "reads": []
-    },
-    {
-      "id": "prototype-stories",
-      "title": "Stories implied by the prototype",
-      "purpose": "What the prototype actually lets each user do, story by story, with the data each needs.",
-      "prompt": "stories-prototype.md",
-      "needs": [
-        "prototype"
-      ],
-      "needsAny": [],
-      "after": [
-        "prototype-refresh"
-      ],
-      "review": "analysis:prototype-stories",
-      "outputs": [
-        "docs/analysis/requirements-prototype.md"
-      ],
-      "readers": [
-        "BA",
-        "Designer"
-      ],
-      "default": true,
-      "phase": "analysis",
-      "shortTitle": "Stories from prototype",
-      "reads": []
-    },
-    {
-      "id": "req-coverage",
-      "title": "Prototype vs requirement stories",
-      "purpose": "Each story's coverage on screen, and the screens no story asks for.",
-      "prompt": "req-coverage.md",
-      "needs": [
-        "prototype",
-        "requirements-stories"
-      ],
-      "needsAny": [],
-      "after": [
-        "requirements-intake",
-        "prototype-stories"
-      ],
-      "review": "analysis:req-coverage",
-      "outputs": [
-        "docs/analysis/req-coverage.md"
-      ],
-      "readers": [
-        "BA",
-        "Designer"
-      ],
-      "default": true,
-      "phase": "analysis",
-      "shortTitle": "Prototype vs stories",
-      "reads": []
-    },
-    {
-      "id": "nfr-persona-check",
-      "title": "Non-functional and persona gaps",
-      "purpose": "What the stories leave out: non-functional areas and who may / must not do what, with proposed stories.",
-      "prompt": "nfr-persona-check.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "after": [
-        "requirements-intake",
-        "excel-stories"
-      ],
-      "review": "analysis:nfr-persona-check",
-      "outputs": [
-        "docs/analysis/nfr-persona-gaps.md"
-      ],
-      "readers": [
-        "BA",
-        "Architect",
-        "Designer"
-      ],
-      "default": true,
-      "phase": "analysis",
-      "shortTitle": "NFR and persona gaps",
-      "reads": []
-    },
-    {
-      "id": "nfr-baseline",
-      "title": "NFR baseline (assumed non-functional criteria)",
-      "purpose": "The non-functional criteria the work assumes (supplied ones win), each with its value, why, and the possible changes with their cost.",
-      "prompt": "nfr-baseline.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel",
-        "arch-constraints"
-      ],
-      "after": [
-        "nfr-persona-check"
-      ],
-      "review": "deliverable:nfr-baseline",
-      "outputs": [
-        "docs/deliverables/nfr-baseline.md",
-        "docs/deliverables/nfr-baseline.json"
-      ],
-      "readers": [
-        "Architect",
-        "BA",
-        "QA",
-        "Designer"
-      ],
-      "default": true,
-      "phase": "analysis",
-      "shortTitle": "NFR baseline",
-      "reads": []
-    },
-    {
-      "id": "heuristic-review",
-      "title": "Heuristic (usability) review",
-      "purpose": "Usability findings by severity on Nielsen's heuristics, accessibility and missing states.",
-      "prompt": "heuristic.md",
-      "needs": [
-        "prototype"
-      ],
-      "needsAny": [],
-      "after": [
-        "prototype-refresh"
-      ],
-      "review": "analysis:heuristic-review",
-      "outputs": [
-        "docs/analysis/heuristic-review.md"
-      ],
-      "readers": [
-        "Designer",
-        "BA"
-      ],
-      "default": true,
-      "phase": "analysis",
-      "shortTitle": "Heuristic review",
-      "reads": []
-    },
-    {
-      "id": "data-model-review",
-      "title": "Prototype and stories vs data model",
-      "purpose": "Can the model hold and compute what the screens and stories need; conflicts; constraint changes.",
-      "prompt": "datamodel.md",
-      "needs": [
-        "data-model"
-      ],
-      "needsAny": [
-        "prototype",
-        "requirements-stories"
-      ],
-      "after": [
-        "prototype-stories",
-        "req-coverage"
-      ],
-      "review": "analysis:data-model-review",
-      "outputs": [
-        "docs/analysis/data-model-vs-prototype.md"
-      ],
-      "readers": [
-        "Data modeler",
-        "Architect"
-      ],
-      "default": true,
-      "phase": "analysis",
-      "shortTitle": "Data model review",
-      "reads": [
-        "arch-constraints"
-      ]
-    },
-    {
-      "id": "architecture-review",
-      "title": "Architecture needs and constraints",
-      "purpose": "What the stories, model and prototype need from the architecture, under the constraints (AC-...).",
-      "prompt": "architecture-review.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel",
-        "data-model",
-        "arch-constraints"
-      ],
-      "after": [
-        "data-model-review",
-        "nfr-persona-check",
-        "nfr-baseline"
-      ],
-      "review": "analysis:architecture-review",
-      "outputs": [
-        "docs/analysis/architecture-review.md"
-      ],
-      "readers": [
-        "Architect"
-      ],
-      "default": true,
-      "phase": "architecture",
-      "shortTitle": "Architecture review",
-      "reads": []
-    },
-    {
-      "id": "prototype-generate",
-      "title": "Persona-driven prototype from the requirements",
-      "purpose": "A clickable prototype built from the stories: personas and journeys first, a View-as switch, every permission state, and an NFR criteria screen.",
-      "prompt": "prototype-generate.md",
-      "needs": [
-        "requirements-stories"
-      ],
-      "needsAny": [],
-      "after": [
-        "requirements-intake",
-        "nfr-persona-check",
-        "nfr-baseline"
-      ],
-      "review": "prototype-generated",
-      "outputs": [
-        "prototype-generated/"
-      ],
-      "readers": [
-        "Designer",
-        "BA",
-        "Client"
-      ],
-      "default": true,
-      "phase": "design",
-      "shortTitle": "Persona prototype",
-      "reads": []
-    },
-    {
-      "id": "design-spec",
-      "title": "Design spec for the gaps",
-      "purpose": "The missing screens and states (empty, error, permission-denied, refused checkout...) specified for the next design round.",
-      "prompt": "design-spec.md",
-      "needs": [
-        "prototype"
-      ],
-      "needsAny": [],
-      "after": [
-        "heuristic-review",
-        "req-coverage",
-        "nfr-persona-check"
-      ],
-      "review": "deliverable:design-spec",
-      "outputs": [
-        "docs/deliverables/design-spec.md"
-      ],
-      "readers": [
-        "Designer"
-      ],
-      "default": true,
-      "phase": "design",
-      "shortTitle": "Design spec for gaps",
-      "reads": []
-    },
-    {
-      "id": "acceptance-tests",
-      "title": "Acceptance tests and test plan",
-      "purpose": "Given/When/Then cases per story (negative and money cases included) and where each is tested.",
-      "prompt": "acceptance-tests.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "after": [
-        "requirements-intake",
-        "nfr-persona-check",
-        "req-coverage",
-        "nfr-baseline"
-      ],
-      "review": "deliverable:acceptance-tests",
-      "outputs": [
-        "docs/deliverables/acceptance-tests.md",
-        "docs/deliverables/test-plan.md"
-      ],
-      "readers": [
-        "BA",
-        "QA"
-      ],
-      "default": true,
-      "phase": "planning",
-      "shortTitle": "Acceptance tests",
-      "reads": []
-    },
-    {
-      "id": "api-contracts",
-      "title": "API contracts (OpenAPI) and event schemas",
-      "purpose": "Draft OpenAPI for the services and schemas for their events: where stories, model and architecture meet.",
-      "prompt": "api-contracts.md",
-      "needs": [
-        "data-model"
-      ],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "after": [
-        "architecture-review",
-        "data-model-review"
-      ],
-      "review": "deliverable:api-contracts",
-      "outputs": [
-        "docs/deliverables/api/"
-      ],
-      "readers": [
-        "Architect",
-        "Data modeler"
-      ],
-      "default": true,
-      "phase": "architecture",
-      "shortTitle": "API contracts",
-      "reads": []
-    },
-    {
-      "id": "threat-model",
-      "title": "Threat model and security review",
-      "purpose": "STRIDE over every flow and trust boundary, mapped to the security and permission stories.",
-      "prompt": "threat-model.md",
-      "needs": [],
-      "needsAny": [
-        "architecture",
-        "arch-constraints"
-      ],
-      "after": [
-        "architecture-review",
-        "nfr-persona-check",
-        "api-contracts",
-        "nfr-baseline"
-      ],
-      "review": "deliverable:threat-model",
-      "outputs": [
-        "docs/deliverables/threat-model.md"
-      ],
-      "readers": [
-        "Architect"
-      ],
-      "default": true,
-      "phase": "architecture",
-      "shortTitle": "Threat model",
-      "reads": []
-    },
-    {
-      "id": "traceability-register",
-      "title": "Traceability, gaps and the requirements register",
-      "purpose": "Every requirement traced to prototype, model and architecture; the register workbook for Sheets.",
-      "prompt": "traceability.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "after": [
-        "requirements-validation",
-        "req-coverage",
-        "nfr-persona-check",
-        "data-model-review",
-        "architecture-review"
-      ],
-      "review": "trace",
-      "outputs": [
-        "docs/analysis/traceability-and-gaps.md",
-        "docs/requirements/register.json"
-      ],
-      "readers": [
-        "BA",
-        "Architect",
-        "Data modeler",
-        "Designer"
-      ],
-      "default": true,
-      "phase": "planning",
-      "shortTitle": "Traceability and gaps",
-      "reads": []
-    },
-    {
-      "id": "decisions-risks",
-      "title": "Decisions (ADRs) and risk register",
-      "purpose": "Every architecture decision made or pending as an ADR; risks and assumptions with owner and mitigation.",
-      "prompt": "decisions-risks.md",
-      "needs": [],
-      "needsAny": [
-        "architecture",
-        "arch-constraints"
-      ],
-      "after": [
-        "architecture-review",
-        "data-model-review",
-        "traceability-register",
-        "threat-model"
-      ],
-      "review": "deliverable:decisions-risks",
-      "outputs": [
-        "docs/deliverables/decisions/",
-        "docs/deliverables/risks.md"
-      ],
-      "readers": [
-        "Architect",
-        "BA"
-      ],
-      "default": true,
-      "phase": "architecture",
-      "shortTitle": "Decisions and risks",
-      "reads": []
-    },
-    {
-      "id": "delivery-plan",
-      "title": "Delivery plan",
-      "purpose": "Epics, MVP slices in build order, dependencies, rough sizes and risks, ready to turn into sprints.",
-      "prompt": "delivery-plan.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "after": [
-        "traceability-register",
-        "api-contracts",
-        "decisions-risks"
-      ],
-      "review": "deliverable:delivery-plan",
-      "outputs": [
-        "docs/deliverables/delivery-plan.md"
-      ],
-      "readers": [
-        "BA",
-        "Architect"
-      ],
-      "default": true,
-      "phase": "planning",
-      "shortTitle": "Delivery plan",
-      "reads": []
-    },
-    {
-      "id": "report-architect",
-      "title": "Architect report and architecture document",
-      "purpose": "One comprehensive architecture.md + draw.io under the constraints, with a cover note.",
-      "prompt": "report-architect.md",
-      "needs": [],
-      "needsAny": [
-        "architecture",
-        "arch-constraints"
-      ],
-      "after": [
-        "architecture-review",
-        "api-contracts",
-        "threat-model",
-        "decisions-risks",
-        "nfr-baseline"
-      ],
-      "review": "report:architect",
-      "outputs": [
-        "docs/reports/<runId>/architect/"
-      ],
-      "readers": [
-        "Architect"
-      ],
-      "default": true,
-      "phase": "reports",
-      "shortTitle": "Architect report",
-      "reads": []
-    },
-    {
-      "id": "report-ba",
-      "title": "BA report",
-      "purpose": "Stories with gaps, Excel gaps, new scope, conflicts and client questions.",
-      "prompt": "report-ba.md",
-      "needs": [],
-      "needsAny": [
-        "requirements-stories",
-        "customer-excel"
-      ],
-      "after": [
-        "traceability-register",
-        "delivery-plan",
-        "acceptance-tests"
-      ],
-      "review": "report:ba",
-      "outputs": [
-        "docs/reports/<runId>/ba/"
-      ],
-      "readers": [
-        "BA"
-      ],
-      "default": true,
-      "phase": "reports",
-      "shortTitle": "BA report",
-      "reads": []
-    },
-    {
-      "id": "report-designer",
-      "title": "Designer report",
-      "purpose": "Usability findings with screenshots, screens and states to design, model mismatches, Figma fixes.",
-      "prompt": "report-designer.md",
-      "needs": [
-        "prototype"
-      ],
-      "needsAny": [],
-      "after": [
-        "heuristic-review",
-        "design-spec",
-        "traceability-register",
-        "prototype-generate"
-      ],
-      "review": "report:designer",
-      "outputs": [
-        "docs/reports/<runId>/designer/"
-      ],
-      "readers": [
-        "Designer"
-      ],
-      "default": true,
-      "phase": "reports",
-      "shortTitle": "Designer report",
-      "reads": []
-    },
-    {
-      "id": "report-data-modeler",
-      "title": "Data modeler report",
-      "purpose": "The model with its gaps, conflicts, constraint changes and a proposed change list.",
-      "prompt": "report-datamodeler.md",
-      "needs": [
-        "data-model"
-      ],
-      "needsAny": [],
-      "after": [
-        "data-model-review",
-        "traceability-register",
-        "api-contracts"
-      ],
-      "review": "report:data-modeler",
-      "outputs": [
-        "docs/reports/<runId>/data-modeler/"
-      ],
-      "readers": [
-        "Data modeler"
-      ],
-      "default": true,
-      "phase": "reports",
-      "shortTitle": "Data modeler report",
-      "reads": [
-        "arch-constraints"
-      ]
-    },
-    {
-      "id": "demo-script",
-      "title": "Client demo script",
-      "purpose": "A walkthrough of the prototype for the client: order, clicks, what each step proves, what to avoid.",
-      "prompt": "demo-script.md",
-      "needs": [
-        "prototype"
-      ],
-      "needsAny": [],
-      "after": [
-        "traceability-register",
-        "heuristic-review",
-        "prototype-generate"
-      ],
-      "review": "deliverable:demo-script",
-      "outputs": [
-        "docs/deliverables/demo-script.md"
-      ],
-      "readers": [
-        "BA",
-        "Designer"
-      ],
-      "default": true,
-      "phase": "design",
-      "shortTitle": "Client demo script",
-      "reads": []
-    },
-    {
-      "id": "register",
-      "title": "Requirements register in Elixa",
-      "purpose": "The register uploaded to Elixa: a filterable table with an Excel download.",
-      "prompt": "builtin:register",
-      "needs": [],
-      "needsAny": [],
-      "after": [
-        "traceability-register"
-      ],
-      "review": null,
-      "outputs": [
-        "docs/requirements/register.json"
-      ],
-      "readers": [
-        "BA"
-      ],
-      "default": true,
-      "phase": "publish",
-      "shortTitle": "Requirements register",
-      "reads": []
-    },
-    {
-      "id": "pack",
-      "title": "Start here page and document pack",
-      "purpose": "The lead-in page and every document, uploaded to Elixa: read in the browser or downloaded as a zip.",
-      "prompt": "builtin:pack",
-      "needs": [],
-      "needsAny": [],
-      "after": [
-        "*"
-      ],
-      "review": null,
-      "outputs": [
-        "docs/START-HERE.md"
-      ],
-      "readers": [
-        "Architect",
-        "BA",
-        "Designer",
-        "Data modeler"
-      ],
-      "default": true,
-      "phase": "publish",
-      "shortTitle": "Start here and pack",
-      "reads": []
-    }
-  ],
-  "phases": [
-    {
-      "id": "inputs",
-      "title": "Inputs",
-      "purpose": "Bring inputs in: Figma refresh, customer Excel, requirement stories, validation"
-    },
-    {
-      "id": "analysis",
-      "title": "Analysis",
-      "purpose": "Gaps: prototype vs stories, data model, usability, non-functional and persona coverage, NFR baseline"
-    },
-    {
-      "id": "design",
-      "title": "Design",
-      "purpose": "Persona-driven prototype from the requirements, design spec for gaps, demo script"
-    },
-    {
-      "id": "architecture",
-      "title": "Architecture",
-      "purpose": "Architecture needs under the constraints, API contracts, threat model, decisions and risks"
-    },
-    {
-      "id": "planning",
-      "title": "Planning",
-      "purpose": "Traceability and register, acceptance tests, delivery plan"
-    },
-    {
-      "id": "reports",
-      "title": "Reports",
-      "purpose": "One report per reader: architect, BA, designer, data modeler"
-    },
-    {
-      "id": "publish",
-      "title": "Publish",
-      "purpose": "Requirements register in Sheets, Start here page and document pack"
-    }
-  ],
-  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
-  "stages": {
-    "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog.",
-    "requirements": [
-      "excel-stories",
-      "requirements-intake",
-      "requirements-validation",
-      "prototype-stories",
-      "req-coverage",
-      "nfr-persona-check",
-      "traceability-register",
-      "register"
-    ],
-    "foundation": [
-      "nfr-baseline",
-      "data-model-review",
-      "architecture-review",
-      "api-contracts",
-      "threat-model",
-      "decisions-risks",
-      "design-spec",
-      "report-architect",
-      "report-ba",
-      "report-designer",
-      "report-data-modeler",
-      "pack"
-    ]
+ "contract": 1,
+ "inputTypes": [
+  {
+   "id": "figma",
+   "title": "Figma design",
+   "detect": "Figma file key in the request/workflow defaults (MCP), or PNG exports in pngDir",
+   "argument": "pngDir"
+  },
+  {
+   "id": "prototype",
+   "title": "Clickable prototype",
+   "detect": "{{PROTOTYPE_DIR}}index.html and {{PROTOTYPE_DIR}}screens/*.js",
+   "argument": ""
+  },
+  {
+   "id": "customer-excel",
+   "title": "Customer requirements Excel",
+   "detect": "the customer Excel {{CUSTOMER_EXCEL}}; itemised in docs/analysis/requirements-excel.json",
+   "argument": ""
+  },
+  {
+   "id": "requirements-stories",
+   "title": "Requirement stories (Jira or Excel)",
+   "detect": "reqSource, or docs/requirements/stories.json",
+   "argument": "reqSource"
+  },
+  {
+   "id": "data-model",
+   "title": "Data model",
+   "detect": "dataModel (supplied) or {{DATA_MODEL}} (default)",
+   "argument": "dataModel"
+  },
+  {
+   "id": "arch-constraints",
+   "title": "Architecture constraints",
+   "detect": "archConstraints: files or text lines",
+   "argument": "archConstraints"
+  },
+  {
+   "id": "architecture",
+   "title": "Architecture (default document)",
+   "detect": "{{ARCHITECTURE_DOC}}",
+   "argument": ""
+  },
+  {
+   "id": "design-docs",
+   "title": "Design documents",
+   "detect": "designDocs: UX specs, style guides, design notes",
+   "argument": "designDocs"
+  },
+  {
+   "id": "design-system",
+   "title": "Design system (DESIGN.md)",
+   "detect": "designSystem in the request, else DESIGN.md at the project root or docs/design/DESIGN.md: colours, type, spacing, components and layout rules in one file",
+   "argument": "designSystem"
+  },
+  {
+   "id": "nfr",
+   "title": "Non-functional requirements",
+   "detect": "NFR stories among the requirement stories, or an nfrs file in the request",
+   "argument": "nfrs"
   }
+ ],
+ "deliverables": [
+  {
+   "id": "prototype-refresh",
+   "title": "Prototype refreshed from Figma",
+   "purpose": "Snapshot Figma, diff against the last snapshot, update only the changed screens, verify links and money.",
+   "prompt": "builtin:prototype-refresh",
+   "needs": [
+    "figma",
+    "prototype"
+   ],
+   "needsAny": [],
+   "after": [],
+   "review": "prototype",
+   "outputs": [
+    "prototype/",
+    "tools/pipeline/snapshots/<runId>/figma-diff.md"
+   ],
+   "readers": [
+    "Designer",
+    "BA"
+   ],
+   "default": true,
+   "phase": "inputs",
+   "shortTitle": "Prototype from Figma",
+   "reads": []
+  },
+  {
+   "id": "excel-stories",
+   "title": "Customer Excel itemised as stories",
+   "purpose": "Every row of the customer's Excel as a numbered story with its cell reference (the yardstick for validation).",
+   "prompt": "stories-excel.md",
+   "needs": [
+    "customer-excel"
+   ],
+   "needsAny": [],
+   "after": [],
+   "review": "analysis:excel-stories",
+   "outputs": [
+    "docs/analysis/requirements-excel.md",
+    "docs/analysis/requirements-excel.json"
+   ],
+   "readers": [
+    "BA"
+   ],
+   "default": true,
+   "phase": "inputs",
+   "shortTitle": "Excel as stories",
+   "reads": []
+  },
+  {
+   "id": "requirements-intake",
+   "title": "Requirement stories normalised",
+   "purpose": "The team's stories (Jira or Excel) in one set with stable ids, plus a story-quality report.",
+   "prompt": "requirements-intake.md",
+   "needs": [
+    "requirements-stories"
+   ],
+   "needsAny": [],
+   "after": [],
+   "review": "requirements",
+   "outputs": [
+    "docs/requirements/stories.json",
+    "docs/requirements/stories.md"
+   ],
+   "readers": [
+    "BA"
+   ],
+   "default": true,
+   "phase": "inputs",
+   "shortTitle": "Stories normalised",
+   "reads": []
+  },
+  {
+   "id": "requirements-validation",
+   "title": "Stories validated against the customer Excel",
+   "purpose": "Which customer needs the stories miss, what they add, where they conflict.",
+   "prompt": "requirements-validate.md",
+   "needs": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "needsAny": [],
+   "after": [
+    "excel-stories",
+    "requirements-intake"
+   ],
+   "review": "validation",
+   "outputs": [
+    "docs/analysis/requirements-validation.md"
+   ],
+   "readers": [
+    "BA"
+   ],
+   "default": true,
+   "phase": "inputs",
+   "shortTitle": "Stories vs customer Excel",
+   "reads": []
+  },
+  {
+   "id": "prototype-stories",
+   "title": "Stories implied by the prototype",
+   "purpose": "What the prototype actually lets each user do, story by story, with the data each needs.",
+   "prompt": "stories-prototype.md",
+   "needs": [
+    "prototype"
+   ],
+   "needsAny": [],
+   "after": [
+    "prototype-refresh"
+   ],
+   "review": "analysis:prototype-stories",
+   "outputs": [
+    "docs/analysis/requirements-prototype.md"
+   ],
+   "readers": [
+    "BA",
+    "Designer"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "Stories from prototype",
+   "reads": [],
+   "notOnGenerated": true
+  },
+  {
+   "id": "req-coverage",
+   "title": "Prototype vs requirement stories",
+   "purpose": "Each story's coverage on screen, and the screens no story asks for.",
+   "prompt": "req-coverage.md",
+   "needs": [
+    "prototype",
+    "requirements-stories"
+   ],
+   "needsAny": [],
+   "after": [
+    "requirements-intake",
+    "prototype-stories"
+   ],
+   "review": "analysis:req-coverage",
+   "outputs": [
+    "docs/analysis/req-coverage.md"
+   ],
+   "readers": [
+    "BA",
+    "Designer"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "Prototype vs stories",
+   "reads": [],
+   "notOnGenerated": true
+  },
+  {
+   "id": "nfr-persona-check",
+   "title": "Non-functional and persona gaps",
+   "purpose": "What the stories leave out: non-functional areas and who may / must not do what, with proposed stories.",
+   "prompt": "nfr-persona-check.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "after": [
+    "requirements-intake",
+    "excel-stories"
+   ],
+   "review": "analysis:nfr-persona-check",
+   "outputs": [
+    "docs/analysis/nfr-persona-gaps.md"
+   ],
+   "readers": [
+    "BA",
+    "Architect",
+    "Designer"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "NFR and persona gaps",
+   "reads": []
+  },
+  {
+   "id": "nfr-baseline",
+   "title": "NFR baseline (assumed non-functional criteria)",
+   "purpose": "The non-functional criteria the work assumes (supplied ones win), each with its value, why, and the possible changes with their cost.",
+   "prompt": "nfr-baseline.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel",
+    "arch-constraints"
+   ],
+   "after": [
+    "nfr-persona-check"
+   ],
+   "review": "deliverable:nfr-baseline",
+   "outputs": [
+    "docs/deliverables/nfr-baseline.md",
+    "docs/deliverables/nfr-baseline.json"
+   ],
+   "readers": [
+    "Architect",
+    "BA",
+    "QA",
+    "Designer"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "NFR baseline",
+   "reads": []
+  },
+  {
+   "id": "heuristic-review",
+   "title": "Heuristic (usability) review",
+   "purpose": "Usability findings by severity on Nielsen's heuristics, accessibility and missing states.",
+   "prompt": "heuristic.md",
+   "needs": [
+    "prototype"
+   ],
+   "needsAny": [],
+   "after": [
+    "prototype-refresh"
+   ],
+   "review": "analysis:heuristic-review",
+   "outputs": [
+    "docs/analysis/heuristic-review.md"
+   ],
+   "readers": [
+    "Designer",
+    "BA"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "Heuristic review",
+   "reads": []
+  },
+  {
+   "id": "data-model-review",
+   "title": "Prototype and stories vs data model",
+   "purpose": "Can the model hold and compute what the screens and stories need; conflicts; constraint changes.",
+   "prompt": "datamodel.md",
+   "needs": [
+    "data-model"
+   ],
+   "needsAny": [
+    "prototype",
+    "requirements-stories"
+   ],
+   "after": [
+    "prototype-stories",
+    "req-coverage"
+   ],
+   "review": "analysis:data-model-review",
+   "outputs": [
+    "docs/analysis/data-model-vs-prototype.md"
+   ],
+   "readers": [
+    "Data modeler",
+    "Architect"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "Data model review",
+   "reads": [
+    "arch-constraints"
+   ]
+  },
+  {
+   "id": "architecture-review",
+   "title": "Architecture needs and constraints",
+   "purpose": "What the stories, model and prototype need from the architecture, under the constraints (AC-...).",
+   "prompt": "architecture-review.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel",
+    "data-model",
+    "arch-constraints"
+   ],
+   "after": [
+    "data-model-review",
+    "nfr-persona-check",
+    "nfr-baseline"
+   ],
+   "review": "analysis:architecture-review",
+   "outputs": [
+    "docs/analysis/architecture-review.md"
+   ],
+   "readers": [
+    "Architect"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Architecture review",
+   "reads": []
+  },
+  {
+   "id": "prototype-generate",
+   "title": "Persona-driven prototype from the requirements",
+   "purpose": "When there is no prototype: a clickable prototype built from the stories, in the project's design system (DESIGN.md): personas and journeys first, a View-as switch, every permission state, and an NFR criteria screen. A person approves it in Elixa before the design deliverables use it.",
+   "prompt": "prototype-generate.md",
+   "needs": [
+    "requirements-stories"
+   ],
+   "needsAny": [],
+   "after": [
+    "requirements-intake",
+    "nfr-persona-check",
+    "nfr-baseline"
+   ],
+   "review": "prototype-generated",
+   "outputs": [
+    "prototype-generated/"
+   ],
+   "readers": [
+    "Designer",
+    "BA",
+    "Client"
+   ],
+   "default": true,
+   "phase": "design",
+   "shortTitle": "Persona prototype",
+   "reads": [
+    "data-model",
+    "design-docs",
+    "design-system"
+   ],
+   "onlyWhenMissing": [
+    "prototype"
+   ]
+  },
+  {
+   "id": "design-spec",
+   "title": "Design spec for the gaps",
+   "purpose": "The missing screens and states (empty, error, permission-denied, refused checkout...) specified for the next design round.",
+   "prompt": "design-spec.md",
+   "needs": [
+    "prototype"
+   ],
+   "needsAny": [],
+   "after": [
+    "heuristic-review",
+    "req-coverage",
+    "nfr-persona-check"
+   ],
+   "review": "deliverable:design-spec",
+   "outputs": [
+    "docs/deliverables/design-spec.md"
+   ],
+   "readers": [
+    "Designer"
+   ],
+   "default": true,
+   "phase": "design",
+   "shortTitle": "Design spec for gaps",
+   "reads": []
+  },
+  {
+   "id": "acceptance-tests",
+   "title": "Acceptance tests and test plan",
+   "purpose": "Given/When/Then cases per story (negative and money cases included) and where each is tested.",
+   "prompt": "acceptance-tests.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "after": [
+    "requirements-intake",
+    "nfr-persona-check",
+    "req-coverage",
+    "nfr-baseline"
+   ],
+   "review": "deliverable:acceptance-tests",
+   "outputs": [
+    "docs/deliverables/acceptance-tests.md",
+    "docs/deliverables/test-plan.md"
+   ],
+   "readers": [
+    "BA",
+    "QA"
+   ],
+   "default": true,
+   "phase": "planning",
+   "shortTitle": "Acceptance tests",
+   "reads": []
+  },
+  {
+   "id": "api-contracts",
+   "title": "API contracts (OpenAPI) and event schemas",
+   "purpose": "Draft OpenAPI for the services and schemas for their events: where stories, model and architecture meet.",
+   "prompt": "api-contracts.md",
+   "needs": [
+    "data-model"
+   ],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "after": [
+    "architecture-review",
+    "data-model-review"
+   ],
+   "review": "deliverable:api-contracts",
+   "outputs": [
+    "docs/deliverables/api/"
+   ],
+   "readers": [
+    "Architect",
+    "Data modeler"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "API contracts",
+   "reads": []
+  },
+  {
+   "id": "threat-model",
+   "title": "Threat model and security review",
+   "purpose": "STRIDE over every flow and trust boundary, mapped to the security and permission stories.",
+   "prompt": "threat-model.md",
+   "needs": [],
+   "needsAny": [
+    "architecture",
+    "arch-constraints"
+   ],
+   "after": [
+    "architecture-review",
+    "nfr-persona-check",
+    "api-contracts",
+    "nfr-baseline"
+   ],
+   "review": "deliverable:threat-model",
+   "outputs": [
+    "docs/deliverables/threat-model.md"
+   ],
+   "readers": [
+    "Architect"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Threat model",
+   "reads": []
+  },
+  {
+   "id": "traceability-register",
+   "title": "Traceability, gaps and the requirements register",
+   "purpose": "Every requirement traced to prototype, model and architecture; the register workbook for Sheets.",
+   "prompt": "traceability.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "after": [
+    "requirements-validation",
+    "req-coverage",
+    "nfr-persona-check",
+    "data-model-review",
+    "architecture-review"
+   ],
+   "review": "trace",
+   "outputs": [
+    "docs/analysis/traceability-and-gaps.md",
+    "docs/requirements/register.json"
+   ],
+   "readers": [
+    "BA",
+    "Architect",
+    "Data modeler",
+    "Designer"
+   ],
+   "default": true,
+   "phase": "planning",
+   "shortTitle": "Traceability and gaps",
+   "reads": []
+  },
+  {
+   "id": "decisions-risks",
+   "title": "Decisions (ADRs) and risk register",
+   "purpose": "Every architecture decision made or pending as an ADR; risks and assumptions with owner and mitigation.",
+   "prompt": "decisions-risks.md",
+   "needs": [],
+   "needsAny": [
+    "architecture",
+    "arch-constraints"
+   ],
+   "after": [
+    "architecture-review",
+    "data-model-review",
+    "traceability-register",
+    "threat-model"
+   ],
+   "review": "deliverable:decisions-risks",
+   "outputs": [
+    "docs/deliverables/decisions/",
+    "docs/deliverables/risks.md"
+   ],
+   "readers": [
+    "Architect",
+    "BA"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Decisions and risks",
+   "reads": []
+  },
+  {
+   "id": "delivery-plan",
+   "title": "Delivery plan",
+   "purpose": "Epics, MVP slices in build order, dependencies, rough sizes and risks, ready to turn into sprints.",
+   "prompt": "delivery-plan.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "after": [
+    "traceability-register",
+    "api-contracts",
+    "decisions-risks"
+   ],
+   "review": "deliverable:delivery-plan",
+   "outputs": [
+    "docs/deliverables/delivery-plan.md"
+   ],
+   "readers": [
+    "BA",
+    "Architect"
+   ],
+   "default": true,
+   "phase": "planning",
+   "shortTitle": "Delivery plan",
+   "reads": []
+  },
+  {
+   "id": "report-architect",
+   "title": "Architect report and architecture document",
+   "purpose": "One comprehensive architecture.md + draw.io under the constraints, with a cover note.",
+   "prompt": "report-architect.md",
+   "needs": [],
+   "needsAny": [
+    "architecture",
+    "arch-constraints"
+   ],
+   "after": [
+    "architecture-review",
+    "api-contracts",
+    "threat-model",
+    "decisions-risks",
+    "nfr-baseline"
+   ],
+   "review": "report:architect",
+   "outputs": [
+    "docs/reports/<runId>/architect/"
+   ],
+   "readers": [
+    "Architect"
+   ],
+   "default": true,
+   "phase": "reports",
+   "shortTitle": "Architect report",
+   "reads": []
+  },
+  {
+   "id": "report-ba",
+   "title": "BA report",
+   "purpose": "Stories with gaps, Excel gaps, new scope, conflicts and client questions.",
+   "prompt": "report-ba.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel"
+   ],
+   "after": [
+    "traceability-register",
+    "delivery-plan",
+    "acceptance-tests"
+   ],
+   "review": "report:ba",
+   "outputs": [
+    "docs/reports/<runId>/ba/"
+   ],
+   "readers": [
+    "BA"
+   ],
+   "default": true,
+   "phase": "reports",
+   "shortTitle": "BA report",
+   "reads": []
+  },
+  {
+   "id": "report-designer",
+   "title": "Designer report",
+   "purpose": "Usability findings with screenshots, screens and states to design, model mismatches, Figma fixes.",
+   "prompt": "report-designer.md",
+   "needs": [
+    "prototype"
+   ],
+   "needsAny": [],
+   "after": [
+    "heuristic-review",
+    "design-spec",
+    "traceability-register",
+    "prototype-generate"
+   ],
+   "review": "report:designer",
+   "outputs": [
+    "docs/reports/<runId>/designer/"
+   ],
+   "readers": [
+    "Designer"
+   ],
+   "default": true,
+   "phase": "reports",
+   "shortTitle": "Designer report",
+   "reads": []
+  },
+  {
+   "id": "report-data-modeler",
+   "title": "Data modeler report",
+   "purpose": "The model with its gaps, conflicts, constraint changes and a proposed change list.",
+   "prompt": "report-datamodeler.md",
+   "needs": [
+    "data-model"
+   ],
+   "needsAny": [],
+   "after": [
+    "data-model-review",
+    "traceability-register",
+    "api-contracts"
+   ],
+   "review": "report:data-modeler",
+   "outputs": [
+    "docs/reports/<runId>/data-modeler/"
+   ],
+   "readers": [
+    "Data modeler"
+   ],
+   "default": true,
+   "phase": "reports",
+   "shortTitle": "Data modeler report",
+   "reads": [
+    "arch-constraints"
+   ]
+  },
+  {
+   "id": "demo-script",
+   "title": "Client demo script",
+   "purpose": "A walkthrough of the prototype for the client: order, clicks, what each step proves, what to avoid.",
+   "prompt": "demo-script.md",
+   "needs": [
+    "prototype"
+   ],
+   "needsAny": [],
+   "after": [
+    "traceability-register",
+    "heuristic-review",
+    "prototype-generate"
+   ],
+   "review": "deliverable:demo-script",
+   "outputs": [
+    "docs/deliverables/demo-script.md"
+   ],
+   "readers": [
+    "BA",
+    "Designer"
+   ],
+   "default": true,
+   "phase": "design",
+   "shortTitle": "Client demo script",
+   "reads": []
+  },
+  {
+   "id": "register",
+   "title": "Requirements register in Elixa",
+   "purpose": "The register uploaded to Elixa: a filterable table with an Excel download.",
+   "prompt": "builtin:register",
+   "needs": [],
+   "needsAny": [],
+   "after": [
+    "traceability-register"
+   ],
+   "review": null,
+   "outputs": [
+    "docs/requirements/register.json"
+   ],
+   "readers": [
+    "BA"
+   ],
+   "default": true,
+   "phase": "publish",
+   "shortTitle": "Requirements register",
+   "reads": []
+  },
+  {
+   "id": "pack",
+   "title": "Start here page and document pack",
+   "purpose": "The lead-in page and every document, uploaded to Elixa: read in the browser or downloaded as a zip.",
+   "prompt": "builtin:pack",
+   "needs": [],
+   "needsAny": [],
+   "after": [
+    "*"
+   ],
+   "review": null,
+   "outputs": [
+    "docs/START-HERE.md"
+   ],
+   "readers": [
+    "Architect",
+    "BA",
+    "Designer",
+    "Data modeler"
+   ],
+   "default": true,
+   "phase": "publish",
+   "shortTitle": "Start here and pack",
+   "reads": []
+  }
+ ],
+ "phases": [
+  {
+   "id": "inputs",
+   "title": "Inputs",
+   "purpose": "Bring inputs in: Figma refresh, customer Excel, requirement stories, validation"
+  },
+  {
+   "id": "analysis",
+   "title": "Analysis",
+   "purpose": "Gaps: prototype vs stories, data model, usability, non-functional and persona coverage, NFR baseline"
+  },
+  {
+   "id": "design",
+   "title": "Design",
+   "purpose": "Persona-driven prototype from the requirements, design spec for gaps, demo script"
+  },
+  {
+   "id": "architecture",
+   "title": "Architecture",
+   "purpose": "Architecture needs under the constraints, API contracts, threat model, decisions and risks"
+  },
+  {
+   "id": "planning",
+   "title": "Planning",
+   "purpose": "Traceability and register, acceptance tests, delivery plan"
+  },
+  {
+   "id": "reports",
+   "title": "Reports",
+   "purpose": "One report per reader: architect, BA, designer, data modeler"
+  },
+  {
+   "id": "publish",
+   "title": "Publish",
+   "purpose": "Requirements register in Sheets, Start here page and document pack"
+  }
+ ],
+ "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
+ "stages": {
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog.",
+  "requirements": [
+   "excel-stories",
+   "requirements-intake",
+   "requirements-validation",
+   "prototype-stories",
+   "req-coverage",
+   "nfr-persona-check",
+   "traceability-register",
+   "register"
+  ],
+  "foundation": [
+   "nfr-baseline",
+   "data-model-review",
+   "architecture-review",
+   "api-contracts",
+   "threat-model",
+   "decisions-risks",
+   "design-spec",
+   "report-architect",
+   "report-ba",
+   "report-designer",
+   "report-data-modeler",
+   "pack"
+  ]
+ }
 }

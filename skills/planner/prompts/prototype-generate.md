@@ -1,6 +1,15 @@
 # Deliverable: persona-driven clickable prototype from the requirements
 Read _shared.md and _stable-ids.md. Output folder: prototype-generated/ (never touch prototype/, which is the Figma-based one).
-Inputs: the requirement stories in effect (inputs.json), docs/analysis/nfr-persona-gaps.md (personas and the permissions the stories miss), docs/deliverables/nfr-baseline.json, design documents in inputs.json (follow their brand and design rules), and the data model in effect (for real field names and values).
+Inputs: the requirement stories in effect (inputs.json), docs/analysis/nfr-persona-gaps.md (personas and the permissions the stories miss), docs/deliverables/nfr-baseline.json, the design system (the `design-system` input in inputs.json: a DESIGN.md), design documents in inputs.json, and the data model in effect (for real field names and values).
+
+**The design system is binding, not inspiration.** When a DESIGN.md is supplied: every colour, type size and weight,
+spacing step, radius and shadow in styles.css is a CSS custom property taken from it (named after its token), and
+components (buttons, inputs, tables, cards, navigation) follow its component rules. Write prototype-generated/DESIGN-MAP.md:
+each token of the DESIGN.md → the custom property and where it is used; anything the prototype needed that DESIGN.md does
+not define, with the value chosen and marked ASSUMED. When no DESIGN.md is supplied: use a plain neutral set
+(system font, one accent colour, 4-pixel spacing scale), and the start screen shows a banner "Design system assumed:
+no DESIGN.md was supplied", so nobody mistakes it for the brand.
+Never send the requirements or screens to an outside service (no Stitch, no hosted generators): build locally.
 
 Work persona first; screens come last:
 1. **Personas.** From the stories' "As a …" roles and the persona check: name, goal, top tasks, what they may and may NOT do, how often they use it. Write prototype-generated/PERSONAS.md.

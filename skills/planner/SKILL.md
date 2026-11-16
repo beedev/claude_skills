@@ -96,6 +96,8 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    then what the folder search finds. Report each one in inputs.json with origin `supplied`. A location that does not
    exist is reported as missing with a note naming it ("given in Elixa: docs/nfr.xlsx, not found"); never replace it
    silently with something else.
+   When `prototype_generated` is true (a person approved the generated prototype on the Clickable prototype card),
+   set `request.inputs.prototypeGenerated` = true; `profile_paths.prototype` is then `prototype-generated/`.
 1. Read the profile (with 0b applied). Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.
    **`redo`** = `{<deliverable id>: "<what is wrong and must be fixed>"}`, from two sources:
    - `.elixa/planner/redo.json` in the project folder, if it exists (a person or a reviewer writes it);

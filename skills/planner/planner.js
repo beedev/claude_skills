@@ -49,6 +49,7 @@ const REQUEST = {
     reqSource: RI.reqSource || '', dataModel: RI.dataModel || '',
     archConstraints: [].concat(RI.archConstraints || []), designDocs: [].concat(RI.designDocs || []),
     nfrs: RI.nfrs || '', pngDir: RI.pngDir || `tools/pipeline/png/${RUN}`, skipFigma: Boolean(RI.skipFigma),
+    designSystem: RI.designSystem || '', prototypeGenerated: Boolean(RI.prototypeGenerated),
     figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
   },
   want: [].concat(R.want || []), skip: [].concat(R.skip || []),

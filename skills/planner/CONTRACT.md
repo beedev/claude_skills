@@ -47,8 +47,10 @@ All paths are relative to the project root. Dates are `YYYY-MM-DD`. A run is ide
   "inputs": {
     "reqSource": "jira-export:tools/pipeline/inputs/stories.csv",   // or "jira-jql:<query>" | "excel:<path>" | ""
     "dataModel": "tools/pipeline/inputs/model.docx",                 // "" = our default model
-    "archConstraints": ["text:No Istio, use certificates", "tools/pipeline/inputs/standards.pdf"],
+    "archConstraints": [".elixa/architecture.json"],                 // always the questionnaire (2026-11-16)
     "designDocs": ["tools/pipeline/inputs/ux-spec.pdf"],
+    "designSystem": "DESIGN.md",       // the design system the generated prototype must use (optional)
+    "prototypeGenerated": false,       // true: the prototype is prototype-generated/, approved by a person in Elixa
     "nfrs": "",                       // optional NFR file; otherwise NFRs come from the stories, or are ASSUMED (nfr-baseline)
     "pngDir": "tools/pipeline/png/2026-11-15",
     "skipFigma": false
