@@ -34,6 +34,14 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      req-coverage) is **skip**, reason "circular: the prototype was generated from the requirements, so it cannot
      check them"; the other deliverables that need the prototype (heuristic review, design spec, demo script, designer
      report) go ahead as usual.
+   - **A generated data model** (2026-11-16, the same way). When request.inputs.dataModelGenerated is true, the
+     data-model input is `data-model-generated/`, approved in Elixa by a person: record it as supplied with quality
+     note "generated from the requirements by run <run>, approved in Elixa"; data-model-generate is then **reuse** (or
+     **skip**, "a data model exists"), and the deliverables that need the data model go ahead. When the data model is
+     missing and data-model-generate is produce (or its output exists but dataModelGenerated is not true): every
+     deliverable that needs the data model (`needs`), or comes after one that does through `after`, is **blocked**,
+     `missing` = ["data-model"], reason "waits for a person to approve the generated data model: the Data model card
+     in Elixa". The others in the plan go ahead; say in the summary that the foundation finishes after the approval.
    - **Waiting for the approval.** When the prototype is missing and prototype-generate is produce (or its output
      exists but request.inputs.prototypeGenerated is not true): the deliverables marked `notOnGenerated` are **skip**
      at once, reason "circular: the only prototype will be generated from the requirements, so it cannot check them";

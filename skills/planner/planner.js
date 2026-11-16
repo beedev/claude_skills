@@ -50,6 +50,7 @@ const REQUEST = {
     archConstraints: [].concat(RI.archConstraints || []), designDocs: [].concat(RI.designDocs || []),
     nfrs: RI.nfrs || '', pngDir: RI.pngDir || `tools/pipeline/png/${RUN}`, skipFigma: Boolean(RI.skipFigma),
     designSystem: RI.designSystem || '', prototypeGenerated: Boolean(RI.prototypeGenerated),
+    dataModelGenerated: Boolean(RI.dataModelGenerated),
     reqDocs: [].concat(RI.reqDocs || []),
     figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
   },
@@ -125,6 +126,7 @@ const report = (name, payload, label) => !PRID ? Promise.resolve(null) : ag(
 const USE_EGM = A.egm !== false
 function egmLenses(target) {
   if (target === 'prototype' || target === 'prototype-generated') return ['codebase-details', 'comprehension']
+  if (target === 'data-model-generated') return ['design', 'codebase-details', 'comprehension']
   if (target === 'planner') return ['zoom-out', 'implementation-readiness']
   if (/architecture-review|api-contracts|threat-model|decisions-risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
   if (/delivery-plan|acceptance-tests|design-spec|nfr-baseline|demo-script/.test(target)) return ['implementation-readiness', 'comprehension', 'zoom-out']

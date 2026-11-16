@@ -82,3 +82,20 @@ Checks:
 4. The NFR criteria screen exists, is reachable from every page, lists every NFR in docs/deliverables/nfr-baseline.json with a supplied/assumed badge and options, and opens with the "None were supplied" note when there were none.
 5. Money and data: recompute every figure; it all agrees across screens.
 6. Accessibility basics: text contrast at least 4.5:1, visible focus, labelled inputs.
+
+## data-model-generated
+Files: data-model-generated/ (DATA-MODEL.md, schema.sql, TRACE.md, model.json).
+Checks:
+1. Sources: pick 15 entities or fields at random; each cites a story, a document heading, a question with its answer, or
+   an architecture answer, and that source really says it. A field with no source and no ASSUMED mark is a major.
+2. People's answers: for every answered question in docs/requirements/register.json (and accepted defaults), the model
+   follows it; a concept an answer dropped (for example a hold, a deny list, Test and Live copies) does not reappear
+   under any name. One that does is a blocker.
+3. TRACE.md: every Must story appears; open 10 at random and check that the named fields can hold and compute what its
+   acceptance criteria need (amounts, limits, dates, states).
+4. The documents' stored-data tables: every record they list has an entity, or a reason it has none.
+5. Money and limits: amounts are exact (integer cents or NUMERIC with a scale); every limit counter says how it stays
+   right under two orders at once, and where the documents require it, the same order id gives the same result.
+6. schema.sql loads on an empty PostgreSQL (load it into a throwaway database and drop it, when one is available) and
+   matches DATA-MODEL.md and model.json table for table.
+7. SEDFP: a data modeller who was not in the room can approve or reject it from DATA-MODEL.md alone.

@@ -98,6 +98,8 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    silently with something else.
    When `prototype_generated` is true (a person approved the generated prototype on the Clickable prototype card),
    set `request.inputs.prototypeGenerated` = true; `profile_paths.prototype` is then `prototype-generated/`.
+   When `data_model_generated` is true (the generated data model approved on the Data model card), set
+   `request.inputs.dataModelGenerated` = true; `request_inputs.dataModel` is then `data-model-generated/`.
 0c. **Standing decisions**: if `.elixa/planner/notes.md` exists in the project folder, put its text at the start of
    `request.notes` (a person's decisions for every run, e.g. which document wins a conflict).
 1. Read the profile (with 0b applied). Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.

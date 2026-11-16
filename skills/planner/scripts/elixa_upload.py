@@ -34,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-TEXT_TYPES = {".md", ".markdown", ".csv", ".json", ".yaml", ".yml", ".txt", ".html", ".htm", ".xml", ".puml", ".mmd"}
+TEXT_TYPES = {".md", ".markdown", ".csv", ".json", ".yaml", ".yml", ".txt", ".html", ".htm", ".xml", ".puml", ".mmd", ".sql"}
 MAX_BYTES = 1_000_000          # Elixa keeps larger documents in the project folder only
 MAX_FILES_PER_CALL = 50
 MAX_CALL_BYTES = 4_000_000

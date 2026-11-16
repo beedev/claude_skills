@@ -335,6 +335,42 @@
    "reads": []
   },
   {
+   "id": "data-model-generate",
+   "title": "Data model from the requirements",
+   "purpose": "When there is no data model: the entities, fields, states, keys and rules the stories and the customer's documents need, within the architecture answers, with PostgreSQL definitions and a story-to-field trace. A person approves it in Elixa before the foundation deliverables use it.",
+   "prompt": "data-model-generate.md",
+   "needs": [
+    "requirements-stories"
+   ],
+   "needsAny": [],
+   "after": [
+    "requirements-intake",
+    "stories-from-documents",
+    "nfr-baseline",
+    "prototype-generate"
+   ],
+   "review": "data-model-generated",
+   "outputs": [
+    "data-model-generated/"
+   ],
+   "readers": [
+    "Data modeler",
+    "Architect",
+    "BA"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Generated data model",
+   "reads": [
+    "requirement-documents",
+    "arch-constraints",
+    "prototype"
+   ],
+   "onlyWhenMissing": [
+    "data-model"
+   ]
+  },
+  {
    "id": "data-model-review",
    "title": "Prototype and stories vs data model",
    "purpose": "Can the model hold and compute what the screens and stories need; conflicts; constraint changes.",
@@ -860,7 +896,7 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
@@ -875,6 +911,7 @@
    "register"
   ],
   "foundation": [
+   "data-model-generate",
    "data-model-review",
    "architecture-review",
    "api-contracts",
