@@ -64,8 +64,12 @@ def text(v):
 def build(date):
     # every requirement set that exists: the client Excel (XR/NR), the customer's documents (DR/DN, 2026-11-16) and the
     # persona and permission stories (PS). A new project may have only one of them.
+    # The reference set is the customer's documents when they were itemised (DR/DN); otherwise the client Excel (XR/NR).
+    # With documents, the Excel only VALIDATES them (requirements-validation): listing both would count every need twice.
+    docs = ANA / "requirements-documents.json"
+    names = (["requirements-documents.json"] if docs.exists() else ["requirements-excel.json"]) + ["requirements-personas.json"]
     stories = []
-    for name in ("requirements-excel.json", "requirements-documents.json", "requirements-personas.json"):
+    for name in names:
         f = ANA / name
         if f.exists():
             stories += json.loads(f.read_text())
