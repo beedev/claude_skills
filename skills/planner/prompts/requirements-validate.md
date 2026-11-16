@@ -18,3 +18,9 @@ Write it all through a script, docs/analysis/build_requirements_validation.py, w
 Return: coverage counts (Covered/Partly/Missing) by Excel priority, the new-scope count, and the conflict count.
 
 **Inputs.** Use the sources resolved in {{RUNS}}/{{DATE}}/inputs.json (supplied requirement stories, data model and architecture constraints supersede the defaults).
+
+**Stories from documents (2026-11-16).** When docs/analysis/requirements-documents.json exists (DR/DN, made from the
+customer's documents by stories-from-documents) and docs/requirements/stories.json does not, the DR/DN stories are the
+"RS" of this stage: validate them against the Excel exactly as above. A conflict between a story and the Excel also
+becomes a question on that story in requirements-documents.json (`questions`, blocking when a value or a permission
+differs; default = the story's version, with the Excel's text quoted), so it reaches the story in Elixa.

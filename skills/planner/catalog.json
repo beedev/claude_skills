@@ -181,7 +181,8 @@
    "needsAny": [],
    "after": [
     "excel-stories",
-    "requirements-intake"
+    "requirements-intake",
+    "stories-from-documents"
    ],
    "review": "validation",
    "outputs": [
