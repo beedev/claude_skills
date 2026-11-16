@@ -47,9 +47,21 @@ def main() -> None:
     manual = [r for r in res["items"] if r["status"] == "manual"]
     regression = res.get("regression") or []
     broke = [r for r in regression if r["status"] not in ("pass", "manual")]
-    if failing or broke:
+    # the planning documents the design rests on, compared with now (Part E.6); a person confirms with a 'basis' gate
+    changed = []
+    planning = (dod.get("design") or {}).get("planning")
+    if planning and (dod.get("design") or {}).get("sources"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from sources import stale
+        changed = stale(sdir, Path(planning))
+        made = (dod.get("design") or {}).get("madeAt") or ""
+        if any(g.get("gate") == "basis" and g.get("decision") == "approved" and str(g.get("at", "")) >= made for g in gates):
+            changed = [dict(c, confirmed=True) for c in changed]
+    unconfirmed = [c for c in changed if not c.get("confirmed")]
+    if failing or broke or unconfirmed:
         parts = [f"{len(failing)} of {len(res['items'])} items do not pass"] if failing else []
         parts += [f"{len(broke)} check{'s' if len(broke) != 1 else ''} of earlier slices broke"] if broke else []
+        parts += [f"{len(unconfirmed)} planning document{'s' if len(unconfirmed) != 1 else ''} changed after the design"] if unconfirmed else []
         verdict = "NOT DONE: " + "; ".join(parts)
     elif manual:
         verdict = f"DONE, with {len(manual)} manual item(s) for a person to tick"
@@ -66,7 +78,9 @@ def main() -> None:
     if failing:
         L += ["## Not passing (first)", ""]
         for r in failing:
-            L += [f"- **{r['id']}** ({r['status']}): {r.get('statement', '')}", f"  - {r.get('note') or ''} evidence: `{r['evidence']}`"]
+            halves = (f" (behaviour {r['behaviour']}, design {r['design']})" if r.get("design") else "")
+            L += [f"- **{r['id']}** ({r['status']}{halves}): {r.get('statement', '')}",
+                  f"  - {r.get('note') or ''} evidence: `{r['evidence']}`" + (f", design: `{r['design_evidence']}`" if r.get("design_evidence") else "")]
             if r.get("tail"):
                 L += ["  ```", *["  " + x for x in r["tail"].splitlines()[-12:]], "  ```"]
         L.append("")
@@ -79,13 +93,28 @@ def main() -> None:
             L += [f"- **{r['slice']} {r['id']}** ({r['status']}): {r.get('statement', '')}",
                   f"  - {r.get('note') or ''} evidence: `{r['evidence']}`"]
         L.append("")
+    if changed:
+        L += ["## Planning documents changed after the design", "",
+              "The design was made on these documents; they have changed since. Look at the items that cite them, then "
+              "redo the design or record a 'basis' gate approved by a person.", ""]
+        L += [f"- `{c['path']}` ({c['source']}){' (deleted)' if c.get('missing') else ''}: items "
+              f"{', '.join(c['items']) or 'none cite it'}{' — confirmed by a person' if c.get('confirmed') else ''}" for c in changed]
+        L.append("")
     L += ["## Definition of done", "", "| id | kind | statement | source | check | result |", "|---|---|---|---|---|---|"]
     for it in dod["items"]:
         r = by_id.get(it["id"], {})
         chk = it.get("check") or {}
         how = "manual" if chk.get("type") == "manual" else f"`{chk.get('run', '')}`"
-        L.append(f"| {it['id']} | {it.get('kind', '')} | {it.get('statement', '').replace('|', '/')} | "
-                 f"{', '.join(it.get('source') or [])} | {how} | **{r.get('status', 'not run')}** [log]({r.get('evidence', '')}) |")
+        d = it.get("design") or {}
+        statement = it.get('statement', '').replace('|', '/')
+        src = list(it.get('source') or [])
+        if d:
+            statement += f"<br>**Design:** {d.get('statement', '').replace('|', '/')}"
+            src += [x for x in d.get("source") or [] if x not in src]
+        result = f"**{r.get('status', 'not run')}**"
+        if r.get("design"):
+            result += f" (behaviour {r.get('behaviour')}, design {r.get('design')})"
+        L.append(f"| {it['id']} | {it.get('kind', '')} | {statement} | {', '.join(src)} | {how} | {result} [log]({r.get('evidence', '')}) |")
     L.append("")
     if manual:
         L += ["## For a person to tick", ""] + [f"- **{r['id']}**: {r.get('statement')}: {r.get('note')}" for r in manual] + [""]

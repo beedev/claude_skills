@@ -1,9 +1,18 @@
 # Builder step 4: build one story
 
 Story {{STORY}} of slice {{SLICE}}. Code folder {{CODE}}; planning folder {{PLANNING}} (read only).
-Read `epics/{{SLICE}}/ready.md` (decisions to follow), `epics/{{SLICE}}/dod.json` (the items this story serves:
-{{ITEMS}}), and the frozen test files those items run (listed in `epics/{{SLICE}}/frozen.json`). Read the planning
-documents they cite (API files, ADRs, architecture) for the shape the code must have.
+
+**Read the design before writing any code** (BUILDER-DESIGN.md Part E.5); it is the shape the code must have:
+1. `epics/{{SLICE}}/dod.md`, section "How it will be built", and its sources table;
+2. in `epics/{{SLICE}}/dod.json`, the items this story serves ({{ITEMS}}): each case AND its `design` half, and every
+   item of kind `design` (slice-wide rules: migrations, schemas, logging, identity);
+3. every planning document the sources table lists for this story's ids, opened at those ids: the architecture
+   decisions (`.elixa/architecture.json`), the data model's tables, the contract's operations, the design spec's DS
+   entries, the ADRs, the threat model's mitigations, the persona and permission rules. Where the design and a source
+   disagree, the source wins: build to it and record the difference in `epics/{{SLICE}}/amendments.md`;
+4. `epics/{{SLICE}}/ready.md` (decisions to follow) and the frozen test files those items run (listed in
+   `epics/{{SLICE}}/frozen.json`), including the design checks.
+Your answer names the design lines and the source ids you followed.
 
 - Write the production code that makes those items' checks pass. Follow the stack and structure already in the code
   folder; keep it simple and readable; no speculative features beyond the slice.

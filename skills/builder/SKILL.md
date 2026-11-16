@@ -73,9 +73,13 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
 `<slice>/amendments.md` · `<slice>/gates.json` · `<slice>/report.md`.
 
 `dod.json`: `{slice, title, planningCommit, setup: [{run, cwd?, timeoutSec?}], teardown: [...], howToRun: [cmd],
-supersedes: [{slice: "SL-01", item: "DOD-01", by: "DOD-12", reason}], items: [{id: "DOD-01", name: "the cart gives the same answer twice", kind: story|done-when|permission|contract|nfr|security|engineering|manual, statement,
+supersedes: [{slice: "SL-01", item: "DOD-01", by: "DOD-12", reason}],
+design: {planning, planningCommit, madeAt, sources: [{source, path, fingerprint, applies: [ids], none_because}],
+not_checkable: [{id, why}]},
+items: [{id: "DOD-01", name: "the cart gives the same answer twice", kind: story|done-when|permission|contract|nfr|security|design|engineering|manual, statement,
 source: [story / AT / NFR / TM / ADR ids], check: {type: command|manual, run, cwd?, timeoutSec?, tests: [test file
-paths], how?}}]}`. Checks run from the code folder root. `supersedes` lists earlier slices' promises this slice
+paths], how?}, design?: {statement, source: [ids], check: {same shape}}}]}`. An item with a design half passes only
+when both halves pass; results.json keeps each half's status (`behaviour`, `design`) and its evidence. Checks run from the code folder root. `supersedes` lists earlier slices' promises this slice
 legitimately replaces; it is approved with the DoD at gate 2, and check.py then reports those items "superseded".
 
 ## Talking to people: notifications in Elixa (2026-11-16)
@@ -137,15 +141,21 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
    Then the agent with `prompts/ready.md`. Output `<slice>/ready.md`. If it lists a blocker that is not
    answered by a stated default: without auto-approve, stop and ask; with auto-approve, accept the default, record
    the gate `ready` in gates.json with the accepted defaults in `note`.
-2. **DoD** — agent with `prompts/dod.md` writes `dod.json` and `dod.md`. Then a DIFFERENT agent with
-   `prompts/dod-review.md` checks it; if it reports problems, the first agent fixes them; at most 3 review rounds.
-   Gate `dod`: approve (auto or a person). Commit.
-3. **Tests first** — a NEW agent with `prompts/tests.md` (it never sees the build prompt) writes every automated
-   check's test files and the `setup`/`teardown` steps, and runs `check.py` once: before any code, the checks must
-   fail (an item that already passes is flagged in its report). Then `python3 SKILL_DIR/scripts/freeze.py <slice>`.
-   Commit ("tests frozen").
-4. **Build** — for each story of the slice in dependency order, a NEW agent with `prompts/build-story.md` (the
-   story id, the DoD items it serves, the frozen test files it must make pass; it may not edit them; and
+2. **DoD, with the design** — agent with `prompts/dod.md` writes `dod.json` and `dod.md`: the sources table (every
+   binding planning document, `scripts/sources.py list`), how the slice will be built, and the items, each story item
+   being its acceptance case as written plus the design half that serves it (BUILDER-DESIGN.md Part E). Then a
+   DIFFERENT agent with `prompts/dod-review.md` checks it (it runs `scripts/sources.py check`); if it reports problems,
+   the first agent fixes them; at most 3 review rounds. Gate `dod`: approve (auto or a person): one gate for the design
+   and the items. Commit.
+3. **Tests first** — (a) `python3 SKILL_DIR/scripts/sources.py behaviour <slice>` writes `dod.behaviour.json`, the
+   DoD without its design. A NEW agent with `prompts/tests.md` (it never sees the build prompt, dod.json or the design)
+   writes the behaviour tests and `setup.json`, merges it (`sources.py setup <slice>`) and runs `check.py` once.
+   (b) Another NEW agent with `prompts/conformance.md` writes the design checks (the design halves and the `design`
+   items) and runs `check.py` once. Before any code, the checks must fail (one that already passes is flagged).
+   Then `python3 SKILL_DIR/scripts/freeze.py <slice>` (it freezes both). Commit ("tests frozen").
+4. **Build** — for each story of the slice in dependency order, a NEW agent with `prompts/build-story.md`, which
+   reads the design first (dod.md's "How it will be built", its items' design halves, and the planning documents the
+   sources table names for the story) (the story id, the DoD items it serves, the frozen test files it must make pass; it may not edit them; and
    `SKILL_DIR/prompts/doc-standard.md`). Commit per story.
 5. **Verify and fix** — run `python3 SKILL_DIR/scripts/check.py <slice>`. If all automated items pass, go to 6.
    Otherwise a NEW agent with `prompts/fix.md` gets the failing items and their evidence logs; then check again.

@@ -68,7 +68,9 @@ def main() -> None:
     sdir = root / sys.argv[1]
     reason = sys.argv[sys.argv.index("--reason") + 1] if "--reason" in sys.argv else "tests written"
     dod = json.loads((sdir / "dod.json").read_text())
-    files = sorted({t for it in dod["items"] for t in ((it.get("check") or {}).get("tests") or [])})
+    # the behaviour tests and the design (conformance) checks alike (BUILDER-DESIGN.md Part E.3)
+    files = sorted({t for it in dod["items"] for c in (it.get("check") or {}, (it.get("design") or {}).get("check") or {})
+                    for t in (c.get("tests") or [])})
     missing = [f for f in files if not (root / f).is_file()]
     if missing:
         print(json.dumps({"ok": False, "missing": missing}))

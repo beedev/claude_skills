@@ -3,6 +3,29 @@
 Inputs: planning folder {{PLANNING}} (read only), slice {{SLICE}}, code folder {{CODE}}, and `{{CODE}}/epics/{{SLICE}}/ready.md`
 (the decisions and defaults this build assumes; follow it).
 
+**The DoD is made before any code, and it holds the design** (BUILDER-DESIGN.md Part E, agreed 2026-11-16): first HOW
+the slice will be built, then the checkable items that say when it is done. One gate approves both.
+
+## 1. The sources: every binding planning document, accounted for
+Run `python3 {{SCRIPTS}}/sources.py list {{PLANNING}}`. It lists every BINDING document present (the architecture
+decisions, the data model and the prototype in effect, the NFR baseline, persona and permission rules, design spec,
+acceptance tests, API contracts, threat model, ADRs, delivery plan, the register with the answers), each with its path
+and fingerprint. READ each one for what this slice touches. Then in dod.json `design.sources`, one row per listed
+document: `{source, path, fingerprint, applies: [the ids that apply to this slice], none_because}`: ids such as table
+names (`redemption`), operation ids, DS-, NFR-, TM-, ADR-, AT- ids, architecture answer ids (`C2`, `F2`) and accepted
+other constraints (`other:1`, …); or `none_because` in one sentence. Never leave a document out: a row that says
+"nothing for this slice, because…" is an answer, a missing row is a defect. Context documents (the reports, reviews,
+the source stories) may be read for understanding; they never add a rule.
+
+## 2. The design (dod.md section "How it will be built", and `design` in dod.json)
+At the level a reviewer would reject in a pull request if it were done differently, never class names: which module
+owns each story; the operations it implements; the tables it reads and writes and the migration; the states and the
+moves between them; each validation; the errors and refusals; how it stays right under two requests at once and under
+a repeated request; what it reuses from earlier slices (read the code folder: what exists is the starting point). Every
+design line cites its sources from section 1. `design` = `{planning: "{{PLANNING}}", planningCommit, madeAt: <ISO time>,
+sources: [...], not_checkable: [{id, why}]}`.
+
+## 3. The items
 A DoD is a list of **checkable items**. "Fix until done" can only end honestly if "done" can be measured, so every
 item names the check that proves it. Build it from the planner's documents; do not invent scope:
 
@@ -15,6 +38,20 @@ item names the check that proves it. Build it from the planner's documents; do n
 | nfr / security | NFR criteria (`docs/deliverables/nfr-baseline.md`) and threats (`docs/deliverables/threat-model.md`) the slice touches | the criterion's own verification, a test or a scan |
 | engineering | build, unit tests, no secrets in the repository, dependency scan, **documentation** | commands; documentation is always `python3 scripts/doc_check.py` |
 | manual | only what a machine cannot judge | `{"type": "manual", "how": "what a person looks at"}` |
+
+**Behaviour and design, together (Part E.3).** A story item keeps its acceptance case **as written** in
+`acceptance-tests.md` (never reword it: it is the groomed requirement) as its `statement`, and adds a `design` half
+when a design decision serves it: `design: {statement: "the redemption, its codes and the counters are written in ONE
+database transaction; a repeated order id is answered from the stored redemption", source: ["C5", "redemption",
+"promotion_counter"], check: {...}}`. The item passes only when both halves pass. The behaviour check is a test of
+behaviour through the public interface (the tests agent writes it WITHOUT seeing the design). The design check proves
+the decision: a script (`grep` for a forbidden call, a migration listing, a schema query), a test that forces the
+case (a failure half way leaves no partial rows), or `{"type": "manual", "how": "…"}` with the evidence a person looks
+at. Design decisions that serve no single case (Flyway migrations F2, schema per feature C2, a trace id in every log
+line, the base package L1) are items of kind `design`, once per slice, with their own check.
+**Every id in section 1's `applies` is cited** by some item (its `source` or `design.source`) or listed in
+`design.not_checkable` with why. Run `python3 {{SCRIPTS}}/sources.py check epics/{{SLICE}} {{PLANNING}}` from the code
+folder: it must print "ok".
 
 **Copy answers from the contracts, never from memory.** Every HTTP status, error code and response field an item
 names is copied from the operation in `docs/deliverables/api/*.yaml`, and the item cites the operation id (e.g.
@@ -36,11 +73,14 @@ Keep the slice's scope: an acceptance case whose story is in a LATER slice is no
 needs behaviour the slice does not build yet (e.g. real promotion rules), say which part this slice proves.
 
 Write `{{CODE}}/epics/{{SLICE}}/dod.json` (shape in SKILL.md; `planningCommit` = `git -C {{PLANNING}} rev-parse HEAD`)
-and `dod.md` (the same items as a readable table, plus a short "what this slice proves" paragraph). Every item has a
+and `dod.md`: "What this slice proves" (a short paragraph), "How it will be built" (the design, with the sources
+table: document, what applies, or why nothing), then the items as a readable table, each story item showing its case
+and, under it, its design half. Every item has a
 `name`: what it proves in at most 70 characters, in plain words ("the cart gives the same answer twice"), shown beside
 its id wherever a person reads it. Every `check.run`
 is the exact command that will decide it, run from the code folder root, and `check.tests` lists the test files it
 runs (they do not exist yet: the tests step writes them at those paths). Prefer a few clear commands over many: one
 test class may hold several items' cases, each item then runs only its own tests (e.g. `-Dtest=Class#method*`).
 
-Return a summary: item counts per kind, and any acceptance case left out with the reason.
+Return a summary: item counts per kind, how many items carry a design half, the sources table in one line per
+document, the `sources.py check` result, and any acceptance case left out with the reason.

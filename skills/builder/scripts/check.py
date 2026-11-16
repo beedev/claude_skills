@@ -82,6 +82,49 @@ def approved_slices(root: Path, current: Path) -> list:
     return out
 
 
+def design_half(root: Path, item: dict, tampered: set, blocked, log: Path) -> dict:
+    """Run an item's design half (BUILDER-DESIGN.md Part E.3) and return {status, note?, exit?, tail?}.
+
+    root: the code folder. item: the DoD item. tampered: frozen files that changed. blocked: why setup failed, or None.
+    log: where its evidence goes. An item without a design half returns {} (only its behaviour half counts).
+    """
+    d = item.get("design") or {}
+    chk = d.get("check") or {}
+    if not d:
+        return {}
+    names = set(chk.get("tests") or [])
+    if chk.get("type") == "manual":
+        return {"status": "manual", "note": chk.get("how") or "a person checks the design at the approval gate"}
+    if names & tampered:
+        return {"status": "tampered", "note": f"frozen design check changed: {sorted(names & tampered)}"}
+    if blocked:
+        return {"status": "blocked", "note": blocked}
+    if not chk.get("run"):
+        return {"status": "fail", "note": "the design half has no check"}
+    code, took, tail = run(chk["run"], root / chk.get("cwd", "."), int(chk.get("timeoutSec", 600)), log)
+    out = {"status": "pass" if code == 0 else "fail", "exit": code, "seconds": took}
+    if code != 0:
+        out["tail"] = tail[-1500:]
+    return out
+
+
+def combine(rec: dict, design: dict, log: Path, root: Path) -> None:
+    """Fold the design half into an item's record: it passes only when both halves pass; a manual half makes it
+    manual; the record keeps each half's status so the report shows which one failed."""
+    if not design:
+        return
+    rec["behaviour"] = rec["status"]
+    rec["design"] = design["status"]
+    rec["design_evidence"] = str(log.relative_to(root))
+    order = ["tampered", "fail", "blocked", "manual", "superseded", "pass"]
+    worst = min((rec["status"], design["status"]), key=lambda x: order.index(x) if x in order else 0)
+    if worst != rec["status"]:
+        rec["status"] = worst
+        rec["note"] = ("design half: " + (design.get("note") or "failed")) if design["status"] != "manual" else design.get("note")
+        if design.get("tail"):
+            rec["tail"] = design["tail"]
+
+
 def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) -> list:
     """Run every automated item of every approved earlier slice again and return their results.
 
@@ -154,6 +197,9 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
                     if before and took > before * 1.25 and took - before >= 2:
                         rec["drift"] = {"before": round(before, 1), "now": round(took, 1),
                                         "slower_pct": round((took / before - 1) * 100)}
+            if rec["status"] != "superseded":
+                dlog = ev / f"regression-{prev.name}-{item['id']}.design.log"
+                combine(rec, design_half(root, item, ptampered, blocked, dlog), dlog, root)
             out.append(rec)
     return out
 
@@ -237,6 +283,8 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
             rec.update(status="pass" if code == 0 else "fail", exit=code, seconds=took)
             if code != 0:
                 rec["tail"] = tail[-1500:]
+        dlog = ev / f"{item['id']}.design.log"
+        combine(rec, design_half(root, item, tampered, setup_failed, dlog), dlog, root)
         results.append(rec)
 
     regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on else []

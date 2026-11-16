@@ -3,7 +3,12 @@
 Slice {{SLICE}}, code folder {{CODE}}. `epics/{{SLICE}}/results.json` lists the items that do not pass; each has an
 evidence log in `epics/{{SLICE}}/evidence/`. Earlier rounds: `results-NN.json`.
 
-For each failing item: read its evidence, find the ROOT cause, fix the production code (or the setup steps' commands
+Before fixing, read the design the code must keep (BUILDER-DESIGN.md Part E.5): `epics/{{SLICE}}/dod.md` "How it
+will be built", and for each failing item its `design` half in dod.json and the planning documents its ids name. A
+result says which half failed (`behaviour` / `design`): a failing design half is fixed by making the code follow the
+design, never by weakening the design check or by a fix that passes the behaviour test against the design.
+
+For each failing item: read its evidence (the design half has its own: `design_evidence`), find the ROOT cause, fix the production code (or the setup steps' commands
 in dod.json if the environment, not the code, is wrong), and rerun that item's check command.
 
 - Code you change keeps its comments true: update the comment with the code, to

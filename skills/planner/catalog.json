@@ -92,7 +92,9 @@
    "default": true,
    "phase": "inputs",
    "shortTitle": "Prototype from Figma",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the prototype: the screens a story's UI must match"
   },
   {
    "id": "excel-stories",
@@ -115,7 +117,9 @@
    "default": true,
    "phase": "inputs",
    "shortTitle": "Excel as stories",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "requirements-intake",
@@ -141,7 +145,9 @@
    "reads": [],
    "needsSupplied": [
     "requirements-stories"
-   ]
+   ],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "stories-from-documents",
@@ -167,7 +173,9 @@
    "phase": "inputs",
    "shortTitle": "Stories from documents",
    "reads": [],
-   "providesInput": "requirements-stories"
+   "providesInput": "requirements-stories",
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "requirements-validation",
@@ -194,7 +202,9 @@
    "default": true,
    "phase": "inputs",
    "shortTitle": "Stories vs customer Excel",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "prototype-stories",
@@ -220,7 +230,9 @@
    "phase": "analysis",
    "shortTitle": "Stories from prototype",
    "reads": [],
-   "notOnGenerated": true
+   "notOnGenerated": true,
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "req-coverage",
@@ -248,7 +260,9 @@
    "phase": "analysis",
    "shortTitle": "Prototype vs stories",
    "reads": [],
-   "notOnGenerated": true
+   "notOnGenerated": true,
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "nfr-persona-check",
@@ -277,7 +291,9 @@
    "default": true,
    "phase": "analysis",
    "shortTitle": "NFR and persona gaps",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "who may do what and what is refused (permission rules)"
   },
   {
    "id": "nfr-baseline",
@@ -307,7 +323,9 @@
    "default": true,
    "phase": "analysis",
    "shortTitle": "NFR baseline",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the non-functional criteria and their verification for what the slice touches"
   },
   {
    "id": "heuristic-review",
@@ -332,7 +350,9 @@
    "default": true,
    "phase": "analysis",
    "shortTitle": "Heuristic review",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "data-model-generate",
@@ -368,7 +388,9 @@
    ],
    "onlyWhenMissing": [
     "data-model"
-   ]
+   ],
+   "build": "binding",
+   "buildUse": "the tables, fields, keys, states and database rules the code stores into"
   },
   {
    "id": "data-model-review",
@@ -399,7 +421,9 @@
    "shortTitle": "Data model review",
    "reads": [
     "arch-constraints"
-   ]
+   ],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "architecture-review",
@@ -428,7 +452,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "Architecture review",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "prototype-generate",
@@ -464,7 +490,9 @@
    ],
    "onlyWhenMissing": [
     "prototype"
-   ]
+   ],
+   "build": "binding",
+   "buildUse": "the prototype: the screens a story's UI must match"
   },
   {
    "id": "design-spec",
@@ -490,7 +518,9 @@
    "default": true,
    "phase": "design",
    "shortTitle": "Design spec for gaps",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the design entries (DS-) for the screens and flows the slice builds"
   },
   {
    "id": "acceptance-tests",
@@ -520,7 +550,9 @@
    "default": true,
    "phase": "planning",
    "shortTitle": "Acceptance tests",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the acceptance cases (AT-) of the slice's stories"
   },
   {
    "id": "api-contracts",
@@ -549,7 +581,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "API contracts",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the operations, statuses, codes and fields the slice implements"
   },
   {
    "id": "threat-model",
@@ -577,7 +611,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "Threat model",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the threats (TM-) and mitigations the slice's code must carry"
   },
   {
    "id": "traceability-register",
@@ -611,7 +647,9 @@
    "default": true,
    "phase": "planning",
    "shortTitle": "Traceability and gaps",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "decisions-risks",
@@ -641,7 +679,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "Decisions and risks",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the architecture decisions (ADR-) the code follows"
   },
   {
    "id": "delivery-plan",
@@ -669,7 +709,9 @@
    "default": true,
    "phase": "planning",
    "shortTitle": "Delivery plan",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the slice: its stories, what it proves, needs, done-when, who may do what"
   },
   {
    "id": "report-architect",
@@ -698,7 +740,9 @@
    "default": true,
    "phase": "reports",
    "shortTitle": "Architect report",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "report-ba",
@@ -725,7 +769,9 @@
    "default": true,
    "phase": "reports",
    "shortTitle": "BA report",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "report-designer",
@@ -752,7 +798,9 @@
    "default": true,
    "phase": "reports",
    "shortTitle": "Designer report",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "report-data-modeler",
@@ -780,7 +828,9 @@
    "shortTitle": "Data modeler report",
    "reads": [
     "arch-constraints"
-   ]
+   ],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "demo-script",
@@ -807,7 +857,9 @@
    "default": true,
    "phase": "design",
    "shortTitle": "Client demo script",
-   "reads": []
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding; never a source of rules"
   },
   {
    "id": "register",
@@ -829,7 +881,9 @@
    "default": true,
    "phase": "publish",
    "shortTitle": "Requirements register",
-   "reads": []
+   "reads": [],
+   "build": "binding",
+   "buildUse": "the requirements as groomed, with the client questions' answers (an assumed default says so)"
   },
   {
    "id": "pack",
@@ -854,7 +908,8 @@
    "default": true,
    "phase": "publish",
    "shortTitle": "Start here and pack",
-   "reads": []
+   "reads": [],
+   "build": "none"
   }
  ],
  "phases": [
@@ -924,5 +979,6 @@
    "report-data-modeler",
    "pack"
   ]
- }
+ },
+ "note_build": "build: binding (followed and checked by the builder's DoD), context (read for understanding), none. buildUse: what the builder takes from it (Elixa BUILDER-DESIGN.md Part E, 2026-11-16)."
 }
