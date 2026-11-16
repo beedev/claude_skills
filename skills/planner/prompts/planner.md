@@ -22,6 +22,9 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
    - **A deliverable that provides an input** (`providesInput`, e.g. stories-from-documents provides
      requirements-stories): when it is produce or reuse in this plan, that input counts as available for every
      deliverable after it, so they are not blocked; in inputs.json record the input as "produced by <id> this run".
+     Except a deliverable whose `needsSupplied` names that input (requirements-intake: it normalises stories a TEAM
+     supplied, through reqSource): it needs the input supplied by a person; when it is only provided by another
+     deliverable, it is **skip**, reason "no team stories supplied; the stories come from <providing id>".
    - **Only when missing** (`onlyWhenMissing`, e.g. prototype-generate): produce it only when every input it names is
      missing; when they exist it is **skip**, reason "a prototype exists" (or **reuse**, when its own outputs exist and
      the inputs it names are its own approved output, see below).
@@ -32,9 +35,10 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      check them"; the other deliverables that need the prototype (heuristic review, design spec, demo script, designer
      report) go ahead as usual.
    - **Waiting for the approval.** When the prototype is missing and prototype-generate is produce (or its output
-     exists but request.inputs.prototypeGenerated is not true), the deliverables that need the prototype are
-     **blocked**, `missing` = ["prototype"], reason "waits for a person to approve the generated prototype: the
-     Clickable prototype card in Elixa".
+     exists but request.inputs.prototypeGenerated is not true): the deliverables marked `notOnGenerated` are **skip**
+     at once, reason "circular: the only prototype will be generated from the requirements, so it cannot check them";
+     the other deliverables that need the prototype are **blocked**, `missing` = ["prototype"], reason "waits for a
+     person to approve the generated prototype: the Clickable prototype card in Elixa".
    - **reuse**: its outputs exist from an earlier run AND its build record in {{STATE}} (`deliverables.<id>.inputs`, written when it was last produced) equals the current fingerprints of the inputs it reads (its `needs`, `needsAny` and `reads` that are not missing, plus any `extraRefs` that name it in `readBy`). An input in `reads` that is missing from the record but present now counts as changed. `reads` lists inputs a deliverable applies when present but does not require, e.g. architecture constraints shape the data-model review: they never block, but a change in them forces produce, AND no deliverable in its `after` is produce. Name the run in `reason`. Comparing against the deliverable's own record, not against the last run, is what catches an output that is older than its own input (an input edited after the deliverable was built, inside the same run or between runs).
    - **No build record** (deliverables built before records were kept): decide by judgment from the outputs' and inputs' modification times, and say in `reason` that it is a manual decision because no build record exists.
    - **produce**: otherwise. The `reason` names the inputs it uses and whether they're supplied or default.
