@@ -83,6 +83,24 @@ Checks:
 5. Money and data: recompute every figure; it all agrees across screens.
 6. Accessibility basics: text contrast at least 4.5:1, visible focus, labelled inputs.
 
+## architecture-generated
+Files: architecture-generated/ (ARCHITECTURE.md, TRACE.md, architecture.json).
+Checks:
+1. The answers: every answered question in .elixa/architecture.json is respected (the pattern B1 above all: modules of
+   one application, or services, as answered). A design against an answer is a blocker; a default used without being
+   marked ASSUMED where it shapes the design is a major. Nothing is copied from another project's architecture.
+2. Sources: pick 10 statements at random (a force, a part's job, a component, a decision); each cites a story, a
+   document section, an answer or the data model, and that source really says it.
+3. TRACE.md: every Must story appears; open 8 at random and check the named parts and flows can deliver its criteria.
+4. The parts: each owns tables that exist in the data model in effect (or none, said); no table owned twice; the
+   split is argued (why not fewer, why not more).
+5. The flows: each sequence diagram matches its steps in words and the operations the parts offer; the permission
+   rules are enforced at a named point.
+6. Every component has its purpose, the alternative rejected and its behaviour when down; none the answers or
+   stories do not need.
+7. Mermaid blocks are valid (one diagram type per block, balanced, at most about 15 boxes).
+8. SEDFP: an architect who was not in the room can approve or reject it from ARCHITECTURE.md alone.
+
 ## data-model-generated
 Files: data-model-generated/ (DATA-MODEL.md, schema.sql, TRACE.md, model.json).
 Checks:

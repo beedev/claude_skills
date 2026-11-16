@@ -45,7 +45,7 @@
   },
   {
    "id": "architecture",
-   "title": "Architecture (default document)",
+   "title": "Architecture (solution architecture document)",
    "detect": "{{ARCHITECTURE_DOC}}",
    "argument": ""
   },
@@ -355,6 +355,47 @@
    "buildUse": "background for understanding; never a source of rules"
   },
   {
+   "id": "architecture-generate",
+   "title": "Solution architecture from the requirements",
+   "purpose": "When there is no architecture document: the forces, the parts (modules or services, as the pattern answer says) with what each owns and does, every component with the alternative rejected, the major flows as sequence diagrams, how each quality is met, environments and decisions, within the architecture answers. A person approves it in Elixa before the review, contracts and threat model use it.",
+   "prompt": "architecture-generate.md",
+   "needs": [
+    "requirements-stories"
+   ],
+   "needsAny": [],
+   "after": [
+    "requirements-intake",
+    "stories-from-documents",
+    "nfr-baseline",
+    "nfr-persona-check",
+    "prototype-generate"
+   ],
+   "review": "architecture-generated",
+   "outputs": [
+    "architecture-generated/"
+   ],
+   "readers": [
+    "Architect",
+    "Data modeler",
+    "Developer"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Solution architecture",
+   "reads": [
+    "arch-constraints",
+    "data-model",
+    "prototype",
+    "requirement-documents",
+    "design-docs"
+   ],
+   "onlyWhenMissing": [
+    "architecture"
+   ],
+   "build": "binding",
+   "buildUse": "the parts each story belongs to, the flows it takes part in, and the design decisions (D-) it follows"
+  },
+  {
    "id": "data-model-generate",
    "title": "Data model from the requirements",
    "purpose": "When there is no data model: the entities, fields, states, keys and rules the stories and the customer's documents need, within the architecture answers, with PostgreSQL definitions and a story-to-field trace. A person approves it in Elixa before the foundation deliverables use it.",
@@ -367,7 +408,8 @@
     "requirements-intake",
     "stories-from-documents",
     "nfr-baseline",
-    "prototype-generate"
+    "prototype-generate",
+    "architecture-generate"
    ],
    "review": "data-model-generated",
    "outputs": [
@@ -384,7 +426,8 @@
    "reads": [
     "requirement-documents",
     "arch-constraints",
-    "prototype"
+    "prototype",
+    "architecture"
    ],
    "onlyWhenMissing": [
     "data-model"
@@ -435,12 +478,14 @@
     "requirements-stories",
     "customer-excel",
     "data-model",
-    "arch-constraints"
+    "arch-constraints",
+    "architecture"
    ],
    "after": [
     "data-model-review",
     "nfr-persona-check",
-    "nfr-baseline"
+    "nfr-baseline",
+    "architecture-generate"
    ],
    "review": "analysis:architecture-review",
    "outputs": [
@@ -452,7 +497,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "Architecture review",
-   "reads": [],
+   "reads": [
+    "architecture"
+   ],
    "build": "context",
    "buildUse": "background for understanding; never a source of rules"
   },
@@ -568,7 +615,8 @@
    ],
    "after": [
     "architecture-review",
-    "data-model-review"
+    "data-model-review",
+    "architecture-generate"
    ],
    "review": "deliverable:api-contracts",
    "outputs": [
@@ -581,7 +629,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "API contracts",
-   "reads": [],
+   "reads": [
+    "architecture"
+   ],
    "build": "binding",
    "buildUse": "the operations, statuses, codes and fields the slice implements"
   },
@@ -599,7 +649,8 @@
     "architecture-review",
     "nfr-persona-check",
     "api-contracts",
-    "nfr-baseline"
+    "nfr-baseline",
+    "architecture-generate"
    ],
    "review": "deliverable:threat-model",
    "outputs": [
@@ -611,7 +662,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "Threat model",
-   "reads": [],
+   "reads": [
+    "architecture"
+   ],
    "build": "binding",
    "buildUse": "the threats (TM-) and mitigations the slice's code must carry"
   },
@@ -665,7 +718,8 @@
     "architecture-review",
     "data-model-review",
     "traceability-register",
-    "threat-model"
+    "threat-model",
+    "architecture-generate"
    ],
    "review": "deliverable:decisions-risks",
    "outputs": [
@@ -679,7 +733,9 @@
    "default": true,
    "phase": "architecture",
    "shortTitle": "Decisions and risks",
-   "reads": [],
+   "reads": [
+    "architecture"
+   ],
    "build": "binding",
    "buildUse": "the architecture decisions (ADR-) the code follows"
   },
@@ -728,7 +784,8 @@
     "api-contracts",
     "threat-model",
     "decisions-risks",
-    "nfr-baseline"
+    "nfr-baseline",
+    "architecture-generate"
    ],
    "review": "report:architect",
    "outputs": [
@@ -740,7 +797,9 @@
    "default": true,
    "phase": "reports",
    "shortTitle": "Architect report",
-   "reads": [],
+   "reads": [
+    "architecture"
+   ],
    "build": "context",
    "buildUse": "background for understanding; never a source of rules"
   },
@@ -951,7 +1010,7 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
@@ -966,6 +1025,7 @@
    "register"
   ],
   "foundation": [
+   "architecture-generate",
    "data-model-generate",
    "data-model-review",
    "architecture-review",

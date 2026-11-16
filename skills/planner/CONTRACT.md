@@ -52,6 +52,7 @@ All paths are relative to the project root. Dates are `YYYY-MM-DD`. A run is ide
     "reqDocs": ["inputs/brief.docx"],   // the customer's requirement documents (stage 1 makes stories from them)
     "designSystem": "DESIGN.md",       // the design system the generated prototype must use (optional)
     "prototypeGenerated": false,       // true: the prototype is prototype-generated/, approved by a person in Elixa
+    "architectureGenerated": false,    // true: the architecture is architecture-generated/, approved by a person in Elixa
     "dataModelGenerated": false,       // true: the data model is data-model-generated/, approved by a person in Elixa
     "nfrs": "",                       // optional NFR file; otherwise NFRs come from the stories, or are ASSUMED (nfr-baseline)
     "pngDir": "tools/pipeline/png/2026-11-15",

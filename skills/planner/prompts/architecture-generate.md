@@ -1,0 +1,62 @@
+# Deliverable: the solution architecture, generated from the requirements
+
+Read _shared.md and _stable-ids.md (both in {{PROMPTS}}/). Output folder: architecture-generated/ (never touch a supplied
+architecture document). This runs only when the project has no architecture document. A person approves the result in
+Elixa (the Architecture input card, "Approve it as the architecture") before the review, the API contracts, the threat
+model, the decisions and the architect's report use it, and the builder designs every slice within it. Write it for
+that person: an architect who was not in the room must be able to approve or reject it from this document alone. Never
+copy another project's architecture; build this one from this project's sources.
+
+## Inputs (paths in inputs.json)
+- The stories in effect: docs/requirements/register.json when it exists (with people's answers to the client questions;
+  an accepted default is an assumption), else the run's stories file.
+- The architecture decisions: .elixa/architecture.json (answers, notes, accepted other constraints). They are BINDING:
+  the pattern (B1), isolation (C), shared parts (D), data rules (E), integration (G), stack (H), targets (A, I), security
+  (J), operations (K), conventions (L). Design within them; an answer still on its default is used and marked
+  ASSUMED (default) where it shapes the design; a contradiction between answers is a question, never a silent pick.
+- The data model in effect (supplied, or data-model-generated/ when a person approved it, or generated this run), the
+  prototype in effect (its screens and personas), docs/deliverables/nfr-baseline.json, docs/analysis/nfr-persona-gaps.md
+  (who may do what), the customer's documents converted in docs/inputs/*.md (their own architecture statements, flows
+  and integrations), and request.notes (standing decisions).
+
+## Write architecture-generated/ARCHITECTURE.md (SEDFP: plain English, every term explained once)
+1. **Purpose, readers, scope**: what this system is for, who reads this, what is in and out (and the POC versus the
+   production target where the documents distinguish them).
+2. **First principles: the forces.** The few facts about this problem that shape the design (for example: which path is
+   latency-critical, which writes must be strictly consistent, what volumes arrive in bulk, what must be explainable
+   after the fact, which parts change at different rates). Each force cites its source (a story, a document section, an
+   answer). Then what the forces rule out.
+3. **The parts.** As the pattern answer (B1) decides: the modules of one application, or the services. For each: its
+   job, the tables it owns (from the data model), the operations it offers, what it calls, how it scales, and how it
+   fails and what the user sees then. Then **why this split**: why not fewer, why not more.
+4. **Every other component** (database, cache, identity, files, messaging, observability, delivery): its purpose, the
+   alternative rejected and why, and its behaviour when it is down. Only components the answers or the stories need.
+5. **The whole picture**: one component diagram.
+6. **The major flows**, each as a sequence diagram plus the steps in words: the flows the stories need most (for a
+   promotion engine typically: author and approve, publish, cart pricing, order redemption, code import or export, the
+   simulator; take them from the stories, not from this example). Each flow names its stories.
+7. **How each quality is met**: performance, availability (with the recovery answer, even when it is "none": say what
+   that means), security request by request (who calls what, how it is authenticated and authorised, where the
+   permission rules are enforced), traceability ("why did order X get this price?"), observability, resilience.
+8. **Environments and deployment**, as the answers say.
+9. **Decisions and open questions**: the design choices made here (D-01…, stable), each with its reason and the answer or
+   story it rests on; the open questions with what would change.
+10. **Glossary.**
+
+**Diagrams** are Mermaid code blocks (```mermaid): `flowchart` for components, `sequenceDiagram` for flows. Elixa draws
+them in Documents. Keep each one readable: at most about 15 boxes; split a bigger one.
+
+## Also write
+- architecture-generated/TRACE.md: every Must story → the parts and flows that serve it (one that needs nothing special
+  points at the part that holds its rules); every answered architecture question → where it shaped the design; every
+  stored-data record and every persona or permission rule → the part that enforces it.
+- architecture-generated/architecture.json: `{parts: [{id, name, job, owns: [tables], operations, calls}], components:
+  [{name, purpose, rejected}], flows: [{id, name, stories, steps}], decisions: [{id, decision, because, sources}],
+  assumed: [...], open: [...]}` for the stages that read it by program.
+
+## Verify before you return
+Every Must story is in TRACE.md; every part owns tables that exist in the data model (or says it owns none); every
+answer marked answered is respected (list any you could not respect, as questions); each Mermaid block is syntactically
+valid (balanced, one diagram type per block).
+
+Return: the parts and why that split, the flows drawn, the decisions with their sources, the ASSUMED items, the questions.

@@ -34,6 +34,15 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      req-coverage) is **skip**, reason "circular: the prototype was generated from the requirements, so it cannot
      check them"; the other deliverables that need the prototype (heuristic review, design spec, demo script, designer
      report) go ahead as usual.
+   - **A generated solution architecture** (2026-11-16, the same way). When request.inputs.architectureGenerated is
+     true, the architecture input is `architecture-generated/`, approved in Elixa: record it as supplied with quality
+     note "generated from the requirements by run <run>, approved in Elixa"; architecture-generate is then **reuse** (or
+     **skip**, "an architecture document exists"). When the architecture is missing and architecture-generate is
+     produce (or its output exists but architectureGenerated is not true): data-model-generate (when it is produce)
+     reads the architecture generated in this run and goes ahead; every OTHER deliverable that names the architecture
+     in `needs`, `needsAny` or `reads`, or comes after one that does, is **blocked**, `missing` = ["architecture"],
+     reason "waits for a person to approve the generated architecture: the Architecture card in Elixa". When both are
+     generated in one run, a deliverable waiting for both lists both in `missing`.
    - **A generated data model** (2026-11-16, the same way). When request.inputs.dataModelGenerated is true, the
      data-model input is `data-model-generated/`, approved in Elixa by a person: record it as supplied with quality
      note "generated from the requirements by run <run>, approved in Elixa"; data-model-generate is then **reuse** (or

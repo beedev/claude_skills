@@ -8,11 +8,11 @@ the slice will be built, then the checkable items that say when it is done. One 
 
 ## 1. The sources: every binding planning document, accounted for
 Run `python3 {{SCRIPTS}}/sources.py list {{PLANNING}}`. It lists every BINDING document present (the architecture
-decisions, the data model and the prototype in effect, the NFR baseline, persona and permission rules, design spec,
+decisions, the solution architecture, the data model and the prototype in effect, the NFR baseline, persona and permission rules, design spec,
 acceptance tests, API contracts, threat model, ADRs, delivery plan, the register with the answers), each with its path
 and fingerprint. READ each one for what this slice touches. Then in dod.json `design.sources`, one row per listed
 document: `{source, path, fingerprint, applies: [the ids that apply to this slice], none_because}`: ids such as table
-names (`redemption`), operation ids, DS-, NFR-, TM-, ADR-, AT- ids, architecture answer ids (`C2`, `F2`) and accepted
+names (`redemption`), operation ids, the architecture's parts, flows and D- decisions, DS-, NFR-, TM-, ADR-, AT- ids, architecture answer ids (`C2`, `F2`) and accepted
 other constraints (`other:1`, …); or `none_because` in one sentence. Never leave a document out: a row that says
 "nothing for this slice, because…" is an answer, a missing row is a defect. Context documents (the reports, reviews,
 the source stories) may be read for understanding; they never add a rule.

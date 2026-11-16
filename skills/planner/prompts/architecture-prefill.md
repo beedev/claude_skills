@@ -19,7 +19,7 @@ you send becomes an answer by itself.
 For each question, ONLY when a source states it:
 - `qid`, `value` (for a choice question: one of its options EXACTLY as listed; for multi: a list of options; for
   number: a number; for text: a short answer in the source's terms), `source` (path and section, e.g.
-  `docs/architecture/promoengine-architecture.md section 4.1`), `quote` (the one sentence it rests on, copied, at most
+  `docs/architecture/solution.md section 4.1`), `quote` (the one sentence it rests on, copied, at most
   300 characters). No quote, no proposal.
 - **Production target.** The answer describes production. Where the source says the POC (or a first phase) differs, put
   that in `note` ("POC: none"; "POC: one environment").

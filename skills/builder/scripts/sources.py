@@ -10,8 +10,8 @@
 
 Run from the code folder root. A binding document is one the planner's catalog marks `build: binding` whose output
 exists in the planning folder, plus three the catalog cannot name by path: the architecture decisions
-(.elixa/architecture.json), the data model and the prototype in effect (their refs in the last planner run's
-inputs.json: a supplied file, or the generated one a person approved).
+(.elixa/architecture.json), and the solution architecture, the data model and the prototype in effect (their refs in
+the newest planner run's inputs.json: a supplied file, or the generated one a person approved).
 
 `check` rules (each problem is one line; exit 1 when there is any):
 - every binding document present has a row in dod.json `design.sources` ({source, path, fingerprint, applies: [ids],
@@ -31,8 +31,8 @@ from typing import Dict, List
 
 CATALOG = Path(__file__).resolve().parents[2] / "planner" / "catalog.json"
 # the generated or supplied inputs that are sources in their own right; their generators are not listed again
-INPUT_SOURCES = {"data-model": "data model", "prototype": "prototype"}
-BY_INPUT = {"data-model-generate", "prototype-generate", "prototype-refresh"}
+INPUT_SOURCES = {"data-model": "data model", "prototype": "prototype", "architecture": "solution architecture"}
+BY_INPUT = {"data-model-generate", "prototype-generate", "prototype-refresh", "architecture-generate"}
 
 
 def fingerprint(path: Path) -> str:
@@ -77,12 +77,13 @@ def binding(planning: Path) -> List[Dict[str, str]]:
     out = []
     arch = planning / ".elixa" / "architecture.json"
     if arch.is_file():
-        out.append({"source": "architecture", "title": "Architecture decisions",
+        out.append({"source": "architecture-decisions", "title": "Architecture decisions",
                     "path": ".elixa/architecture.json", "use": "every answer and other constraint the slice touches"})
     for t, ref in _last_inputs(planning).items():
         if (planning / ref).exists():
-            out.append({"source": t, "title": INPUT_SOURCES[t].capitalize(), "path": ref,
-                        "use": "tables and fields" if t == "data-model" else "the screens and their states"})
+            use = {"data-model": "tables and fields", "prototype": "the screens and their states",
+                   "architecture": "the parts, flows and design decisions (D-) the slice belongs to"}[t]
+            out.append({"source": t, "title": INPUT_SOURCES[t].capitalize(), "path": ref, "use": use})
     for d in cat["deliverables"]:
         if d.get("build") != "binding" or d["id"] in BY_INPUT:
             continue
