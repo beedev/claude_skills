@@ -84,7 +84,14 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 
 0. **The architecture questionnaire**: `codeloom_planner_get_architecture` (`project_id`); write its answer as
    `.elixa/architecture.json` in the project folder (overwrite). The architect stages design within it.
-1. Read the profile. Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.
+0b. **Where people said the inputs are**: `codeloom_planner_get_input_locations` (`project_id`). People type a location
+   on an input's card in Elixa ("What we have"). Apply it before building the request: `profile_paths` override the
+   profile's `paths`, `figma` overrides the profile's `figma`, `request_inputs` fill `request.inputs`. Order of
+   precedence: an option written into this `/planner plan` command, then these locations, then `.elixa/planner.json`,
+   then what the folder search finds. Report each one in inputs.json with origin `supplied`. A location that does not
+   exist is reported as missing with a note naming it ("given in Elixa: docs/nfr.xlsx, not found"); never replace it
+   silently with something else.
+1. Read the profile (with 0b applied). Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.
    **`redo`** = `{<deliverable id>: "<what is wrong and must be fixed>"}`, from two sources:
    - `.elixa/planner/redo.json` in the project folder, if it exists (a person or a reviewer writes it);
    - **known problems in Elixa**: `codeloom_planner_list_runs`, then `codeloom_planner_get_run` of the newest run that
