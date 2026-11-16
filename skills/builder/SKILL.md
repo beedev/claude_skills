@@ -78,6 +78,26 @@ source: [story / AT / NFR / TM / ADR ids], check: {type: command|manual, run, cw
 paths], how?}}]}`. Checks run from the code folder root. `supersedes` lists earlier slices' promises this slice
 legitimately replaces; it is approved with the DoD at gate 2, and check.py then reports those items "superseded".
 
+## Talking to people: notifications in Elixa (2026-11-16)
+
+What you would tell the person in the terminal goes to Elixa as a notification (the bell and the Notifications page),
+so they read it and reply there. Call `codeloom_notify` with `project_id`, `source` "builder", `source_ref` (the
+slice id), `folder` (the code folder, absolute), `resume_skill` "builder", and kind **report** at the end of a slice
+(the verdict, the counts, what waits), kind **ask** wherever these steps say "stop and ask" (the question, each option
+with what happens, your recommendation, `choices` as shortcuts; then stop), kind **action** for a gate a person
+decides in Elixa (a `link` to the Build view). In the terminal print one line: the title and the link.
+
+**Replies.** At the start of `/builder slice`, `codeloom_get_responses` (`project_id`, source "builder"): apply each
+reply within the slice, then `codeloom_mark_responses_applied` with the slice id. A reply never stands in for a gate
+decision Elixa records (ready, DoD, slice): those are made in the Build view; send an action notification instead.
+
+## /builder respond <notification id>
+
+Started by Elixa when a person replies from a browser on this machine. `codeloom_get_responses` (`project_id`,
+`notification_id`): do what the reply asks within the builder (continue the slice with the answer it gives, `slice
+SL-nn`, `status`); unclear or outside the builder → a kind ask notification. Then mark it applied and send a kind
+report notification of what you did.
+
 ## /builder init
 
 0. **The Elixa this folder talks to.** The `codeloom` MCP server configured for the code folder must be the Elixa
@@ -137,7 +157,7 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
    answer's `approval_block` is empty (a difference between a decision and what was applied, or an item for a person,
    waits for a named person; standing approval never acknowledges it); otherwise stop and ask.
    Merge only if the person asks.
-8. Sync a last time. Tell the person: the verdict line from report.md, the counts, the path of report.md, and
+8. Sync a last time. Tell the person (a notification, kind report): the verdict line from report.md, the counts, the path of report.md, and
    anything waiting (amendments, manual items, blockers) — each to be decided in Elixa's Build view. Nothing else
    is claimed.
 

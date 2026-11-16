@@ -65,6 +65,28 @@ A server added during this session is only visible in a NEW Claude Code session.
   environment variable `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`; without it Claude Code stops background work 10
   minutes after the last turn.
 
+## Talking to people: notifications in Elixa (2026-11-16)
+
+What you would tell the person in the terminal goes to Elixa as a notification (the bell and the Notifications page;
+docs/planner/NOTIFICATIONS-DESIGN.md in the Elixa repo), so they read it and reply there; a run started from Elixa has
+no terminal anyone reads. Call `codeloom_notify` with `project_id`, `source` "planner", `source_ref` (the run key),
+`folder` (this project folder, absolute), `resume_skill` "planner", and:
+- **kind report** at the end of plan, run, prefill and respond: what was done and what it means, in plain English for
+  someone who was not in the room (counts, what needs a person, where to look). Give a `link` to the place.
+- **kind ask** where you would ask the person something (a choice between options, a missing fact): the question, the
+  context, each option with what happens if chosen, your recommendation; `choices` = one shortcut per option
+  (`{label, reply, recommended}`). Then stop; the reply comes back to you (below).
+- **kind action** for a step the person takes in Elixa (approve the plan, lock the architecture, approve a generated
+  input): a `link` there and `done_when` (`run_approved` with run_id, `architecture_locked`, `no_blocking_questions`,
+  `input_approved` with type) so it closes itself.
+In the terminal print one line per notification: its title and `<elixaUrl><link>`.
+
+**Replies.** At the start of `/planner plan` and `/planner run`, `codeloom_get_responses` (`project_id`, source
+"planner"): put each reply into `request.notes` ("<who> replied to '<title>': <reply>") and apply what it asks within
+the command; then `codeloom_mark_responses_applied` with this run key. A reply is that person's instruction, but it
+never stands in for a control Elixa has: approving a plan, a gate decision, an issue decision or an architecture
+answer is made in Elixa itself; when a reply asks for one, send an action notification with the link instead.
+
 ## /planner init
 
 1. If `.elixa/planner.json` exists, show it and ask what to change.
@@ -131,7 +153,7 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --deliverable <id> --catalog --run-key <run_key>`
    and keep its one-line JSON answer (`ok`, `sent`, `missing`). Never paste file text into a tool call yourself.
    Spreadsheets, images and prototype code stay in the folder. Produced deliverables upload their own as they finish.
-7. Tell the person, briefly: the counts (produce / reuse / skip / blocked), the questions, and
+7. Tell the person (a notification, kind action with done_when run_approved, see "Talking to people"): the counts (produce / reuse / skip / blocked), the questions, and
    `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
 
 ## /planner run
@@ -169,7 +191,7 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
      records and state, wherever `.elixa/planner.json` puts them) then
      `git commit -m "Planner run <run key>: <made deliverables>"`. The builder records the planning commit each slice
      is built from, so an uncommitted run would be invisible to it (found 2026-11-15, run 2026-11-15). Never push.
-5. Tell the person what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
+5. Tell the person (a notification, kind report) what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
    from the same `results`.
 
 ## /planner slice <SL-id>
@@ -192,6 +214,20 @@ Read the project's architecture documents and PROPOSE answers for the architectu
 accepts each one on the Architecture page ("Prefill from documents" there starts this). Follow
 `prompts/architecture-prefill.md`. No workflow and no files: read, propose through
 `codeloom_planner_propose_architecture`, report.
+
+## /planner respond <notification id>
+
+Started by Elixa when a person replies to a planner notification from a browser on this machine. Read it with
+`codeloom_get_responses` (`project_id`, `notification_id`): the notification you sent (title, body, choices) and the
+person's reply. Do what the reply asks, within the planner:
+- a planner command ("plan the foundation", "run it", "prefill", "review the register") → do that command's steps as
+  written above, with the options the reply gives (for example `stage foundation`);
+- an answer to a question you asked → record it where it belongs (request.notes of the next plan, `.elixa/planner/notes.md`
+  when it is a standing decision the person says applies to every run) and carry on with what waited for it;
+- unclear, or outside the planner → a kind ask notification that says what you understood and asks the one thing
+  missing. Never guess.
+Then `codeloom_mark_responses_applied` (`by_ref`: the run key, or `respond-<date>`), and a kind report notification of
+what you did. The rule in "Talking to people" holds: Elixa's own controls are never replaced by a reply.
 
 ## /planner status
 
