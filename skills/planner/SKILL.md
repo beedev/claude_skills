@@ -120,7 +120,8 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    skillDir: SKILL_DIR, runId: run_key, plannerRunId, profile, request, egm, maxRounds, mcpServer}})`. Wait for it.
 5. Read `<runs>/<run_key>/plan.json` and `inputs.json`. Call `codeloom_planner_save_plan` with:
    `summary`; `deliverables` = each plan deliverable `{id, decision, reason, missing, after, review}`;
-   `inputs` = each `{type, status, ref, fingerprint, changed, quality, note}` plus `origin`: "supplied" when it came from
+   `inputs` = each `{type, status, ref, fingerprint, changed, quality, note, extraRefs}` (extraRefs as in inputs.json:
+   Elixa lists every file of the input; write `note` for a person, never "ref" or "extraRefs") plus `origin`: "supplied" when it came from
    the request, else "found"; `questions` = plan.json's questions as they are (each a decision request with
    question, context, options, recommendation, ifUnanswered, affects); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
 6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
