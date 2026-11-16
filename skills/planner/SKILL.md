@@ -188,7 +188,9 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
    the locked answers; record a conflict as a question. Then `codeloom_planner_mark_applied` (`run_key`, the
    `event_ids` you wrote, `reviewed_keys`). Never write a decision you did not get from this call.
-3. Run the workflow with `mode: "run"`, the same args as plan, and `approvedBy` = the approver. If this run stopped
+3. Run the workflow with `mode: "run"`, the same args as plan, `approvedBy` = the approver, and `catalogReviews` = the
+   catalog's review target of every deliverable, from `python3 -c "import json;print(json.dumps({d['id']: d.get('review') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
+   (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review). If this run stopped
    part-way before (status still `running`, or `failed`/`stopped` by a limit), pass `alreadyDone` = the ids of the
    deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again. Also pass
    `alreadyDoneInfo` = `{<id>: {converged, rounds, open_issues}}` from the same deliverables, so a kept deliverable

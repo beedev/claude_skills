@@ -112,7 +112,7 @@ const PLAN = { type: 'object', properties: {
   deliverables: { type: 'array', items: { type: 'object', properties: {
     id: { type: 'string' }, decision: { type: 'string', enum: ['produce', 'reuse', 'skip', 'blocked'] },
     after: { type: 'array', items: { type: 'string' } }, prompt: { type: 'string' }, review: { type: ['string', 'null'] },
-    reason: { type: 'string' } }, required: ['id', 'decision', 'after', 'prompt'] } } },
+    reason: { type: 'string' } }, required: ['id', 'decision', 'after', 'prompt', 'review'] } } },
   required: ['summary', 'deliverables'] }
 const ACK = { type: 'object', properties: { ok: { type: 'boolean' }, answer: { type: 'string' } }, required: ['ok'] }
 
@@ -223,7 +223,13 @@ if (!loaded || loaded.stale || loaded.problem) {
 }
 
 phase('Execute')
-const nodes = new Map(loaded.deliverables.filter(d => d.decision === 'produce').map(d => [d.id, d]))
+// The review target never depends on an agent's copy of plan.json: run 2026-11-16-6 (v2) lost data-model-generate's
+// `review` in the loader's answer, so its review loop never ran and it reported itself clean. The catalog's targets come
+// in as args.catalogReviews (SKILL.md, /planner run step 3) and fill any target the copy dropped.
+const CATALOG_REVIEWS = A.catalogReviews || {}
+const nodes = new Map(loaded.deliverables.filter(d => d.decision === 'produce')
+  .map(d => [d.id, { ...d, review: d.review || CATALOG_REVIEWS[d.id] || null }]))
+for (const [id, n] of nodes) if (!n.review && CATALOG_REVIEWS[id] === undefined) log(`${id}: no review target in the plan or the catalog arguments`)
 const results = new Map()
 const running = new Map()
 const extraVars = {
