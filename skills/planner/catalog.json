@@ -138,7 +138,10 @@
    "default": true,
    "phase": "inputs",
    "shortTitle": "Stories normalised",
-   "reads": []
+   "reads": [],
+   "needsSupplied": [
+    "requirements-stories"
+   ]
   },
   {
    "id": "stories-from-documents",
