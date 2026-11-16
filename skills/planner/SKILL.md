@@ -127,6 +127,10 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    `request.inputs.architectureGenerated` = true; `profile_paths.architectureDoc` is then `architecture-generated/`.
    When `data_model_generated` is true (the generated data model approved on the Data model card), set
    `request.inputs.dataModelGenerated` = true; `request_inputs.dataModel` is then `data-model-generated/`.
+   An approval is of one version (2026-11-16). An input in `changed_since_approval` was made again by a later run
+   after a person approved it, so its flag is false and its location is left out: it is a generated input waiting
+   for approval (block what needs it, naming the card), never the approved input. Say so in its inputs.json note:
+   "approved as made by run <approved_version>; run <newest_version> made it again; approve it again in Elixa".
 0c. **Standing decisions**: if `.elixa/planner/notes.md` exists in the project folder, put its text at the start of
    `request.notes` (a person's decisions for every run, e.g. which document wins a conflict).
 1. Read the profile (with 0b applied). Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.

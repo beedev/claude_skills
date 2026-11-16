@@ -79,7 +79,9 @@ const tool = (name) => `mcp__${MCP}__codeloom_planner_${name}`
 // A stage's own progress: the CONTRACT file (kept, it sits next to the work in git) and Elixa.
 const progress = (id, event) =>
   `\nPROGRESS: (1) append one JSON line to ${RUN_DIR}/progress.jsonl (create the folder if needed): ` +
-  `{"t": <current local time ISO>, "deliverable": "${id}", "event": "${event}", ...} (CONTRACT section 5).` +
+  `{"t": <the time>, "deliverable": "${id}", "event": "${event}", ...} (CONTRACT section 5). Take "t" from the clock: ` +
+  `run \`date +%Y-%m-%dT%H:%M:%S%z\` and copy its output; never write a time yourself (typed times came out rounded, ` +
+  `in another zone or in the future).` +
   (PRID && id !== '_run' ? ` (2) Report the same to Elixa: load the tool with ToolSearch "select:${tool('event')}" and call it with ` +
     `{"planner_run_id": "${PRID}", "deliverable_id": "${id}", "event": "${event}", "payload": {...the same extra fields}}.` +
     (event === 'started' ? ' If its answer has "stop": true, a person asked the run to stop: do NO work and return summary "stopped by a person", stopped true.' : '') +
