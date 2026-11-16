@@ -9,9 +9,10 @@
                                                     teardown steps) into dod.json
 
 Run from the code folder root. A binding document is one the planner's catalog marks `build: binding` whose output
-exists in the planning folder, plus three the catalog cannot name by path: the architecture decisions
-(.elixa/architecture.json), and the solution architecture, the data model and the prototype in effect (their refs in
-the newest planner run's inputs.json: a supplied file, or the generated one a person approved).
+exists in the planning folder, plus those the catalog cannot name by path: the architecture decisions
+(.elixa/architecture.json), the decision log (.elixa/decisions.json, Elixa's; or the ADR files of a project from before
+it), and the solution architecture, the data model and the prototype in effect (their refs in the newest planner run's
+inputs.json: a supplied file, or the generated one a person approved).
 
 `check` rules (each problem is one line; exit 1 when there is any):
 - every binding document present has a row in dod.json `design.sources` ({source, path, fingerprint, applies: [ids],
@@ -79,6 +80,15 @@ def binding(planning: Path) -> List[Dict[str, str]]:
     if arch.is_file():
         out.append({"source": "architecture-decisions", "title": "Architecture decisions",
                     "path": ".elixa/architecture.json", "use": "every answer and other constraint the slice touches"})
+    # the decision log, held by Elixa (2026-11-16): accepted ADRs bind the slice; a proposed one is not decided yet.
+    # A project from before the log still has its ADR files, which bind until they are imported into Elixa.
+    log = planning / ".elixa" / "decisions.json"
+    if log.is_file() and (json.loads(log.read_text()).get("records") or []):
+        out.append({"source": "decisions", "title": "Decision log", "path": ".elixa/decisions.json",
+                    "use": "the accepted ADRs the slice follows (ADR-); a proposed one it needs blocks it"})
+    elif (planning / "docs" / "deliverables" / "decisions").is_dir():
+        out.append({"source": "decisions", "title": "Decisions (ADR files, before the decision log)",
+                    "path": "docs/deliverables/decisions", "use": "the ADRs the slice follows (ADR-)"})
     for t, ref in _last_inputs(planning).items():
         if (planning / ref).exists():
             use = {"data-model": "tables and fields", "prototype": "the screens and their states",

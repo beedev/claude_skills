@@ -169,8 +169,8 @@ Every arrow is a fixed stage in `.claude/workflows/promo-refresh.js`.
 | Anyone, first time | {link('summary')} (what is missing where, and the decisions needed) | this page's section 5 |
 | Business analyst | the [requirements register in Claude Sheets]({SHEET}) (filterable, one row per requirement) | {link('traceability')}, {link('requirements-excel')}, {link('personas')} |
 | Architect | {link('architecture')} and the [architecture whiteboard]({BOARD}) | the draw.io file `docs/architecture/promoengine-azure.drawio`; {link('model-vs-prototype')} |
-| Designer | {link('heuristic-review')} | {link('figma-questions')}; the designer report with screenshots in `docs/reports/<date>/designer/` |
-| Data modeler | {link('data-model')} and {link('model-vs-prototype')} | the data-modeler report in `docs/reports/<date>/data-modeler/` |
+| Designer | {link('heuristic-review')} | {link('figma-questions')}; the designer report, when one was asked for, in `docs/reports/designer/` |
+| Data modeler | {link('data-model')} and {link('model-vs-prototype')} | the data-modeler report, when one was asked for, in `docs/reports/data-modeler/` |
 | Client stakeholder | {link('summary')}, section 7 (decisions) | the "Client questions" sheet in the [register]({SHEET}) |
 
 The clickable prototype itself is a local folder (`prototype/index.html`), not published. It carries the client's branding.
@@ -250,7 +250,9 @@ def build_generic(arg=None):
         lines.append(f"- **{title(d['id'])}** is blocked: {d.get('reason') or 'see the plan'}.")
     for target, i in open_items:
         lines.append(f"- {target}: [{i.get('severity')}] {i.get('problem')}")
-    lines += ["", "## Where to go, by reader", ""]
+    # by role, from the run's own records (2026-11-16: the role reports are made on demand only; this section is the
+    # everyday "what changed for me, what waits on me", with no model)
+    lines += ["", "## For each role", ""]
     readers = {}
     for did, d in cat.items():
         for out in d.get("outputs") or []:
@@ -261,11 +263,34 @@ def build_generic(arg=None):
                 break
     if (ROOT / "docs" / "deliverables" / "architecture-decisions.md").is_file():
         readers.setdefault("Architect", []).insert(0, "[Architecture decisions](docs/deliverables/architecture-decisions.md)")
-    if readers:
-        lines += ["| You are | Read |", "| --- | --- |"]
-        lines += [f"| {who} | {', '.join(items)} |" for who, items in sorted(readers.items())]
-    else:
-        lines.append("No documents yet.")
+    log_file = ROOT / ".elixa" / "decisions.json"
+    log = json.loads(log_file.read_text()) if log_file.is_file() else {}
+    if (ROOT / "docs" / "deliverables" / "decision-log.md").is_file():
+        readers.setdefault("Architect", []).insert(0, "[Decision log](docs/deliverables/decision-log.md)")
+    made = {d["id"] for d in plan.get("deliverables") or [] if d.get("decision") == "produce"}
+    report_of = {"BA": "ba", "Designer": "designer", "Architect": "architect", "Data modeler": "data-modeler"}
+    roles = sorted({w for d in cat.values() for w in d.get("readers") or []} | set(readers))
+    for who in roles:
+        mine = [i for i, d in cat.items() if who in (d.get("readers") or [])]
+        new_here = [title(i) for i in mine if i in made and not i.startswith("report-") and i != "pack"]
+        blocked = [d for d in waiting if d["id"] in mine]
+        issues = [(t, i) for t, i in open_items if any(t and (t.endswith(m) or m in t) for m in mine)]
+        proposed = (log.get("counts") or {}).get("proposed", 0) if who == "Architect" else 0
+        if not (new_here or blocked or issues or proposed or readers.get(who)):
+            continue
+        lines += [f"### {who}", ""]
+        lines.append("- **Made or remade in this run:** " + (", ".join(new_here) if new_here else "nothing for you."))
+        waits = [f"{title(d['id'])} is blocked ({d.get('reason') or 'see the plan'})" for d in blocked]
+        waits += [f"{t}: [{i.get('severity')}] {i.get('problem')}" for t, i in issues]
+        if proposed:
+            waits.append(f"{proposed} decision{'s' if proposed != 1 else ''} wait{'s' if proposed == 1 else ''} on the Decisions page")
+        lines.append("- **Waiting on you:** " + ("; ".join(waits) if waits else "nothing."))
+        if readers.get(who):
+            lines.append("- **Read:** " + ", ".join(readers[who]))
+        if who in report_of:
+            lines.append(f"- **A full {who} report** is made on demand: in Elixa, Documents, \"Make the report\" "
+                         f"(it goes to `docs/reports/{report_of[who]}/`).")
+        lines.append("")
     lines += ["", f"The run's plan, with every decision and its reason: `{_runs_dir().relative_to(ROOT) / key / 'plan.md'}`.", ""]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines))

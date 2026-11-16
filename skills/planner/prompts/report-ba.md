@@ -1,8 +1,10 @@
 # Stage 7b: Business analyst report (user stories with gaps)
 
-Read _shared.md ({{PROMPTS}}/). Output folder: {{REPORTS}}/ba/ (create it).
+Read _shared.md ({{PROMPTS}}/). Output folder: {{ROLE_REPORTS}}/ba/ (create it).
+
+**Made on demand** (2026-11-16): this report is made only when a person asks for it, and it replaces the last one in its folder. Its first line says the date and which runs made the documents it read (from each document's build record in the planner state, or the run folder it came from).
 Inputs: docs/requirements/register.json and docs/requirements/{{PROJECT_NAME}}_Requirements_Register.xlsx (copy the workbook into the folder), docs/analysis/traceability-and-gaps.md, the requirements md files (their "Changes since the last run" lists), and docs/analysis/nfr-persona-gaps.md.
-Write {{REPORTS}}/ba/ba-report.md for a business analyst who will take stories to the client and into Jira:
+Write {{ROLE_REPORTS}}/ba/ba-report.md for a business analyst who will take stories to the client and into Jira:
 1. A summary in 5 lines.
 2. Coverage by priority and category (from the register).
 3. Must stories not yet shown in the prototype, ordered, with what is missing.

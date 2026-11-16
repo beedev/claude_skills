@@ -1,4 +1,0 @@
-# Deliverable: decisions (ADRs) and the risk register
-Read _shared.md. Outputs: docs/deliverables/decisions/ADR-NNN-<slug>.md (one per decision, numbered stably; a superseded ADR is marked, never deleted) and docs/deliverables/risks.md (ids RK-…).
-ADRs: every decision made or pending in the architecture in effect, the architecture review, the data model (and its open points) and the constraints AC-…. Each has status (proposed/accepted/superseded), context, the decision, the alternatives rejected and why, the consequences, and the owner. A constraint creates or supersedes an ADR (e.g. "no Istio" supersedes the Istio decision).
-Risks: delivery, technical, data, security and client-dependency risks from every analysis (conflicts, blocked deliverables, unanswered client questions, quality costs of constraints), each with likelihood, impact, owner (role), mitigation, trigger, and status. Carry the risks over from the last run, and update their status.

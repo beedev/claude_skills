@@ -11,7 +11,8 @@ using the same connection settings, so it works for a local Elixa (stdio) and a 
     elixa_upload.py outputs  --run <planner_run_id> --deliverable <id> --catalog --run-key <runKey>
     elixa_upload.py register --run <planner_run_id> [<register.json>]
     elixa_upload.py start-run --run-key <runKey> [--request <request.json>]   (registers the run; catalog read from disk)
-    elixa_upload.py architecture   (writes .elixa/architecture.json and docs/deliverables/architecture-decisions.md
+    elixa_upload.py architecture   (writes .elixa/architecture.json, docs/deliverables/architecture-decisions.md,
+                                    .elixa/decisions.json and docs/deliverables/decision-log.md
                                     from Elixa's Architecture page, exactly)
 
 Paths are relative to the project folder (the current directory, or PLANNER_ROOT). A folder means
@@ -284,9 +285,23 @@ def write_architecture(client: Client, root: Path) -> Dict[str, Any]:
     m.parent.mkdir(parents=True, exist_ok=True)
     j.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     m.write_text(doc["markdown"])
-    return {"ok": True, "written": [str(j.relative_to(root)), str(m.relative_to(root))],
-            "foundation_locked": data.get("foundation_locked"), "undecided_proposals": data.get("undecided_proposals"),
-            "answers": len(data.get("answers") or [])}
+    out = {"ok": True, "written": [str(j.relative_to(root)), str(m.relative_to(root))],
+           "foundation_locked": data.get("foundation_locked"), "undecided_proposals": data.get("undecided_proposals"),
+           "answers": len(data.get("answers") or [])}
+    # the decision log (Elixa holds it; docs/planner/DECISION-LOG-DESIGN.md): the stages and the builder read
+    # .elixa/decisions.json, people read docs/deliverables/decision-log.md; both exactly as Elixa sends them
+    log = client.call("codeloom_get_decision_log", {"project_id": pid})
+    logmd = client.call("codeloom_get_decision_log", {"project_id": pid, "format": "markdown"})
+    if "error" in log or not isinstance(logmd.get("markdown"), str):
+        out["decision_log"] = {"error": log.get("error") or "old_server",
+                               "detail": log.get("detail") or "Elixa did not return the decision log; restart it"}
+        return out
+    dj, dm = root / ".elixa" / "decisions.json", root / "docs" / "deliverables" / "decision-log.md"
+    dj.write_text(json.dumps(log, indent=2, ensure_ascii=False) + "\n")
+    dm.write_text(logmd["markdown"])
+    out["written"] += [str(dj.relative_to(root)), str(dm.relative_to(root))]
+    out["decision_log"] = {**(log.get("counts") or {}), "baseline": bool(log.get("baseline"))}
+    return out
 
 
 def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) -> Dict[str, Any]:
@@ -309,6 +324,10 @@ def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) 
             # a reused deliverable's missing file was never made by the run that made it: say so, it is not a failure
             key = "never_made" if (k == "missing" and d.get("decision") == "reuse") else k
             total[key] += [f"{d['id']}: {x if isinstance(x, str) else x.get('path')}" for x in rep[k]]
+    # the decision log is Elixa's, written by step 0; it is uploaded with the run so Documents and chat read it
+    if (root / "docs" / "deliverables" / "decision-log.md").is_file():
+        rep = upload_outputs(client, root, run_id, "decision-log", ["docs/deliverables/decision-log.md"])
+        total["sent"] += len(rep["sent"])
     # the data model is an input, not a deliverable, yet chat must read it (Elixa's chat set, Tier A): send it too
     paths = json.loads(prof.read_text()).get("paths", {}) if prof.is_file() else {}
     model = paths.get("dataModel")

@@ -12,7 +12,7 @@ For each item, say whether the architecture supports it: **Supported** (name the
 3. Every prototype capability with no home in the architecture: e.g. AI offer review, Ask PromoEngine, calendar, reports, simulator test export.
 4. The document's decisions (D-…): does any requirement, answer or model fact change or settle one?
 5. The non-functional evidence plan: for each NFR story, the proof the architecture must produce (a test, a dashboard, a document) and whether it exists.
-Write it through docs/analysis/build_architecture_review.py, which writes docs/analysis/architecture-review.md and .json (ids AR-…, stable). Do NOT edit the architecture document itself; list the proposed changes. Return: counts by status, the top 5 architecture gaps, and the decisions affected.
+Write it through docs/analysis/build_architecture_review.py, which writes docs/analysis/architecture-review.md and .json (ids AR-…, stable). Do NOT edit the architecture document itself; list the proposed changes. Where a finding needs a DECISION (not a fix: a gap the architecture leaves open, a conflict between documents, an accepted ADR in .elixa/decisions.json that no longer holds), propose it to Elixa's decision log: load `select:mcp__{{MCP}}__codeloom_propose_decision` with ToolSearch and call it (project id from .elixa/planner.json `elixaProjectId`; `proposed_by` = "run {{RUN_ID}}, architecture review"; `supersedes` when it replaces an accepted ADR); cite the ADR id Elixa returns in the AR item. A person accepts or rejects it; never write an ADR file. Return: counts by status, the top 5 architecture gaps, and the decisions affected.
 
 **The architecture questionnaire.** If `.elixa/architecture.json` exists (written from Elixa's questionnaire at
 the start of the run), it holds the decisions people made about how the application is built: pattern, isolation
@@ -27,3 +27,19 @@ database; a database per feature with a story that reports across three features
 - where a constraint costs a quality: which one, why, and how the design recovers it;
 - check everything else in this review (stories, data model, prototype) against the design AS CONSTRAINED.
 If a supplied data model is in effect, use it (see inputs.json) instead of the default model.
+
+**Library notes at the pinned versions (Context7).** When `.elixa/stack.json` exists in the planning folder, write
+`.elixa/library-notes.md` beside it; the builder's agents read it and call no documentation service themselves.
+Rewrite it only when it is missing or a version in stack.json differs from the version it records.
+- For each library or framework in stack.json that code is written against (not the database server, the JDK or
+  the build tool), resolve its Context7 library id, then query the VERSIONED id `/org/project/vX.Y.Z` matching
+  stack.json, else the nearest lower version of the same minor line (4.1.0 for 4.1.2), else of the same major line;
+  never the plain id, which serves Context7's default version.
+- Per library, in plain words: the version, the Context7 id used, and what code at this version must get right
+  for this architecture: configuration properties and their names, APIs removed, renamed or deprecated since the
+  previous major version, and the idioms the architecture relies on (security, persistence, migrations, tests).
+  Short code shapes, not tutorials. Ask about these topics only.
+- Send Context7 only library names and questions, never this project's code, data or requirements.
+- If Context7 is not available, write that at the top of the file and leave the sections empty; do not fill them
+  from memory.
+Name the file in architecture-review.md.

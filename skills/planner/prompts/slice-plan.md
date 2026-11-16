@@ -6,7 +6,8 @@ You are given, as JSON, what people decided in Elixa for this sprint backlog (`c
 slice {{SLICE}}): its requirements as groomed (title, story, acceptance criteria, priority, needs, answered questions —
 `default_assumed` is an assumption — and every test case with its decision), and `sent_back_because` if a person sent
 an earlier plan back. You also read `.elixa/architecture.json` (the locked foundation: design WITHIN it), the data model,
-the API contracts in docs/deliverables/api/, the decisions in docs/deliverables/decisions/, and the delivery plan's
+the API contracts in docs/deliverables/api/, the decision log (.elixa/decisions.json: accepted records bind, a proposed one
+is a decision still to make), and the delivery plan's
 earlier slices.
 
 Write, and change nothing else:

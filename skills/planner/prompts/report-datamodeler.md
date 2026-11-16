@@ -1,8 +1,10 @@
 # Stage 7d: Data modeler report (data model with gaps)
 
-Read _shared.md ({{PROMPTS}}/). Output folder: {{REPORTS}}/data-modeler/ (create it).
+Read _shared.md ({{PROMPTS}}/). Output folder: {{ROLE_REPORTS}}/data-modeler/ (create it).
+
+**Made on demand** (2026-11-16): this report is made only when a person asks for it, and it replaces the last one in its folder. Its first line says the date and which runs made the documents it read (from each document's build record in the planner state, or the run folder it came from).
 Inputs: {{DATA_MODEL}}, docs/analysis/data-model-vs-prototype.md and .json, docs/analysis/traceability-and-gaps.md (requirements the model can't hold), docs/analysis/nfr-persona-gaps.md (actor, role, scope and audit data the stories need and the model must record), docs/requirements/register.json.
-Write {{REPORTS}}/data-modeler/data-modeler-report.md:
+Write {{ROLE_REPORTS}}/data-modeler/data-modeler-report.md:
 1. A summary in 5 lines.
 2. Conflicts between the model and the prototype, each with the three positions and a recommendation (change the model, change the prototype, ask the client).
 3. Requirements the model can't hold or compute (by story id), and the entities or fields needed.
@@ -10,7 +12,7 @@ Write {{REPORTS}}/data-modeler/data-modeler-report.md:
 5. Open points the prototype answered implicitly, which the client must confirm.
 6. A proposed model change list: table or field, purpose, and the stories it unblocks. DDL sketches are fine; label them proposals.
 7. Changes since the last run.
-Also write {{REPORTS}}/data-modeler/data-model-gaps.xlsx (openpyxl: one sheet per section 2–6; header row frozen, auto-filter, wrapped text, sensible widths).
+Also write {{ROLE_REPORTS}}/data-modeler/data-model-gaps.xlsx (openpyxl: one sheet per section 2–6; header row frozen, auto-filter, wrapped text, sensible widths).
 Do NOT edit the data model itself.
 Return: the 5-line summary.
 

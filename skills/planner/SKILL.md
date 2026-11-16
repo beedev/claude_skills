@@ -114,6 +114,11 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    (its answers, their notes, and the accepted `other_constraints`). A constraints document given anywhere (the
    command, `prefill_sources`) is NOT a constraint by itself: it is what `/planner prefill` reads. If
    `undecided_proposals` > 0, say in the plan summary that that many proposals wait on the Architecture page.
+   The same command writes **the decision log** (docs/planner/DECISION-LOG-DESIGN.md in Elixa): `.elixa/decisions.json`
+   (what the stages and the builder read: every ADR with its status) and `docs/deliverables/decision-log.md` (for
+   people). Elixa holds the log; a run never writes an ADR file. Accepted records bind the design; a decision a stage
+   finds necessary is PROPOSED with `codeloom_propose_decision` and a person accepts or rejects it in Elixa. If its
+   answer has `decision_log.proposed` > 0, say in the plan summary that that many decisions wait on the Decisions page.
 0b. **Where people said the inputs are**: `codeloom_planner_get_input_locations` (`project_id`). People type a location
    on an input's card in Elixa ("What we have"). Apply it before building the request: `profile_paths` override the
    profile's `paths`, `figma` overrides the profile's `figma`, `request_inputs` fill `request.inputs`. Order of
@@ -158,8 +163,9 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    the request, else "found"; `questions` = plan.json's questions as they are (each a decision request with
    question, context, options, recommendation, ifUnanswered, affects); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
 6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
-6a. Upload the architecture decisions document (step 0) so it is in Documents with this run:
-   `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> docs/deliverables/architecture-decisions.md`.
+6a. Upload the architecture decisions document and the decision log (step 0) so they are in Documents with this run:
+   `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> docs/deliverables/architecture-decisions.md`
+   and `… outputs --run <planner_run_id> --deliverable decision-log docs/deliverables/decision-log.md`.
 6b. Upload the documents of every **reuse** deliverable, so the team can read them in Elixa now: for each, run
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --deliverable <id> --catalog --run-key <run_key>`
    and keep its one-line JSON answer (`ok`, `sent`, `missing`). Never paste file text into a tool call yourself.
@@ -218,6 +224,27 @@ The slice plan of a sprint backlog people sent from Elixa's Board (stage 2b; gat
    then `codeloom_planner_mark_applied` with the `event_ids` of the changes written for these requirements.
 6. Tell the person: the plan waits at gate 1 in Elixa (Planner → Build, the slice); the builder starts only after it is
    accepted, and it is accepted only when every test case of the slice is decided (Test cases view).
+
+## /planner report <role>
+
+One role report, made on demand (2026-11-16: reports are optional and "created on demand"). `<role>` is ba, designer,
+architect or data-modeler. Started from Elixa ("Make the … report" in Documents), where the click is the approval;
+from a terminal, a person must approve its one-line plan in Elixa as usual.
+1. Step 0 of `/planner plan` (the architecture questionnaire and the decision log).
+2. Run key as for plan. Copy the newest run's `inputs.json` into the new run folder (a report reads the documents in
+   effect; it takes no new inputs), and write `request.json` with that run's `inputs`, `select.deliverables` =
+   `["report-<role>"]`, `want` = the same, and `onDemandReport` = `"<role>"`.
+3. Register it: `elixa_upload.py start-run --run-key <run key> --request <run folder>/request.json`.
+4. Write `plan.json` yourself (CONTRACT section 4): one deliverable, `report-<role>`, decision produce, `after` [],
+   its catalog `review`, reason "made on demand by <person>"; nothing else. Save it with `codeloom_planner_save_plan`
+   (`summary` "The <role> report, made on demand", the one deliverable, the copied inputs). Then
+   `codeloom_planner_get_run`: Elixa approves it itself only when it was started by the click in Elixa. If its status
+   is not `approved`, tell the person where to approve it and stop.
+5. Run the workflow with `mode: "run"`, as `/planner run` step 3, `approvedBy` = the approver.
+6. Finish as `/planner run` step 4 (finish, commit with `git commit -m "Planner report <role> (<run key>)"`), and a
+   notification (kind report): the report is ready, with its link in Documents.
+The report goes to `docs/reports/<role>/`, one stable folder per role: asking again replaces it, git keeps the earlier
+ones, and its first line says the date and which runs made the documents it read.
 
 ## /planner prefill [documents]
 

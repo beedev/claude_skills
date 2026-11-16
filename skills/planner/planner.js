@@ -32,7 +32,8 @@ const RUNS = P.runs || '.elixa/planner/runs'
 const STATE = P.state || '.elixa/planner/state.json'
 const RUN_DIR = `${RUNS}/${RUN}`
 const SNAPSHOT = `tools/pipeline/snapshots/${RUN}`
-const REPORTS = `docs/reports/${RUN}`
+const REPORTS = `docs/reports/${RUN}`        // the run's own index (README.md)
+const ROLE_REPORTS = 'docs/reports'         // role reports: one stable folder per role, made on demand (2026-11-16)
 const MAX_ROUNDS = A.maxRounds || 3
 const PRID = A.plannerRunId || ''
 const MCP = A.mcpServer || 'codeloom'
@@ -67,8 +68,8 @@ const ag = (prompt, opts) => agent(prompt, { ...(opts || {}), model: MODEL })
 
 const fill = (vars) => Object.entries(vars).map(([k, v]) => `{{${k}}} = ${v}`).join('\n')
 const BASE = {
-  DATE: RUN, RUN_ID: RUN, SNAPSHOT, REPORTS, ROOT, SKILL, PROMPTS: `${SKILL}/prompts`, SCRIPTS: `${SKILL}/scripts`,
-  CATALOG: `${SKILL}/catalog.json`, RUNS, STATE,
+  DATE: RUN, RUN_ID: RUN, SNAPSHOT, REPORTS, ROLE_REPORTS, ROOT, SKILL, PROMPTS: `${SKILL}/prompts`, SCRIPTS: `${SKILL}/scripts`,
+  CATALOG: `${SKILL}/catalog.json`, RUNS, STATE, MCP,
   PROJECT_NAME: PROFILE.projectName || 'the project', PROTOTYPE_DIR: P.prototype || 'prototype/',
   DATA_MODEL: P.dataModel || '(no default data model)', CUSTOMER_EXCEL: P.customerExcel || '(no customer Excel)',
   ARCHITECTURE_DOC: P.architectureDoc || '(no default architecture document)',
@@ -131,7 +132,7 @@ function egmLenses(target) {
   if (target === 'data-model-generated') return ['design', 'codebase-details', 'comprehension']
   if (target === 'architecture-generated') return ['design', 'zoom-out', 'implementation-readiness']
   if (target === 'planner') return ['zoom-out', 'implementation-readiness']
-  if (/architecture-review|api-contracts|threat-model|decisions-risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
+  if (/architecture-review|api-contracts|threat-model|risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
   if (/delivery-plan|acceptance-tests|design-spec|nfr-baseline|demo-script/.test(target)) return ['implementation-readiness', 'comprehension', 'zoom-out']
   return ['comprehension', 'structural', 'style']
 }

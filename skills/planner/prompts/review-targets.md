@@ -33,7 +33,7 @@ Checks:
 6. The coverage of a story changed this run is explained in its gap note.
 
 ## report:<persona>
-<persona> is one of: architect, ba, designer, data-modeler. Files: docs/reports/<date>/<persona>/.
+<persona> is one of: architect, ba, designer, data-modeler. Files: docs/reports/<persona>/ (one stable folder per role; a report is made on demand and replaces the last one).
 Checks:
 1. Every number in the report matches its source (register.json, traceability-and-gaps.md, heuristic-review.md, data-model-vs-prototype.md, figma-diff.md). Recompute each one.
 2. Every claim cites an id or a route that exists, and says what the source says.
@@ -61,11 +61,11 @@ Checks:
 - analysis:architecture-review and report:architect: every constraint AC-… appears in the Constraints table of architecture.md with how it is honoured; nothing in architecture.md or its .drawio contradicts a constraint (e.g. with "no Istio", grep both for Istio); every quality a constraint costs has a recovery; architecture.md has every section of the default structure; the .drawio is well-formed and its edges point to existing cells.
 
 ## deliverable:<id>
-<id> is one of: nfr-baseline, design-spec, acceptance-tests, api-contracts, threat-model, decisions-risks, delivery-plan, demo-script. Files: those named in the deliverable's prompt ({{PROMPTS}}/<prompt>.md).
+<id> is one of: nfr-baseline, design-spec, acceptance-tests, api-contracts, threat-model, risks, delivery-plan, demo-script. Files: those named in the deliverable's prompt ({{PROMPTS}}/<prompt>.md).
 Checks:
 1. Every section the prompt requires is present, with stable ids (compare with the baseline copy in {{RUNS}}/<runId>/before/).
 2. Sample 10 items: each cites a story, finding, model section, route or constraint that exists, and says what that source says.
-3. Type-specific: api-contracts: every YAML parses and every $ref resolves; the examples use real values. acceptance-tests: every story has at least one case and one negative case, and the money expectations are recomputed. threat-model: every flow and trust boundary is covered. demo-script: every route exists. decisions-risks: every constraint AC-… has an ADR. delivery-plan: every Must story is in a slice. nfr-baseline: every NFR area has a measurable criterion, its source (supplied or assumed, with the rationale), verification and options.
+3. Type-specific: api-contracts: every YAML parses and every $ref resolves; the examples use real values. acceptance-tests: every story has at least one case and one negative case, and the money expectations are recomputed. threat-model: every flow and trust boundary is covered. demo-script: every route exists. risks: no RK id from the previous register is missing or changed in meaning (a closed one is kept, with why); every decision the register says is needed is proposed to Elixa (an ADR id is listed), never written as a file. delivery-plan: every Must story is in a slice. nfr-baseline: every NFR area has a measurable criterion, its source (supplied or assumed, with the rationale), verification and options.
 4. Follows the inputs in effect (inputs.json), and nothing contradicts a constraint.
 5. SEDFP: could the reader act on it without having been in the room?
 

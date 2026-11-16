@@ -705,10 +705,10 @@
    "buildUse": "background for understanding; never a source of rules"
   },
   {
-   "id": "decisions-risks",
-   "title": "Decisions (ADRs) and risk register",
-   "purpose": "Every architecture decision made or pending as an ADR; risks and assumptions with owner and mitigation.",
-   "prompt": "decisions-risks.md",
+   "id": "risks",
+   "title": "Risk register",
+   "purpose": "A running register of delivery, technical, data, security and client risks (RK-…), each with likelihood, impact, owner, mitigation, trigger and status; decisions are not written here: they live in Elixa's decision log, and a needed one is proposed there.",
+   "prompt": "risks.md",
    "needs": [],
    "needsAny": [
     "architecture",
@@ -721,9 +721,8 @@
     "threat-model",
     "architecture-generate"
    ],
-   "review": "deliverable:decisions-risks",
+   "review": "deliverable:risks",
    "outputs": [
-    "docs/deliverables/decisions/",
     "docs/deliverables/risks.md"
    ],
    "readers": [
@@ -732,12 +731,12 @@
    ],
    "default": true,
    "phase": "architecture",
-   "shortTitle": "Decisions and risks",
+   "shortTitle": "Risks",
    "reads": [
     "architecture"
    ],
-   "build": "binding",
-   "buildUse": "the architecture decisions (ADR-) the code follows"
+   "build": "context",
+   "buildUse": "risks whose mitigation the code must carry (cite RK- like a threat)"
   },
   {
    "id": "delivery-plan",
@@ -752,7 +751,7 @@
    "after": [
     "traceability-register",
     "api-contracts",
-    "decisions-risks"
+    "risks"
    ],
    "review": "deliverable:delivery-plan",
    "outputs": [
@@ -783,25 +782,26 @@
     "architecture-review",
     "api-contracts",
     "threat-model",
-    "decisions-risks",
+    "risks",
     "nfr-baseline",
     "architecture-generate"
    ],
    "review": "report:architect",
    "outputs": [
-    "docs/reports/<runId>/architect/"
+    "docs/reports/architect/"
    ],
    "readers": [
     "Architect"
    ],
-   "default": true,
+   "default": false,
    "phase": "reports",
    "shortTitle": "Architect report",
    "reads": [
     "architecture"
    ],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "onDemand": true
   },
   {
    "id": "report-ba",
@@ -820,17 +820,18 @@
    ],
    "review": "report:ba",
    "outputs": [
-    "docs/reports/<runId>/ba/"
+    "docs/reports/ba/"
    ],
    "readers": [
     "BA"
    ],
-   "default": true,
+   "default": false,
    "phase": "reports",
    "shortTitle": "BA report",
    "reads": [],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "onDemand": true
   },
   {
    "id": "report-designer",
@@ -849,17 +850,18 @@
    ],
    "review": "report:designer",
    "outputs": [
-    "docs/reports/<runId>/designer/"
+    "docs/reports/designer/"
    ],
    "readers": [
     "Designer"
    ],
-   "default": true,
+   "default": false,
    "phase": "reports",
    "shortTitle": "Designer report",
    "reads": [],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "onDemand": true
   },
   {
    "id": "report-data-modeler",
@@ -877,19 +879,20 @@
    ],
    "review": "report:data-modeler",
    "outputs": [
-    "docs/reports/<runId>/data-modeler/"
+    "docs/reports/data-modeler/"
    ],
    "readers": [
     "Data modeler"
    ],
-   "default": true,
+   "default": false,
    "phase": "reports",
    "shortTitle": "Data modeler report",
    "reads": [
     "arch-constraints"
    ],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "onDemand": true
   },
   {
    "id": "demo-script",
@@ -1031,7 +1034,7 @@
    "architecture-review",
    "api-contracts",
    "threat-model",
-   "decisions-risks",
+   "risks",
    "design-spec",
    "report-architect",
    "report-ba",
@@ -1040,5 +1043,6 @@
    "pack"
   ]
  },
- "note_build": "build: binding (followed and checked by the builder's DoD), context (read for understanding), none. buildUse: what the builder takes from it (Elixa BUILDER-DESIGN.md Part E, 2026-11-16)."
+ "note_build": "build: binding (followed and checked by the builder's DoD), context (read for understanding), none. buildUse: what the builder takes from it (Elixa BUILDER-DESIGN.md Part E, 2026-11-16).",
+ "note_reports": "2026-11-16 (Bharath: 'all reports should be optional' and 'created on demand'): the role reports are default false, so a plan makes them only when a person asks (request.want) or with `/planner report <role>`. Start here carries a short per-role section built from the run's data instead."
 }

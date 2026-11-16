@@ -3,7 +3,7 @@
 The tests of behaviour are written (step 3a, by an agent that never saw the design). You write the checks that prove the
 DESIGN is followed (BUILDER-DESIGN.md Part E.3). Read `{{CODE}}/epics/{{SLICE}}/dod.json` and `dod.md` (the design
 section "How it will be built" and its sources table), `ready.md`, and the planning documents the design halves cite
-(in {{PLANNING}}, read only: the architecture decisions, the data model, the contracts, the design spec, the ADRs).
+(in {{PLANNING}}, read only: the architecture decisions, the data model, the contracts, the design spec, the accepted ADRs of the decision log in `.elixa/decisions.json`).
 
 1. For every item with a `design` half whose check is a command, and every item of kind `design`, write the files in
    that check's `tests`, at those paths, so its `run` decides it. Prove the decision, not a guess at it:
