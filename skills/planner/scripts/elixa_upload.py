@@ -11,6 +11,8 @@ using the same connection settings, so it works for a local Elixa (stdio) and a 
     elixa_upload.py outputs  --run <planner_run_id> --deliverable <id> --catalog --run-key <runKey>
     elixa_upload.py register --run <planner_run_id> [<register.json>]
     elixa_upload.py start-run --run-key <runKey> [--request <request.json>]   (registers the run; catalog read from disk)
+    elixa_upload.py architecture   (writes .elixa/architecture.json and docs/deliverables/architecture-decisions.md
+                                    from Elixa's Architecture page, exactly)
 
 Paths are relative to the project folder (the current directory, or PLANNER_ROOT). A folder means
 every text document inside it. With --catalog the paths are the deliverable's `outputs` in the skill's
@@ -265,6 +267,28 @@ def start_run(client: Client, root: Path, run_key: str, request_file: Optional[s
     return {"ok": True, **ans, "deliverables_in_catalog": len(catalog.get("deliverables") or [])}
 
 
+def write_architecture(client: Client, root: Path) -> Dict[str, Any]:
+    """The architecture questionnaire as the planner reads it (.elixa/architecture.json) and as people read it
+    (docs/deliverables/architecture-decisions.md), both written exactly as Elixa sends them: an agent that wrote the
+    JSON by hand was another copy through a model."""
+    prof = json.loads((root / ".elixa" / "planner.json").read_text())
+    pid = prof["elixaProjectId"]
+    data = client.call("codeloom_planner_get_architecture", {"project_id": pid})
+    doc = client.call("codeloom_planner_get_architecture", {"project_id": pid, "format": "markdown"})
+    for ans in (data, doc):
+        if "error" in ans:
+            return {"ok": False, "error": ans.get("error"), "detail": ans.get("detail")}
+    if not isinstance(doc.get("markdown"), str):
+        return {"ok": False, "error": "old_server", "detail": "Elixa did not return the decisions document; restart it"}
+    j, m = root / ".elixa" / "architecture.json", root / "docs" / "deliverables" / "architecture-decisions.md"
+    m.parent.mkdir(parents=True, exist_ok=True)
+    j.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    m.write_text(doc["markdown"])
+    return {"ok": True, "written": [str(j.relative_to(root)), str(m.relative_to(root))],
+            "foundation_locked": data.get("foundation_locked"), "undecided_proposals": data.get("undecided_proposals"),
+            "answers": len(data.get("answers") or [])}
+
+
 def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) -> Dict[str, Any]:
     """Every made or reused deliverable's catalog outputs, each under its own id. Run at the end of a run: a fix made
     while reviewing one deliverable may change another's files after that one was uploaded (run 2026-11-14-6)."""
@@ -298,7 +322,7 @@ def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("what", choices=["outputs", "register", "start-run"])
+    ap.add_argument("what", choices=["outputs", "register", "start-run", "architecture"])
     ap.add_argument("--run", help="the Elixa planner_run_id (outputs, register)")
     ap.add_argument("--request", help="start-run: a JSON file holding the run's request")
     ap.add_argument("--deliverable")
@@ -316,6 +340,10 @@ def main() -> None:
         name = (json.loads(prof.read_text()).get("mcpServer") if prof.is_file() else None) or "codeloom"
     client = Client(server_config(root, name), root)
     try:
+        if a.what == "architecture":
+            out = write_architecture(client, root)
+            print(json.dumps(out))
+            sys.exit(0 if out.get("ok") else 1)
         if a.what == "start-run":
             if not a.run_key:
                 raise SystemExit(json.dumps({"ok": False, "error": "start-run needs --run-key"}))

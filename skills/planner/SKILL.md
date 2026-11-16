@@ -104,8 +104,11 @@ stories source (`jira-export:<file>`, `excel:<file>`), a supplied data
 model, design docs, an NFR file, `skipFigma`, select phases or
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.
 
-0. **The architecture questionnaire**: `codeloom_planner_get_architecture` (`project_id`); write its answer as
-   `.elixa/architecture.json` in the project folder (overwrite). The architect stages design within it.
+0. **The architecture questionnaire**: run `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py architecture`.
+   It writes `.elixa/architecture.json` (what the stages read) and `docs/deliverables/architecture-decisions.md` (the
+   same decisions as a document for people: every answer, answered or ASSUMED, who decided it, the other constraints,
+   the history), both exactly as Elixa sends them; never write either by hand. Its one-line answer gives
+   `foundation_locked` and `undecided_proposals`. The architect stages design within the questionnaire.
    **It is the only source of architecture constraints** (2026-11-16): set `request.inputs.archConstraints` to
    `[".elixa/architecture.json"]` and nothing else, so the "Architecture constraints" input is the questionnaire
    (its answers, their notes, and the accepted `other_constraints`). A constraints document given anywhere (the
@@ -149,6 +152,8 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    the request, else "found"; `questions` = plan.json's questions as they are (each a decision request with
    question, context, options, recommendation, ifUnanswered, affects); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
 6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
+6a. Upload the architecture decisions document (step 0) so it is in Documents with this run:
+   `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> docs/deliverables/architecture-decisions.md`.
 6b. Upload the documents of every **reuse** deliverable, so the team can read them in Elixa now: for each, run
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --deliverable <id> --catalog --run-key <run_key>`
    and keep its one-line JSON answer (`ok`, `sent`, `missing`). Never paste file text into a tool call yourself.

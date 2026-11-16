@@ -15,6 +15,7 @@ Run:    cd <project> && python3 <planner skill>/scripts/build_start_page.py <run
 """
 import os
 import json
+import sys
 import re
 from pathlib import Path
 
@@ -57,7 +58,12 @@ def register_numbers():
 
 
 def heuristic_numbers():
-    txt = (ROOT / "docs" / "analysis" / "heuristic-review.md").read_text()
+    """(findings, fixed in the prototype), or None when no usability review was made (a stage run need not make one;
+    the pack of PromoEngine v1's run 2026-11-16-3 failed on this file being absent)."""
+    f = ROOT / "docs" / "analysis" / "heuristic-review.md"
+    if not f.is_file():
+        return None
+    txt = f.read_text()
     ids = set(re.findall(r"\bH-\d{2}\b", txt))
     fixed = set(re.findall(r"data-closure=\"[^\"]*?(H-\d{2})", "".join(
         p.read_text() for p in (ROOT / "prototype" / "screens").glob("*.js"))))
@@ -94,7 +100,9 @@ def run_section(run):
 def build():
     run = latest_run()
     n = register_numbers()
-    h_total, h_fixed = heuristic_numbers()
+    h = heuristic_numbers()
+    usability = (f"{h[0]} usability findings, {h[1]} fixed in the prototype." if h
+                 else "No usability review yet (heuristic-review was not made).")
     md = f"""# Start here: the {PROJECT} POC workspace
 
 This page is the way in. It explains what this workspace produces, how it is kept up to date, and where each reader should go. It is generated from the files by the planner skill (`scripts/build_start_page.py` in the skill, not a copy in this folder) on every run, so its numbers and status are always the latest; don't edit it by hand.
@@ -152,7 +160,7 @@ Every arrow is a fixed stage in `.claude/workflows/promo-refresh.js`.
 - {n['model_supported']} of {n['total']} are fully supported by the data model.
 - {n['proto_only']} prototype features the Excel never asked for.
 - {n['conflicts']} conflicts and {n['questions']} questions for the client.
-- {h_total} usability findings, {h_fixed} fixed in the prototype.
+- {usability}
 
 ## 4. Where to go, by reader
 
@@ -183,5 +191,89 @@ Full instructions: `tools/pipeline/README.md`. Shareable links: [this pack]({PAC
     print(f"wrote {OUT.relative_to(ROOT)} (latest run: {run['date'] if run else 'none'})")
 
 
+# ── the start page of any other project (2026-11-16) ─────────────────────────────────────────────────────────────
+# The page above is bp_promo's: its share links, its decisions, its Figma refresh. Written into another project it
+# would state that project's facts wrongly (PromoEngine v1's run 2026-11-16-3 nearly published it; a missing file
+# crashed it first). Any project without tools/arch-pack/pack.json gets this page instead, built only from the run's
+# own records: run.json (what was made, the reviews), plan.json (what waits and why) and the catalog (who reads what).
+CATALOG = Path(__file__).resolve().parent.parent / "catalog.json"
+
+
+def _runs_dir() -> Path:
+    prof = ROOT / ".elixa" / "planner.json"
+    paths = (json.loads(prof.read_text()).get("paths") or {}) if prof.is_file() else {}
+    return ROOT / (paths.get("runs") or ".elixa/planner/runs")
+
+
+def _run_key(arg) -> str:
+    if arg:
+        return arg
+    state = ROOT / ".elixa" / "planner" / "state.json"
+    return json.loads(state.read_text()).get("last_run", "") if state.is_file() else ""
+
+
+def _rel(path: str) -> str:
+    return path.replace(" ", "%20")
+
+
+def build_generic(arg=None):
+    key = _run_key(arg)
+    rdir = _runs_dir() / key
+    run = json.loads((rdir / "run.json").read_text()) if (rdir / "run.json").is_file() else {}
+    plan = json.loads((rdir / "plan.json").read_text()) if (rdir / "plan.json").is_file() else {}
+    cat = {d["id"]: d for d in json.loads(CATALOG.read_text())["deliverables"]}
+    title = lambda i: (cat.get(i) or {}).get("shortTitle") or (cat.get(i) or {}).get("title") or i
+    lines = [f"# Start here: {PROJECT}", "",
+             f"Built by the planner from run {key or '(none yet)'}{' on ' + run['date'] if run.get('date') else ''}, from the run's "
+             "own records. Do not edit it by hand: the next run writes it again. The same documents are in Elixa "
+             "(the project's Planner, Documents).", "", "## This run", ""]
+    lines += [run.get("summary") or "No summary recorded.", ""]
+    stages = run.get("stages") or {}
+    if stages:
+        lines += ["| Deliverable | Result |", "| --- | --- |"]
+        lines += [f"| {title(k)} | {' '.join(str(v).split()).replace('|', '/')} |" for k, v in stages.items()]
+        lines.append("")
+    reviews = run.get("reviews") or []
+    if reviews:
+        lines += ["**Reviews** (review, fix, review again; clean = no blocker or major left):", "",
+                  "| What was reviewed | Rounds | Result |", "| --- | --- | --- |"]
+        for r in reviews:
+            res = "clean" if r.get("converged") else f"**not clean**: {len(r.get('open') or [])} issue(s) for a person"
+            lines.append(f"| {r.get('target')} | {r.get('rounds', '?')} | {res} |")
+        lines.append("")
+    waiting = [d for d in plan.get("deliverables") or [] if d.get("decision") == "blocked"]
+    open_items = [(r.get("target"), i) for r in reviews for i in r.get("open") or []]
+    lines += ["## Waiting for a person", ""]
+    if not waiting and not open_items:
+        lines.append("Nothing from this run.")
+    for d in waiting:
+        lines.append(f"- **{title(d['id'])}** is blocked: {d.get('reason') or 'see the plan'}.")
+    for target, i in open_items:
+        lines.append(f"- {target}: [{i.get('severity')}] {i.get('problem')}")
+    lines += ["", "## Where to go, by reader", ""]
+    readers = {}
+    for did, d in cat.items():
+        for out in d.get("outputs") or []:
+            path = out.replace("<runId>", key)
+            if (ROOT / path).exists():
+                for who in d.get("readers") or ["Everyone"]:
+                    readers.setdefault(who, []).append(f"[{title(did)}]({_rel(path)})")
+                break
+    if (ROOT / "docs" / "deliverables" / "architecture-decisions.md").is_file():
+        readers.setdefault("Architect", []).insert(0, "[Architecture decisions](docs/deliverables/architecture-decisions.md)")
+    if readers:
+        lines += ["| You are | Read |", "| --- | --- |"]
+        lines += [f"| {who} | {', '.join(items)} |" for who, items in sorted(readers.items())]
+    else:
+        lines.append("No documents yet.")
+    lines += ["", f"The run's plan, with every decision and its reason: `{_runs_dir().relative_to(ROOT) / key / 'plan.md'}`.", ""]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text("\n".join(lines))
+    print(f"wrote {OUT.relative_to(ROOT)} (run {key or 'none'})")
+
+
 if __name__ == "__main__":
-    build()
+    if (ROOT / "tools" / "arch-pack" / "pack.json").is_file():
+        build()               # bp_promo's own page
+    else:
+        build_generic(sys.argv[1] if len(sys.argv) > 1 else None)
