@@ -38,6 +38,7 @@ const MAX_ROUNDS = A.maxRounds || 3
 const PRID = A.plannerRunId || ''
 const MCP = A.mcpServer || 'codeloom'
 const R = A.request || {}
+const TEAM_ARG = A.team || null
 const RI = R.inputs || {}
 const FIGMA = PROFILE.figma || {}
 
@@ -57,6 +58,7 @@ const REQUEST = {
     figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
   },
   want: [].concat(R.want || []), skip: [].concat(R.skip || []),
+  team: TEAM_ARG ? { version: TEAM_ARG.version, not_chosen: TEAM_ARG.not_chosen || {}, owner_of: TEAM_ARG.owner_of || {} } : null,
   select: { phases: [].concat((R.select || {}).phases || []), deliverables: [].concat((R.select || {}).deliverables || []),
     stage: (R.select || {}).stage || '' },
 }
@@ -88,9 +90,41 @@ const progress = (id, event) =>
     `{"planner_run_id": "${PRID}", "deliverable_id": "${id}", "event": "${event}", "payload": {...the same extra fields}}.` +
     (event === 'started' ? ' If its answer has "stop": true, a person asked the run to stop: do NO work and return summary "stopped by a person", stopped true.' : '') +
     ' Set "reported": true in your answer only if Elixa answered without an error.' : '')
+// The team (2026-11-17, Elixa docs/planner/TEAM-AND-PERSONAS-DESIGN.md): args.team is Elixa's
+// codeloom_planner_get_team answer. Every stage is done by its owner wearing the owner's JD; its reviewer wears the
+// same JD as the senior peer; roles the document is handed to review it too; the Product Owner settles what the team
+// leaves open, only with a citation. Without args.team (an older project), stages run as before.
+const TEAM = A.team || null
+const JDS = (TEAM && TEAM.jds) || {}
+const OWNER = (TEAM && TEAM.owner_of) || {}
+const HANDOFF = (TEAM && TEAM.handoff_reviewers) || {}
+const TITLE = { 'product-owner': 'Product Owner', ba: 'BA', architect: 'Architect', 'data-modeller': 'Data Modeller',
+  qa: 'QA', 'ux-designer': 'UX Designer', dev: 'Developer', devops: 'DevOps Engineer' }
+// `writes`: the deliverable id when this agent writes its documents (it then adds the "Written by" line).
+const hat = (role, as, writes) => (role && JDS[role])
+  ? `YOUR JOB DESCRIPTION (${as || 'wear this hat for all of this work'}): ${JDS[role]}\n` +
+    (writes ? `Every document you write for this starts with the line "Written by: ${TITLE[role] || role} (team v${TEAM.version}) · ` +
+      `Reviewed by: ${[TITLE[role] || role, ...((HANDOFF[writes] || []).map(r => TITLE[r] || r))].join(', ')}".\n` : '') + '\n'
+  : ''
 const stage = (file, vars, id, event) =>
+  (id ? hat(OWNER[id], '', id) : '') +
   `Read and follow ${SKILL}/prompts/${file} exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
   `Fill its placeholders with:\n${fill({ ...BASE, ...vars })}` + (id ? progress(id, event || 'started') : '')
+const PO_ON = Boolean(JDS['product-owner'])
+const PO_DECIDE = { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: {
+  ref: { type: 'string' }, decision: { type: 'string', enum: ['decide', 'accept', 'escalate'] }, answer: { type: 'string' },
+  citation: { type: 'string' }, why: { type: 'string' } }, required: ['ref', 'decision'] } } }, required: ['items'] }
+// The Product Owner settles what the documents answer; the rest goes to the person with a recommendation.
+async function productOwner(items, label) {
+  if (!PO_ON || !items.length) return new Map()
+  const r = await ag(hat('product-owner', 'you decide for the team') +
+    `Read and follow ${SKILL}/prompts/po-decide.md exactly. The project root is ${ROOT}. ` +
+    `Fill its placeholders with:\n${fill({ ...BASE, ITEMS: JSON.stringify(items) })}`,
+    { label: `product-owner:${label}`, phase: MODE === 'plan' ? 'Plan' : 'Execute', schema: PO_DECIDE })
+  const out = new Map()
+  for (const d of ((r && r.items) || [])) if (d && d.ref) out.set(String(d.ref), d)
+  return out
+}
 
 const SUMMARY = { type: 'object', properties: { summary: { type: 'string' }, problems: { type: 'array', items: { type: 'string' } },
   reported: { type: 'boolean' }, stopped: { type: 'boolean' } }, required: ['summary'] }
@@ -156,10 +190,17 @@ async function reviewLoop(target, phaseTitle, id) {
   const lenses = USE_EGM ? egmLenses(target) : []
   let result = null
   for (let round = 1; round <= MAX_ROUNDS && !result; round++) {
+    const reviewPrompt = (role, as) => hat(role, as) +
+      `Read and follow ${SKILL}/prompts/review.md exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
+      `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) })}`
     const reviewers = [
-      () => ag(stage('review.md', { TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) }) +
+      () => ag(reviewPrompt(id && OWNER[id], 'you are the senior peer reviewing a colleague\'s work; you did not write it') +
         (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
         { label: `review:${target}#${round}`, phase: phaseTitle, schema: REVIEW }),
+      ...((id && HANDOFF[id]) || []).filter(r => JDS[r]).map(r => () => ag(
+        reviewPrompt(r, `this document is handed to you as the ${TITLE[r] || r}: review it for what you need from it`) +
+        ` Give each issue a key starting "${r}:".`,
+        { label: `review-${r}:${target}#${round}`, phase: phaseTitle, schema: REVIEW })),
       ...lenses.map(lens => () => ag(egmPrompt(target, lens, round, previous.filter(i => String(i.key).startsWith(`egm-${lens}:`))),
         { label: `egm-${lens}:${target}#${round}`, phase: phaseTitle, schema: REVIEW, agentType: `egm:egm-${lens}` })),
     ]
@@ -177,11 +218,26 @@ async function reviewLoop(target, phaseTitle, id) {
       result = { target, converged: false, rounds: round, history, open: serious }
       break
     }
-    await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }) + (id ? progress(id, 'fix') : ''),
+    await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }, id, 'fix'),
       { label: `fix:${target}#${round}`, phase: phaseTitle, schema: SUMMARY })
     previous = serious
   }
   result = result || { target, converged: false, rounds: 0, history, open: [] }
+  // The Product Owner settles what the loop left open where the documents answer it (accept, with a citation);
+  // the rest stays open for the person, with the Product Owner's recommendation.
+  if (result.open.length) {
+    const po = await productOwner(result.open.map(i => ({ ref: i.key, kind: 'review issue', target, severity: i.severity,
+      problem: i.problem, fix: i.fix })), target)
+    result.open = result.open.map(i => {
+      const d = po.get(String(i.key))
+      if (!d) return i
+      return d.decision === 'accept' && d.citation && !String(i.key).startsWith('compliance-')
+        ? { ...i, po: { decision: 'accept', note: d.answer || '', citation: d.citation } }
+        : { ...i, fix: `${i.fix || ''}${d.answer ? ` | Product Owner recommends: ${d.answer}${d.why ? ' (' + d.why + ')' : ''}` : ''}` }
+    })
+    const settled = result.open.filter(i => i.po).length
+    if (settled) log(`${target}: the Product Owner settled ${settled} of ${result.open.length} open issue(s), with citations`)
+  }
   // Elixa keeps what a loop left open, so a person can decide it; an empty list marks earlier ones fixed.
   if (id) await report('save_issues', { target, deliverable_id: id, round: result.rounds, issues: result.open }, id)
   return result
@@ -202,6 +258,15 @@ if (MODE === 'plan') {
     PROFILE_JSON: JSON.stringify(PROFILE) }) + progress('_run', 'started'), { label: 'planner', phase: 'Plan', schema: PLAN })
   if (!plan) return { mode: 'plan', stopped: 'planner-failed', runId: RUN }
   const planReview = await reviewLoop('planner', 'Plan')
+  const po = await productOwner((plan.questions || []).map((q, i) => ({ ref: String(i), kind: 'question', ...q })), 'plan')
+  plan.questions = (plan.questions || []).map((q, i) => {
+    const d = po.get(String(i))
+    if (!d) return q
+    return d.decision === 'decide' && d.citation
+      ? { ...q, po: { decision: 'decide', answer: d.answer || '', citation: d.citation } }
+      : { ...q, recommendation: `${d.answer ? 'Product Owner: ' + d.answer + (d.why ? ' (' + d.why + ')' : '') + ' | ' : ''}${q.recommendation || ''}` }
+  })
+  if (po.size) log(`Product Owner: ${plan.questions.filter(q => q.po).length} of ${plan.questions.length} question(s) decided with a citation; the rest go to the person`)
   const counts = {}
   plan.deliverables.forEach(d => { counts[d.decision] = (counts[d.decision] || 0) + 1 })
   log(`Plan: ${plan.summary}`)

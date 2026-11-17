@@ -13,8 +13,15 @@ Assets the design system names (a logo, icons) are copied from where DESIGN.md s
 and used as DESIGN.md says (the logo's size and place in the app bar).
 Never send the requirements or screens to an outside service (no Stitch, no hosted generators): build locally.
 
+**When prototype-generated/ already exists** (made by an earlier run, and this is a redo with feedback): you EXTEND
+it, you do not start again. Keep every screen that serves an in-scope journey; add what the feedback, the journeys in
+docs/planning/user-personas.md and the stories need (missing steps, missing states); list a screen no in-scope journey
+needs in prototype-generated/QUESTIONS.md for the Product Owner instead of deleting or redesigning it. Say in
+TRACE.md what changed and why.
+
 Work persona first; screens come last:
-1. **Personas.** From the stories' "As a …" roles and the persona check: name, goal, top tasks, what they may and may NOT do, how often they use it. Write prototype-generated/PERSONAS.md.
+1. **Personas.** Take them from docs/planning/user-personas.md (the BA's, approved with the team): never invent new
+   ones. Add only what the screens need (top tasks, how often they use it). Write prototype-generated/PERSONAS.md.
 2. **Journeys.** Per persona, the 3–5 journeys that cover their stories, as steps, each step tagged with its story ids. Write prototype-generated/JOURNEYS.md.
 3. **Screens.** Derive the screens from the journeys (merge shared ones). Every story's acceptance criteria must be visible: the happy path AND the refused, invalid, empty and error states.
 4. **Build.** A static clickable prototype in the same shape as prototype/ (index.html, app.js router with plain hash routes, styles.css tokens, screens/*.js). No build step, opens from the file system. Use realistic, internally consistent data: the numbers must add up everywhere.

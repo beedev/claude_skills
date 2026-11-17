@@ -101,7 +101,14 @@ answer is made in Elixa itself; when a reply asks for one, send an action notifi
 
 ## /planner plan [options]
 
-Options (all optional, from the person's words): `stage requirements` or `stage foundation` (design 17.3: then
+**The team comes first** (2026-11-17, Elixa docs/planner/TEAM-AND-PERSONAS-DESIGN.md). Before step 0, call
+`codeloom_planner_get_team` (`project_id`). Write its `markdown` to `docs/planning/team.md` (exactly as sent; never by
+hand). Keep the whole answer as `team`: it goes into the workflow's args in EVERY mode (plan, run, review, report,
+redo) as `team`, and its `not_chosen` decides skips. If `approved` is false and this is not `stage setup`, do not plan:
+send a notification (kind action, link `/project/<id>/planner?view=team`, title "Set up the team before planning"),
+say the same in one line, and stop. (Elixa refuses the run anyway.)
+
+Options (all optional, from the person's words): `stage setup`, `stage requirements` or `stage foundation` (design 17.3: then
 `select.deliverables` = `catalog.stages[stage]` and `select.stage` = the stage; without a stage everything is planned, the complete-feature way),
 stories source (`jira-export:<file>`, `excel:<file>`), a supplied data
 model, design docs, an NFR file, `skipFigma`, select phases or
@@ -161,13 +168,14 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    It prints one JSON line with `planner_run_id`, `run_key` and `link`. If it answers `conflict`, take the next key
    and run it again. Keep `planner_run_id` and `run_key`.
 4. Run the workflow: `Workflow({scriptPath: "SKILL_DIR/planner.js", args: {mode: "plan", root: <absolute project folder>,
-   skillDir: SKILL_DIR, runId: run_key, plannerRunId, profile, request, egm, maxRounds, mcpServer}})`. Wait for it.
+   skillDir: SKILL_DIR, runId: run_key, plannerRunId, profile, request, team, egm, maxRounds, mcpServer}})`. Wait for it.
 5. Read `<runs>/<run_key>/plan.json` and `inputs.json`. Call `codeloom_planner_save_plan` with:
    `summary`; `deliverables` = each plan deliverable `{id, decision, reason, missing, after, review}`;
    `inputs` = each `{type, status, ref, fingerprint, changed, quality, note, extraRefs}` (extraRefs as in inputs.json:
    Elixa lists every file of the input; write `note` for a person, never "ref" or "extraRefs") plus `origin`: "supplied" when it came from
-   the request, else "found"; `questions` = plan.json's questions as they are (each a decision request with
-   question, context, options, recommendation, ifUnanswered, affects); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
+   the request, else "found"; `questions` = the WORKFLOW's returned `questions` as they are (each a decision request
+   with question, context, options, recommendation, ifUnanswered, affects, and `po` where the Product Owner decided it
+   with a citation: Elixa binds or recommends it as the Product Owner's JD says); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
 6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
 6a. Upload the architecture decisions document and the decision log (step 0) so they are in Documents with this run:
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> docs/deliverables/architecture-decisions.md`
@@ -178,6 +186,10 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    Spreadsheets, images and prototype code stay in the folder. Produced deliverables upload their own as they finish.
 7. Tell the person (a notification, kind action with done_when run_approved, see "Talking to people"): the counts (produce / reuse / skip / blocked), the questions, and
    `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
+
+**After a setup stage** (`stage setup`): when its run is done, the notification (kind action, link
+`/project/<id>/planner?view=team`) says: "The Product Owner read the scope and the BA drafted the users. Read them,
+then approve the team: planning starts after that."
 
 ## /planner run
 
@@ -255,6 +267,24 @@ from a terminal, a person must approve its one-line plan in Elixa as usual.
 The report goes to `docs/reports/<role>/`, one stable folder per role: asking again replaces it, git keeps the earlier
 ones, and its first line says the date and which runs made the documents it read.
 
+## /planner redo <feedback id>
+
+Regenerate one document with a person's feedback (the feedback space in Elixa, 2026-11-17). Started from Elixa, where
+the click on Regenerate is the approval.
+1. The team, as for plan (its JDs go into the args). `codeloom_planner_get_feedback` (`feedback_id`): the document
+   (`deliverable_id`) and the `text`.
+2. Step 0 of `/planner plan`. Run key as for plan. Copy the newest run's `inputs.json` into the new run folder, and
+   write `request.json` with that run's `inputs`, `select.deliverables` = [the document], `want` = the same,
+   `redo` = `{<the document>: <the feedback text>}` and `onDemandRedo` = `<feedback id>`.
+3. Register it (`elixa_upload.py start-run …`), then write `plan.json` yourself: one deliverable, decision produce,
+   `after` [], its catalog `review`, reason "redo: <the feedback text>". Save it with `codeloom_planner_save_plan`.
+   `codeloom_planner_get_run`: if its status is not `approved` (it was not started by the click), tell the person where
+   to approve it and stop.
+4. Run the workflow with `mode: "run"` as `/planner run` step 3 (with `team`). Its owner wears its JD and makes it again
+   with the feedback; its reviewer checks the feedback was met (the redo issue).
+5. Finish as `/planner run` step 4, commit with `git commit -m "Planner redo <document> (<run key>)"`, and a
+   notification (kind report): the document was regenerated with the feedback, with its link in Documents.
+
 ## /planner prefill [documents]
 
 Read the project's architecture documents and PROPOSE answers for the architecture questionnaire in Elixa; a person
@@ -284,5 +314,5 @@ will show as "needs you". Never guess a run id from local files: Elixa's list is
 
 ## /planner review <target>
 
-Re-run one review loop on the current files: the workflow with `mode: "review"`, `only: [<target>]`, and the
-latest run's key and id. Targets are the section names in `prompts/review-targets.md`.
+Re-run one review loop on the current files: the workflow with `mode: "review"`, `only: [<target>]`, `team` (the
+team, as for plan), and the latest run's key and id. Targets are the section names in `prompts/review-targets.md`.

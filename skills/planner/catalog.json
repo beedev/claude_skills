@@ -70,6 +70,66 @@
  ],
  "deliverables": [
   {
+   "id": "scope-read",
+   "title": "The scope, read by the Product Owner",
+   "purpose": "What the client's documents put in, what they put out (only explicitly), the client's way for each case, the client's own use cases and the design notes kept apart, each quoted: the frame every other persona works inside.",
+   "prompt": "scope-read.md",
+   "needs": [],
+   "needsAny": [
+    "requirement-documents",
+    "customer-excel",
+    "requirements-stories"
+   ],
+   "after": [],
+   "review": "analysis:scope-read",
+   "outputs": [
+    "docs/planning/scope.md",
+    "docs/planning/scope.json"
+   ],
+   "readers": [
+    "Product Owner",
+    "BA",
+    "Architect"
+   ],
+   "default": true,
+   "phase": "setup",
+   "shortTitle": "Scope",
+   "reads": [],
+   "build": "binding",
+   "buildUse": "what is in and out, and the client's way for each case"
+  },
+  {
+   "id": "user-personas",
+   "title": "The users' personas, drafted by the BA",
+   "purpose": "Who uses the system (people and calling systems), their goals, words and journeys, each line with its source: the voices every requirement is written in.",
+   "prompt": "user-personas.md",
+   "needs": [],
+   "needsAny": [
+    "requirement-documents",
+    "customer-excel",
+    "requirements-stories"
+   ],
+   "after": [
+    "scope-read"
+   ],
+   "review": "analysis:user-personas",
+   "outputs": [
+    "docs/planning/user-personas.md",
+    "docs/planning/user-personas.json"
+   ],
+   "readers": [
+    "BA",
+    "UX Designer",
+    "QA"
+   ],
+   "default": true,
+   "phase": "setup",
+   "shortTitle": "Users",
+   "reads": [],
+   "build": "context",
+   "buildUse": "who the users are and what they do"
+  },
+  {
    "id": "prototype-refresh",
    "title": "Prototype refreshed from Figma",
    "purpose": "Snapshot Figma, diff against the last snapshot, update only the changed screens, verify links and money.",
@@ -105,7 +165,9 @@
     "customer-excel"
    ],
    "needsAny": [],
-   "after": [],
+   "after": [
+    "user-personas"
+   ],
    "review": "analysis:excel-stories",
    "outputs": [
     "docs/analysis/requirements-excel.md",
@@ -158,12 +220,15 @@
     "requirement-documents"
    ],
    "needsAny": [],
-   "after": [],
+   "after": [
+    "user-personas"
+   ],
    "review": "analysis:stories-from-documents",
    "outputs": [
     "docs/analysis/requirements-documents.md",
     "docs/analysis/requirements-documents.json",
-    "docs/analysis/requirements-documents-coverage.md"
+    "docs/analysis/requirements-documents-coverage.md",
+    "docs/analysis/design-notes.md"
    ],
    "readers": [
     "BA",
@@ -190,7 +255,8 @@
    "after": [
     "excel-stories",
     "requirements-intake",
-    "stories-from-documents"
+    "stories-from-documents",
+    "user-personas"
    ],
    "review": "validation",
    "outputs": [
@@ -277,7 +343,8 @@
    "after": [
     "requirements-intake",
     "excel-stories",
-    "stories-from-documents"
+    "stories-from-documents",
+    "user-personas"
    ],
    "review": "analysis:nfr-persona-check",
    "outputs": [
@@ -516,7 +583,8 @@
     "requirements-intake",
     "nfr-persona-check",
     "nfr-baseline",
-    "stories-from-documents"
+    "stories-from-documents",
+    "user-personas"
    ],
    "review": "prototype-generated",
    "outputs": [
@@ -583,7 +651,8 @@
     "requirements-intake",
     "nfr-persona-check",
     "req-coverage",
-    "nfr-baseline"
+    "nfr-baseline",
+    "user-personas"
    ],
    "review": "deliverable:acceptance-tests",
    "outputs": [
@@ -976,6 +1045,11 @@
  ],
  "phases": [
   {
+   "id": "setup",
+   "title": "Setup",
+   "purpose": "The team's first work: the scope read by the Product Owner and the users' personas by the BA, approved with the team before planning"
+  },
+  {
    "id": "inputs",
    "title": "Inputs",
    "purpose": "Bring inputs in: Figma refresh, customer Excel, requirement stories, validation"
@@ -1013,7 +1087,7 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
@@ -1037,6 +1111,10 @@
    "risks",
    "design-spec",
    "pack"
+  ],
+  "setup": [
+   "scope-read",
+   "user-personas"
   ]
  },
  "note_build": "build: binding (followed and checked by the builder's DoD), context (read for understanding), none. buildUse: what the builder takes from it (Elixa BUILDER-DESIGN.md Part E, 2026-11-16).",

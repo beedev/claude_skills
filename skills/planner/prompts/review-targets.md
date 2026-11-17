@@ -2,6 +2,8 @@
 
 For EVERY target: the output starts with an "Inputs used" line matching {{RUNS}}/<date>/inputs.json, and where a supplied input is in effect the output follows it, not the default (spot-check 3 places).
 
+For EVERY target made by a team member (2026-11-17, docs/planner/TEAM-AND-PERSONAS-DESIGN.md in Elixa): the document's first line is "Written by: <role> (team v<n>) · Reviewed by: <roles>"; the work follows its owner's JD in docs/planning/team.md (its approach, what it always checks, what it never does); nothing in it goes beyond docs/planning/scope.md (in, out, the client's way) — content the scope does not support is a **major** issue "beyond the scope", unless it is raised as a question; a mechanism written as a user's requirement, or a user story no user would say in those words, is a **major** issue.
+
 ## prototype
 Files: prototype/screens/*.js, prototype/app.js, prototype/styles.css, prototype/BUILD-GUIDE.md, prototype/FIGMA-OPEN-QUESTIONS.md, prototype/tools/audit-links.mjs.
 Checks:
@@ -11,6 +13,23 @@ Checks:
 4. Money: one consistent story across cart, checkout, simulator, export and reports (see "Prototype decisions" in FIGMA-OPEN-QUESTIONS.md). Recompute every total shown on a money screen.
 5. Closure decisions intact: every data-closure from earlier runs is still present, or its removal is explained in FIGMA-OPEN-QUESTIONS.md. Every conflict with a new design is listed under "Conflicts after refresh".
 6. No figma.com URLs and no broken asset paths: grep for figma.com, and check that every assets/ path exists.
+
+## analysis:scope-read
+Files: docs/planning/scope.md, scope.json.
+Checks:
+1. The md and the json agree. Every entry quotes a sentence, and the sentence is really in the cited place (sample 10).
+2. `out` holds ONLY what a document explicitly excludes (quote checked); nothing the documents merely do not mention.
+3. A whole document stated as in scope is listed by its parts; no part of it is missing (compare its headings).
+4. Design notes (how to build a part) are kept apart and add or remove no scope. Conflicts between documents are listed,
+   not silently resolved.
+
+## analysis:user-personas
+Files: docs/planning/user-personas.md, user-personas.json.
+Checks:
+1. Every role, team and calling system the documents name as a user has a persona; no persona is outside the scope.
+2. Every line has a source or is marked assumed (sample 10 sources: they say what the line claims).
+3. Each journey is complete end to end; a step no document gives is marked "(missing in the documents)", never filled
+   in silently.
 
 ## analysis:<name>
 <name> is one of: prototype-stories, nfr-persona-check, heuristic-review, data-model-review, excel-stories, req-coverage, architecture-review. Files: the matching docs/analysis/*.md and .json, plus its build script if there is one.

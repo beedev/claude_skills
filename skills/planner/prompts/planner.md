@@ -19,6 +19,12 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      Deliverables that come after a redone one follow the reuse rule below (they are produce, because something in
      their `after` is produce); say so in their reason ("follows the redo of <id>").
    - **skip**: `default` is false and it's not in request.want, or it's in request.skip, or it's not selected.
+   - **The team decides what is made** (2026-11-17). request.team.not_chosen is `{<deliverable id>: "<reason>"}`:
+     the project has no one in that role, or did not choose that document on the Team page. Such a deliverable is
+     **skip** with exactly that reason, whatever else applies; one that needs it reads its outputs if they exist and
+     says "not made on this team" where they do not.
+   - **The setup stage** (request.select.stage = "setup") makes only scope-read and user-personas: the scope and the
+     users the person approves with the team. A plan of any other stage reuses them (they are inputs to everything).
    - **A deliverable that provides an input** (`providesInput`, e.g. stories-from-documents provides
      requirements-stories): when it is produce or reuse in this plan, that input counts as available for every
      deliverable after it, so they are not blocked; in inputs.json record the input as "produced by <id> this run".

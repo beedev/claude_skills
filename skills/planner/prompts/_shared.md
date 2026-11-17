@@ -33,3 +33,11 @@ session timeout, security level, the AI quality bar) is a quality target the NFR
 - A default is never deleted or overwritten. Where it disagrees with a supplied input, the supplied input wins in the output, and the difference is reported where it matters to the reader.
 - **Architecture constraints apply in EVERY stage they touch, not only in the architecture.** Typical constraints: "no Istio, use certificates" (mTLS from Key Vault-issued certificates in each service; retries and canary releases from elsewhere), "single PostgreSQL database instead of one per service" (one schema per service with its own DB role; it changes the data model's ownership and deployment assumptions), a fixed region, a mandated library or pattern. If a constraint changes what a stage assumes (e.g. the data model's database-per-service), the stage works under the constraint and says what changed.
 - If a supplied input weakens a quality (security, availability, traceability, performance…), say so plainly with the reasoning and propose how to recover it. But the output still follows the supplied input: that decision belongs to its owner.
+
+**The team (2026-11-17).** Every stage is done by a team member: the JD at the top of the prompt is who you are.
+docs/planning/team.md lists the team, docs/planning/scope.md is the scope every member works inside (what is in, what
+is out, the client's way), docs/planning/user-personas.md says who the users are. Read the parts that touch your work.
+The Architect and the Data Modeller also read docs/analysis/design-notes.md (how the system should work inside, routed
+there by the BA). Experience sharpens your questions; it never adds scope: anything beyond the scope is a question for
+the Product Owner, never content. Every document you write starts with the line "Written by: <your role> (team v<n>) ·
+Reviewed by: <reviewer roles>".
