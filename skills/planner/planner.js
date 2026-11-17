@@ -297,12 +297,15 @@ const loaded = await ag(
   `Otherwise set "approved": true, "approvedBy": "${A.approvedBy || ''}" and "approvedAt": <now ISO> in plan.json (approval itself happened in Elixa), ` +
   `and return its summary, questions and deliverables (id, decision, after, prompt, review, reason, awaitsApproval) exactly as saved.` + progress('_run', 'started'),
   { label: 'load-approved-plan', phase: 'Plan', schema: PLAN })
-if (loaded && !loaded.stale && loaded.problem && /^own work:/i.test(loaded.problem)) {
-  log(`Resumed: ${loaded.problem} (changed by this run itself, not stale)`)
+// `stale` is the signal; `problem` is the loader's free text (2026-11-17: v3's resume stopped twice on the note "all
+// fingerprints match"). The run stops only when the plan is stale or could not be loaded (no deliverables).
+if (loaded && !loaded.stale && loaded.problem) {
+  log(`Plan loaded; the loader noted: ${loaded.problem}`)
   loaded.problem = ''
 }
-if (!loaded || loaded.stale || loaded.problem) {
-  const why = loaded ? (loaded.problem || 'the inputs changed since the plan was made') : 'could not load the plan'
+if (!loaded || loaded.stale || !Array.isArray(loaded.deliverables) || !loaded.deliverables.length) {
+  const why = !loaded || !Array.isArray(loaded.deliverables) || !loaded.deliverables.length ? 'could not load the plan'
+    : (loaded.problem || 'the inputs changed since the plan was made')
   log(`Stopped: ${why}`)
   return { mode: 'run', stopped: loaded && loaded.stale ? 'stale' : 'plan-not-loaded', runId: RUN, detail: why }
 }
