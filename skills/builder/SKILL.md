@@ -118,7 +118,16 @@ report notification of what you did.
 
 ## /builder slice <SL-id> [auto-approve] [by "<name>"]
 
-Use the Agent tool for each step below, one fresh agent per step (model sonnet). Each agent's prompt is
+**The team** (2026-11-17, Elixa docs/planner/TEAM-AND-PERSONAS-DESIGN.md). Before step 0 call
+`codeloom_planner_get_team` (`project_id`). Each agent's prompt STARTS with its role's JD paragraph from its `jds`,
+as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>": ready, dod, dod-review, build-story and fix →
+`dev` (dod-review as the senior peer); tests and conformance → `qa`; anything about the pipeline, environments,
+deployment or monitoring (a DoD item of kind deploy or ops) → `devops` when the team has one, else `dev`. Exceptions
+(an amendment, a manual item) go to the Product Owner first: an agent with the `product-owner` JD and the planner's
+`prompts/po-decide.md` settles what the planning documents answer, with a citation; the rest goes to the person as
+before. Without a team (an older project) the agents run without a JD.
+
+Use the Agent tool for each step below, one fresh agent per step (model sonnet). Each agent's prompt is (after its JD)
 "Read and follow SKILL_DIR/prompts/<file> exactly", followed by the placeholder values: `{{PLANNING}}` (planning
 folder, absolute), `{{CODE}}` (code folder, absolute), `{{SLICE}}`, `{{SCRIPTS}}` (= SKILL_DIR/scripts), and for
 build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Keep your own context small: you orchestrate, the agents work.
