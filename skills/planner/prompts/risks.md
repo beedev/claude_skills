@@ -9,8 +9,10 @@ the architecture leaves open, a conflict between documents, an accepted decision
 load `select:mcp__{{MCP}}__codeloom_propose_decision` with ToolSearch and call it with the project id (from
 .elixa/planner.json `elixaProjectId`), a one-line title, the decision in plain words, the context (why now), the
 consequences, the options rejected with why, the sources (story, architecture D-id, question id, document section),
-`supersedes` when it would replace an accepted ADR, and `proposed_by` = "run {{RUN_ID}}, risk register". A person
-accepts or rejects it in Elixa. List what you proposed, with the ADR ids Elixa gave, at the end of risks.md.
+`supersedes` when it would replace an accepted ADR, `against` when it goes against an accepted decision or a standing
+decision in request.notes without replacing it (name it with its id, e.g. "K10/K11: no backups"; the project's approval
+policy never accepts such a proposal by itself), and `proposed_by` = "run {{RUN_ID}}, risk register". A person
+accepts or rejects it in Elixa, unless the project's approval policy accepts decisions by itself. List what you proposed, with the ADR ids Elixa gave, at the end of risks.md.
 
 **The old ADR files.** If docs/deliverables/decisions/ exists (ADR files written by runs before 2026-11-16), and the
 decision log in .elixa/decisions.json holds at least one record, remove the folder with `git rm -r -q` and say so in
