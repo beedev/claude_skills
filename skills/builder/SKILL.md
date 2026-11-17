@@ -120,9 +120,20 @@ report notification of what you did.
 
 **The team** (2026-11-17, Elixa docs/planner/TEAM-AND-PERSONAS-DESIGN.md). Before step 0 call
 `codeloom_planner_get_team` (`project_id`). Each agent's prompt STARTS with its role's JD paragraph from its `jds`,
-as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>": ready, dod, dod-review, build-story and fix →
-`dev` (dod-review as the senior peer); tests and conformance → `qa`; anything about the pipeline, environments,
-deployment or monitoring (a DoD item of kind deploy or ops) → `devops` when the team has one, else `dev`. Exceptions
+as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>":
+- ready and dod → `tech-lead`: the **story spec**. The Tech Lead assembles, for each story, what the developer builds
+  from: the BA's requirement and criteria, the UX Designer's screens (prototype, design spec), the data model, the
+  architecture and its diagram, the NFR targets and the engineering standards; which service or module, which
+  endpoints, which data, which screens and states, which standards and checks, each part pointing to its source. A
+  gap in the planning documents goes to the Product Owner, never decided here.
+- dod-review → `architect` (the spec is handed over: it must not drift from the architecture), and `tech-lead` as the
+  senior peer when the team has no architect.
+- tests and conformance → `qa`: the tests, written from the spec before any code, then frozen.
+- build-story and fix → `dev`: builds from the spec; what the spec leaves open goes to the Product Owner.
+- after each story is built, before its commit, a `tech-lead` agent reviews the change against the story spec and the
+  standards (`git diff` of the story); what deviates goes to a `dev` fix agent, once, then is reported as it is.
+- anything about the pipeline, environments, deployment or monitoring (a DoD item of kind deploy or ops) → `devops`
+  when the team has one, else `dev`. Exceptions
 (an amendment, a manual item) go to the Product Owner first: an agent with the `product-owner` JD and the planner's
 `prompts/po-decide.md` settles what the planning documents answer, with a citation; the rest goes to the person as
 before. Without a team (an older project) the agents run without a JD.
