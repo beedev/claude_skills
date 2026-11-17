@@ -52,6 +52,7 @@ const REQUEST = {
     nfrs: RI.nfrs || '', pngDir: RI.pngDir || `tools/pipeline/png/${RUN}`, skipFigma: Boolean(RI.skipFigma),
     designSystem: RI.designSystem || '', prototypeGenerated: Boolean(RI.prototypeGenerated),
     dataModelGenerated: Boolean(RI.dataModelGenerated), architectureGenerated: Boolean(RI.architectureGenerated),
+    autoApprove: [].concat(RI.autoApprove || []),
     reqDocs: [].concat(RI.reqDocs || []),
     figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
   },
@@ -112,7 +113,8 @@ const PLAN = { type: 'object', properties: {
   deliverables: { type: 'array', items: { type: 'object', properties: {
     id: { type: 'string' }, decision: { type: 'string', enum: ['produce', 'reuse', 'skip', 'blocked'] },
     after: { type: 'array', items: { type: 'string' } }, prompt: { type: 'string' }, review: { type: ['string', 'null'] },
-    reason: { type: 'string' } }, required: ['id', 'decision', 'after', 'prompt', 'review'] } } },
+    reason: { type: 'string' }, awaitsApproval: { type: 'array', items: { type: 'string' } } },
+    required: ['id', 'decision', 'after', 'prompt', 'review'] } } },
   required: ['summary', 'deliverables'] }
 const ACK = { type: 'object', properties: { ok: { type: 'boolean' }, answer: { type: 'string' } }, required: ['ok'] }
 
@@ -210,12 +212,29 @@ if (MODE === 'plan') {
 
 // ---------- run: load the approved plan, refuse a stale one ----------
 phase('Plan')
+// Resuming a run that stopped part-way (usage limit, crash): deliverables Elixa already shows as done are kept, not
+// redone; what comes after them proceeds as usual. Passed by /planner run as args.alreadyDone, with what Elixa
+// recorded about each (args.alreadyDoneInfo: {id: {converged, rounds, open_issues}}). A kept deliverable keeps its
+// review result and is uploaded again (lesson L5: the 2026-11-14-3 report missed a kept, unconverged review, and a
+// kept deliverable's documents never reached Elixa).
+const ALREADY_DONE = new Set([].concat(A.alreadyDone || []))
+const DONE_INFO = A.alreadyDoneInfo || {}
+// A resumed run changed some of its own inputs before it stopped (run 2026-11-17-5 of v2: its traceability step
+// rewrote docs/analysis/traceability-and-gaps.md, and the resume called its own work "stale"). Those changes are
+// this run's, not the world's: they never make it stale. Any other change still does.
+const OWN_WORK = ALREADY_DONE.size
+  ? ` This run is being RESUMED: ${[...ALREADY_DONE].join(', ')} were already made by it. A changed fingerprint on a ref that is one of THEIR outputs (the "outputs" of those ids in ${SKILL}/catalog.json, <runId> = ${RUN}) is this run's own work, not a changed input: it does not make the plan stale. List those refs under problem only as "own work: <refs>" and do NOT set stale for them; any other changed ref is stale as usual.`
+  : ''
 const loaded = await ag(
   `Load the approved plan for run ${RUN} (project ${ROOT}). Read ${RUN_DIR}/plan.json and ${RUN_DIR}/inputs.json. ` +
-  `Recompute every input fingerprint listed in inputs.json, including each input's extraRefs, with \`python3 ${SKILL}/scripts/fingerprint.py <ref>\` run in ${ROOT} (the same script the planner used), and recompute inputsFingerprint with \`python3 ${SKILL}/scripts/fingerprint.py --combine <all of them>\`. If any differs, return stale: true and say which in problem (the inputs changed since the plan; it must be planned again). ` +
+  `Recompute every input fingerprint listed in inputs.json, including each input's extraRefs, with \`python3 ${SKILL}/scripts/fingerprint.py <ref>\` run in ${ROOT} (the same script the planner used), and recompute inputsFingerprint with \`python3 ${SKILL}/scripts/fingerprint.py --combine <all of them>\`. If any differs, return stale: true and say which in problem (the inputs changed since the plan; it must be planned again).${OWN_WORK} ` +
   `Otherwise set "approved": true, "approvedBy": "${A.approvedBy || ''}" and "approvedAt": <now ISO> in plan.json (approval itself happened in Elixa), ` +
-  `and return its summary, questions and deliverables (id, decision, after, prompt, review, reason) exactly as saved.` + progress('_run', 'started'),
+  `and return its summary, questions and deliverables (id, decision, after, prompt, review, reason, awaitsApproval) exactly as saved.` + progress('_run', 'started'),
   { label: 'load-approved-plan', phase: 'Plan', schema: PLAN })
+if (loaded && !loaded.stale && loaded.problem && /^own work:/i.test(loaded.problem)) {
+  log(`Resumed: ${loaded.problem} (changed by this run itself, not stale)`)
+  loaded.problem = ''
+}
 if (!loaded || loaded.stale || loaded.problem) {
   const why = loaded ? (loaded.problem || 'the inputs changed since the plan was made') : 'could not load the plan'
   log(`Stopped: ${why}`)
@@ -339,13 +358,21 @@ async function finishRun() {
     { label: 'finish-run', phase: 'Finish' })
 }
 
-// Resuming a run that stopped part-way (usage limit, crash): deliverables Elixa already shows as done are kept, not
-// redone; what comes after them proceeds as usual. Passed by /planner run as args.alreadyDone, with what Elixa
-// recorded about each (args.alreadyDoneInfo: {id: {converged, rounds, open_issues}}). A kept deliverable keeps its
-// review result and is uploaded again (lesson L5: the 2026-11-14-3 report missed a kept, unconverged review, and a
-// kept deliverable's documents never reached Elixa).
-const ALREADY_DONE = new Set([].concat(A.alreadyDone || []))
-const DONE_INFO = A.alreadyDoneInfo || {}
+// A generated input the project's approval policy approves inside this run (2026-11-17): the plan makes what needs
+// it `produce` with awaitsApproval [input], after its generator. Elixa approves the input when the generator's review
+// is clean (its "done" event); before making such a deliverable we ask Elixa which inputs are approved. One that is
+// not (the review left something open, a compliance blocker) leaves the deliverable BLOCKED, exactly as a plan would
+// have, and one touch plans again for it.
+const INPUT_NAMES = { 'data-model': 'data model', architecture: 'architecture', prototype: 'prototype' }
+async function approvedInputs() {
+  const r = await report('event', { deliverable_id: '_run', event: 'inputs' }, 'inputs')
+  try { return new Set(JSON.parse((r && r.answer) || '{}').approved_inputs || []) } catch (e) { return new Set() }
+}
+async function block(id, reason) {
+  log(`${id}: blocked, ${reason}`)
+  await report('event', { deliverable_id: id, event: 'blocked', payload: { reason } }, id)
+  return { summary: `blocked: ${reason}`, waits: true }
+}
 
 function run(id) {
   if (running.has(id)) return running.get(id)
@@ -369,6 +396,20 @@ function run(id) {
   const p = (async () => {
     const deps = id === 'pack' ? [...nodes.keys()].filter(k => k !== id) : (node.after || []).filter(a => nodes.has(a))
     const depResults = await Promise.all(deps.map(run))
+    if (id !== 'pack' && depResults.some(r => r && r.waits) && !depResults.some(r => r && (r.failed || r.stopped))) {
+      const r = await block(id, `waits for ${deps.filter(d => (results.get(d) || {}).waits).join(', ')}, which wait for a generated input to be approved`)
+      results.set(id, r); return r
+    }
+    const awaits = [].concat(node.awaitsApproval || [])
+    if (awaits.length && !depResults.some(r => r && (r.failed || r.stopped))) {
+      const ok = await approvedInputs()
+      const missing = awaits.filter(t => !ok.has(t))
+      if (missing.length) {
+        const r = await block(id, `waits for a person to approve the generated ${missing.map(t => INPUT_NAMES[t] || t).join(' and ')}: ` +
+          `its review left something open (the ${missing.map(t => (INPUT_NAMES[t] || t)).join(' and ')} card${missing.length > 1 ? 's' : ''} in Elixa)`)
+        results.set(id, r); return r
+      }
+    }
     if (depResults.some(r => r && (r.failed || r.stopped))) {
       const why = depResults.some(r => r && r.stopped) ? 'stopped by a person' : 'a prerequisite failed'
       log(`${id}: skipped, ${why}`)
@@ -416,9 +457,10 @@ if (!nodes.has('pack')) { phase('Finish'); await finishRun() }
 
 const reviews = [...results.values()].map(r => r.review).filter(Boolean)
 const failed = [...results.entries()].filter(([, r]) => r.failed).map(([k]) => k)
+const blocked = [...results.entries()].filter(([, r]) => r.waits).map(([k]) => k)
 const stopped = [...results.values()].some(r => r.stopped)
 return {
-  mode: 'run', runId: RUN, produced: [...results.keys()], failed, stopped,
+  mode: 'run', runId: RUN, produced: [...results.keys()].filter(k => !results.get(k).waits), failed, stopped, blocked,
   // The run's closing summary is written from THIS, not from the plan's intentions (run 2026-11-14-5's summary
   // claimed an issue closed that the files still showed): each deliverable's own recorded summary and review.
   results: [...results.entries()].map(([k, r]) => ({ id: k, summary: r.summary, failed: Boolean(r.failed), kept: Boolean(r.kept),

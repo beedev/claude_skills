@@ -43,6 +43,14 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      in `needs`, `needsAny` or `reads`, or comes after one that does, is **blocked**, `missing` = ["architecture"],
      reason "waits for a person to approve the generated architecture: the Architecture card in Elixa". When both are
      generated in one run, a deliverable waiting for both lists both in `missing`.
+   - **Approved inside this run** (2026-11-17). When request.inputs.autoApprove names a generated input
+     ("architecture", "data-model", "prototype"), the project's approval policy approves it in THIS run, as soon as its
+     generator's review is clean. Then the blocking rules above do not apply to it: every deliverable they would block
+     on that input only is **produce**, with its generator (and the generator's review) in `after`, and
+     `awaitsApproval` = the inputs it waits for, e.g. ["architecture", "data-model"]; its reason says "made in this run
+     once the generated <input> is approved by the approval policy". The run checks Elixa before making it; if the
+     review left something open, it is blocked then, not now. A deliverable that also waits for an input NOT in
+     autoApprove stays **blocked** as above.
    - **A generated data model** (2026-11-16, the same way). When request.inputs.dataModelGenerated is true, the
      data-model input is `data-model-generated/`, approved in Elixa by a person: record it as supplied with quality
      note "generated from the requirements by run <run>, approved in Elixa"; data-model-generate is then **reuse** (or

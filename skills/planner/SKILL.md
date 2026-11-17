@@ -77,8 +77,11 @@ no terminal anyone reads. Call `codeloom_notify` with `project_id`, `source` "pl
   context, each option with what happens if chosen, your recommendation; `choices` = one shortcut per option
   (`{label, reply, recommended}`). Then stop; the reply comes back to you (below).
 - **kind action** for a step the person takes in Elixa (approve the plan, lock the architecture, approve a generated
-  input): a `link` there and `done_when` (`run_approved` with run_id, `architecture_locked`, `no_blocking_questions`,
-  `input_approved` with type) so it closes itself.
+  input): a `link` there and `done_when` so it closes itself. Pick the check that IS the step you ask for: approving
+  the plan is `run_approved` with run_id; approving generated inputs is `input_approved` with `types` naming every one
+  you ask about (never `architecture_locked`: locking the foundation is a different act); `architecture_locked` only
+  when you ask for the lock; `no_blocking_questions` for blocking questions. Always give `source_ref` = the run key:
+  a question or action about a run closes by itself once a later run is approved.
 In the terminal print one line per notification: its title and `<elixaUrl><link>`.
 
 **Replies.** At the start of `/planner plan` and `/planner run`, `codeloom_get_responses` (`project_id`, source
@@ -132,6 +135,9 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    `request.inputs.architectureGenerated` = true; `profile_paths.architectureDoc` is then `architecture-generated/`.
    When `data_model_generated` is true (the generated data model approved on the Data model card), set
    `request.inputs.dataModelGenerated` = true; `request_inputs.dataModel` is then `data-model-generated/`.
+   Set `request.inputs.autoApprove` = `auto_approve_in_run` (the generated inputs the project's approval policy
+   approves inside the run that makes them): what needs one of them waits in that run instead of being blocked
+   (prompts/planner.md, "Approved inside this run").
    An approval is of one version (2026-11-16). An input in `changed_since_approval` was made again by a later run
    after a person approved it, so its flag is false and its location is left out: it is a generated input waiting
    for approval (block what needs it, naming the card), never the approved input. Say so in its inputs.json note:
@@ -198,7 +204,8 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 4. When it returns:
    - `stopped: "stale"` → `codeloom_planner_event` (`_run`, `stale`, payload `{detail}`) and tell the person to plan again;
    - otherwise `codeloom_planner_finish` with status `stopped` if it stopped, `failed` if any deliverable failed,
-     else `done`, and a two or three sentence summary.
+     else `done`, and a two or three sentence summary. Deliverables in `blocked` waited for a generated input the
+     review did not leave clean: not a failure (status stays `done`); name them and the card that waits.
    **The summary states only what the workflow's `results` show**: for each deliverable its own `summary`, whether it
    was `kept` or `redone`, and its `review` (`converged`, `openIssues`). Never say an issue was closed or a point was
    fixed unless that deliverable's review converged with `openIssues` 0; never repeat what the plan intended. (Run
