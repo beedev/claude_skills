@@ -58,7 +58,16 @@ copy another project's architecture; build this one from this project's sources.
 9. **Environments and deployment**, as the answers say.
 10. **Decisions and open questions**: the design choices made here (D-01…, stable), each with its reason and the answer or
    story it rests on; the open questions with what would change.
-11. **Glossary.**
+11. **Architecture compliance** (Bharath, 2026-11-17: "anything non-compliant, re-architect or redesign till
+   compliant"). One row per binding constraint: every answer with `binding: true` in .elixa/architecture.json, every
+   accepted other constraint, and every accepted decision in .elixa/decisions.json the design rests on. Columns: id,
+   the constraint (the question and its answer, or the rule), **Compliant** or **Not compliant**, where the design
+   meets it (the section and part, flow or component), and how, in one plain sentence. The design is written so that
+   every row is Compliant: when a row would not be, change the DESIGN until it is, never the row and never the
+   constraint. A constraint that cannot be met without breaking a requirement or another constraint is a
+   contradiction: the row says "Conflict" with the question you raise (section 10), never a quiet deviation.
+   Optional defaults are not rows; they stay in the appendix "Defaults in use".
+12. **Glossary.**
 
 **Diagrams** are Mermaid code blocks (```mermaid): `flowchart` for components, `sequenceDiagram` for flows. Elixa draws
 them in Documents. Keep each one readable: at most about 15 boxes; split a bigger one.
@@ -69,11 +78,14 @@ them in Documents. Keep each one readable: at most about 15 boxes; split a bigge
   stored-data record and every persona or permission rule → the part that enforces it.
 - architecture-generated/architecture.json: `{parts: [{id, name, job, owns: [tables], operations, calls}], components:
   [{name, purpose, rejected}], flows: [{id, name, stories, steps}], decisions: [{id, decision, because, sources}],
-  assumed: [...], open: [...]}` for the stages that read it by program.
+  assumed: [...], open: [...], compliance: [{id, constraint, status: "compliant" | "not_compliant" | "conflict",
+  where, how}]}` for the stages that read it by program.
 
 ## Verify before you return
 Every Must story is in TRACE.md; every part owns tables that exist in the data model (or says it owns none); every
-answer marked answered is respected (list any you could not respect, as questions); each Mermaid block is syntactically
+answer marked answered is respected (list any you could not respect, as questions); every row of section 11 is
+Compliant or a Conflict with its question, and its "where" really says it; each Mermaid block is syntactically
 valid (balanced, one diagram type per block).
 
-Return: the parts and why that split, the flows drawn, the decisions with their sources, the ASSUMED items, the questions.
+Return: the parts and why that split, the flows drawn, the decisions with their sources, the ASSUMED items, the
+questions, and the compliance count (compliant, conflicts).

@@ -58,7 +58,7 @@ Checks:
 
 ## Extra checks when supplied inputs are in effect
 - analysis:data-model-review: findings cite the SUPPLIED model's entities, not the default's; the "Supplied model vs our default model" section exists; every constraint that touches the model (e.g. a single database) has a "Constraint change" finding with its cost and mitigation, and no finding still assumes what the constraint rules out.
-- analysis:architecture-review and report:architect: every constraint AC-… appears in the Constraints table of architecture.md with how it is honoured; nothing in architecture.md or its .drawio contradicts a constraint (e.g. with "no Istio", grep both for Istio); every quality a constraint costs has a recovery; architecture.md has every section of the default structure; the .drawio is well-formed and its edges point to existing cells.
+- analysis:architecture-review and report:architect: every constraint AC-… appears in the Constraints table of architecture.md with how it is honoured; for a SUPPLIED architecture, the "Architecture compliance" section judges every binding constraint against the document itself (check 9 of architecture-generated, applied to the supplied document), and a wrong Compliant is a blocker `compliance-<id>`; nothing in architecture.md or its .drawio contradicts a constraint (e.g. with "no Istio", grep both for Istio); every quality a constraint costs has a recovery; architecture.md has every section of the default structure; the .drawio is well-formed and its edges point to existing cells.
 
 ## deliverable:<id>
 <id> is one of: nfr-baseline, design-spec, acceptance-tests, api-contracts, threat-model, risks, delivery-plan, demo-script. Files: those named in the deliverable's prompt ({{PROMPTS}}/<prompt>.md).
@@ -101,6 +101,14 @@ Checks:
    stories do not need.
 7. Mermaid blocks are valid (one diagram type per block, balanced, at most about 15 boxes).
 8. SEDFP: an architect who was not in the room can approve or reject it from ARCHITECTURE.md alone.
+9. **Architecture compliance, checked independently** (never trust the table). Build your own list of binding
+   constraints (answers with `binding: true`, accepted other constraints, accepted decisions the design rests on) and,
+   for EACH, read the design itself (parts, flows, components, deployment, the Generative AI section) and judge whether
+   it complies. Each of these is a **blocker** with the key `compliance-<id>` (for example `compliance-C3`): the design
+   does not comply; the row is missing; the row says Compliant and the design says otherwise; the "where" does not
+   say it. The fix is to REDESIGN the architecture until it complies (the parts, flows or components), then correct
+   the row; never weaken the constraint or the row. A row marked Conflict with a real question raised is not a
+   finding. The loop goes on until no compliance blocker is left.
 
 ## data-model-generated
 Files: data-model-generated/ (DATA-MODEL.md, schema.sql, TRACE.md, model.json).

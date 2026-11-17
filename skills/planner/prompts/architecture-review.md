@@ -19,7 +19,10 @@ the start of the run), it holds the decisions people made about how the applicat
 between features and layers, shared parts, data rules, integration, stack, targets, security, operations and
 conventions, each `answered`, `default` or `assumed`, and `locked` or not, read by the rule in _shared.md
 ("Architecture answers"). Design WITHIN the binding ones: never against a locked answer, never silently changing one.
-An optional default (`binding: false`) is never a finding. Report every
+An optional default (`binding: false`) is never a finding. When the architecture in effect is a SUPPLIED document,
+add a section **Architecture compliance** to docs/analysis/architecture-review.md: one row per binding constraint
+(as architecture-generate.md section 11 describes), Compliant or Not compliant with where and how; every Not
+compliant row is also an AR item of severity blocker saying what in the document must change. Report every
 contradiction, between two answers or between an answer and a requirement (e.g. 99.99% availability with one
 database; a database per feature with a story that reports across three features), as a question for a person.
 
