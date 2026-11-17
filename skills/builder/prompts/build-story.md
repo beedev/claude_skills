@@ -8,7 +8,7 @@ Story {{STORY}} of slice {{SLICE}}. Code folder {{CODE}}; planning folder {{PLAN
    item of kind `design` (slice-wide rules: migrations, schemas, logging, identity);
 3. every planning document the sources table lists for this story's ids, opened at those ids: the solution
    architecture (the part the story belongs to, its flows, its D- decisions), the architecture decisions
-   (`.elixa/architecture.json`), the data model's tables, the contract's operations, the design spec's DS
+   (`.elixa/architecture.json`: the binding `answers`, and its `engineering` list for how the code is written), the data model's tables, the contract's operations, the design spec's DS
    entries, the accepted ADRs (the decision log, `.elixa/decisions.json`), the threat model's mitigations, the persona and permission rules. Where the design and a source
    disagree, the source wins: build to it and record the difference in `epics/{{SLICE}}/amendments.md`;
 4. `epics/{{SLICE}}/ready.md` (decisions to follow) and the frozen test files those items run (listed in

@@ -18,6 +18,16 @@ Placeholders such as {{DATE}}, {{SNAPSHOT}}, {{PREV}} and {{REPORTS}} are filled
 
 **Scratch files** go in your own subfolder of the session scratchpad, never shared with other agents.
 
+**Architecture answers: what binds, what is silent** (Bharath, 2026-11-17; Elixa's .elixa/architecture.json). Only
+questions that change the architecture are in `answers`. An answer with `binding: true` (a person answered it, or it
+is `mandatory`) binds every stage; a mandatory answer still on its default is an ASSUMPTION, named once (in the
+architecture's assumptions list), never repeated in every output. An answer with `binding: false` is an optional
+default: use it silently, as the value it holds. It is NEVER a risk, a review issue, a client question, a blocker or a
+reason to wait, and it is listed only once, in the architecture document's "Defaults in use" appendix. A
+`contradictions` entry is a question for a person. `engineering` (how the code is written: base package, migrations,
+test frameworks, conventions) is for the builder and the code, not the architecture; `nfr` (browsers, accessibility,
+session timeout, security level, the AI quality bar) is a quality target the NFR baseline carries.
+
 **Input precedence (supplied beats default).** What the workspace holds by default was built from the prototype and the customer Excel: our requirement stories (XR/NR), our data model ({{DATA_MODEL}}) and the architecture document in effect (inputs.json's `architecture` ref: a supplied document, or architecture-generated/ once a person approved it; a new project may have none yet). When the team SUPPLIES its own requirement stories, data model or architecture constraints, the supplied one supersedes the default for that area. The resolved inputs for this run are in {{RUNS}}/{{DATE}}/inputs.json: read it first and use exactly those sources.
 - Start every output you write with one line: "Inputs used: requirements = …, data model = …, architecture = default | constraints AC-01…AC-nn".
 - A default is never deleted or overwritten. Where it disagrees with a supplied input, the supplied input wins in the output, and the difference is reported where it matters to the reader.

@@ -87,8 +87,9 @@ Checks:
 Files: architecture-generated/ (ARCHITECTURE.md, TRACE.md, architecture.json).
 Checks:
 1. The answers: every answered question in .elixa/architecture.json is respected (the pattern B1 above all: modules of
-   one application, or services, as answered). A design against an answer is a blocker; a default used without being
-   marked ASSUMED where it shapes the design is a major. Nothing is copied from another project's architecture.
+   one application, or services, as answered). A design against a binding answer is a blocker; a mandatory answer on
+   its default not named in the assumptions list is a major. An optional default is never a finding: it is listed
+   once, in the "Defaults in use" appendix (_shared.md "Architecture answers"). Nothing is copied from another project's architecture.
 2. Sources: pick 10 statements at random (a force, a part's job, a component, a decision); each cites a story, a
    document section, an answer or the data model, and that source really says it.
 3. TRACE.md: every Must story appears; open 8 at random and check the named parts and flows can deliver its criteria.

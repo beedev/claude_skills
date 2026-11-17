@@ -22,7 +22,8 @@ Write `{{CODE}}/epics/{{SLICE}}/ready.md` with:
    follows and why.
 4. **Environment for this run** — what the build may assume on this machine (Docker, Java 21, Maven, Node, ports),
    and what stands in for cloud pieces (e.g. a local folder for Blob Storage, a local OIDC server for sign-in).
-5. **Blockers** — anything that cannot be assumed. Write "None" if the defaults cover everything.
+5. **Blockers** — anything that cannot be assumed. An optional architecture default (`binding: false` in
+   .elixa/architecture.json) is never a blocker: it holds. Write "None" if the defaults cover everything.
 
 Plain English (SEDFP: simple words, reasons shown, each term explained once). Cite file and section for every fact.
 Return a three-line summary: decisions assumed, contradictions found, blockers.

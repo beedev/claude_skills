@@ -22,7 +22,7 @@ folder and say that it waits for the import of these files into Elixa.
   changed, and say what changed in its `history` line (date, run, what and why). A risk that no longer applies is
   `closed` with the reason; it is never deleted or renumbered.
 - Add new risks at the end of the series (_stable-ids.md), from every analysis of this run and the last: conflicts,
-  blocked deliverables, unanswered client questions, ASSUMED answers that carry weight, the quality costs of
+  blocked deliverables, unanswered client questions, mandatory architecture answers still on their default (never an optional default, _shared.md "Architecture answers"), the quality costs of
   constraints (for example an accepted risk such as no backups), and the threats the threat model could not mitigate.
 - Each risk: id, title, category (delivery, technical, data, security, client dependency), likelihood and impact
   (low, medium, high), owner (a role), mitigation, trigger (what tells us it is happening), status (open, watching,

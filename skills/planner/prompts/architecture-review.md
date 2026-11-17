@@ -17,8 +17,9 @@ Write it through docs/analysis/build_architecture_review.py, which writes docs/a
 **The architecture questionnaire.** If `.elixa/architecture.json` exists (written from Elixa's questionnaire at
 the start of the run), it holds the decisions people made about how the application is built: pattern, isolation
 between features and layers, shared parts, data rules, integration, stack, targets, security, operations and
-conventions, each `answered`, `default` or `assumed`, and `locked` or not. Design WITHIN them: never against a locked
-answer, never silently changing one; name an `assumed` answer as an assumption wherever it matters. Report every
+conventions, each `answered`, `default` or `assumed`, and `locked` or not, read by the rule in _shared.md
+("Architecture answers"). Design WITHIN the binding ones: never against a locked answer, never silently changing one.
+An optional default (`binding: false`) is never a finding. Report every
 contradiction, between two answers or between an answer and a requirement (e.g. 99.99% availability with one
 database; a database per feature with a story that reports across three features), as a question for a person.
 

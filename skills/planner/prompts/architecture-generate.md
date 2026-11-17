@@ -10,10 +10,21 @@ copy another project's architecture; build this one from this project's sources.
 ## Inputs (paths in inputs.json)
 - The stories in effect: docs/requirements/register.json when it exists (with people's answers to the client questions;
   an accepted default is an assumption), else the run's stories file.
-- The architecture decisions: .elixa/architecture.json (answers, notes, accepted other constraints). They are BINDING:
-  the pattern (B1), isolation (C), shared parts (D), data rules (E), integration (G), stack (H), targets (A, I), security
-  (J), operations (K), conventions (L), generative AI (N). Design within them; an answer still on its default is used and marked
-  ASSUMED (default) where it shapes the design; a contradiction between answers is a question, never a silent pick.
+- The architecture decisions: .elixa/architecture.json (answers, notes, accepted other constraints), read by the rule
+  in _shared.md ("Architecture answers"). Design within every binding answer; a mandatory answer on its default goes
+  in the assumptions list once; optional defaults are used silently and listed once, in an appendix "Defaults in
+  use" (id, question, value), nowhere else. A `contradictions` entry, or a contradiction you find, is a question,
+  never a silent pick.
+  - **Derive what the requirements show** when nobody answered: A3 (business areas: the vocabularies the stories
+    use) and A4 (a part released or scaled on its own: who calls what, and how often). Write the derived value with
+    its reasoning and the stories it rests on, in the forces (section 2); the person confirms it by approving this
+    architecture.
+  - **N2, how the code reaches the models** (when N1 is not "no"): with the LLM gateway answer, the gateway is one
+    module of the application that every model call goes through. It speaks the OpenAI-compatible API, picks the
+    model per purpose from configuration, falls back to a second model, holds the time-out and its own thread pool
+    (N7), the token caps (N8) and stamps the prompt and model versions on every result (N11). No feature calls a
+    model or holds a key except through it.
+  - `engineering` and `nfr` are not architecture: cite them only where a part depends on one.
 - The data model in effect (supplied, or data-model-generated/ when a person approved it, or generated this run), the
   prototype in effect (its screens and personas), docs/deliverables/nfr-baseline.json, docs/analysis/nfr-persona-gaps.md
   (who may do what), the customer's documents converted in docs/inputs/*.md (their own architecture statements, flows

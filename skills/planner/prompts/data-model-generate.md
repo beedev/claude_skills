@@ -11,8 +11,9 @@ it for that person: a data modeller or an architect must be able to judge it wit
 - The customer's documents (`requirement-documents`), converted in docs/inputs/*.md: their tables of stored data,
   records, fields, states, identifiers and worked examples are the first source of every entity.
 - The architecture answers: .elixa/architecture.json (answers, their notes, accepted other constraints). They decide
-  the database engine, one database or one per service, how services own data, tenancy, retention. An answer still on
-  its default is used and marked ASSUMED (default) where it shapes the model.
+  the database engine, one database or one per service, how services own data, tenancy, retention. Read them by the
+  rule in _shared.md ("Architecture answers"): a mandatory answer on its default is marked ASSUMED once; an optional
+  default is used silently. `engineering` holds the migration tool (F2), audit columns (F5) and time (F6).
 - docs/deliverables/nfr-baseline.json (volumes, retention, audit) and, when it exists, the approved prototype (its
   screens show which fields people see and enter).
 - request.notes: standing decisions (for example which document wins a conflict).
