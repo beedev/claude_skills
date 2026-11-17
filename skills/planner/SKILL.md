@@ -151,7 +151,7 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    "approved as made by run <approved_version>; run <newest_version> made it again; approve it again in Elixa".
 0c. **Standing decisions**: if `.elixa/planner/notes.md` exists in the project folder, put its text at the start of
    `request.notes` (a person's decisions for every run, e.g. which document wins a conflict).
-1. Read the profile (with 0b applied). Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma}, select: {phases, deliverables}, want, skip, notes, redo }`.
+1. Read the profile (with 0b applied). Build `request` = `{ inputs: {reqSource, dataModel, archConstraints, designDocs, nfrs, pngDir, skipFigma, reqDocs, scopeDocs, refDocs}, select: {phases, deliverables}, want, skip, notes, redo }`. `scopeDocs` and `refDocs` are the customer's documents from 0b (2026-11-17): scope documents bind, reference documents are background; a folder means every document in it (list them in inputs.json). How they become the customer Excel, the requirement documents and the design system: prompts/planner.md, "Customer documents".
    **`redo`** = `{<deliverable id>: "<what is wrong and must be fixed>"}`, from two sources:
    - `.elixa/planner/redo.json` in the project folder, if it exists (a person or a reviewer writes it);
    - **known problems in Elixa**: `codeloom_planner_list_runs`, then `codeloom_planner_get_run` of the newest run that

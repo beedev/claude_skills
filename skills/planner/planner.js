@@ -55,6 +55,7 @@ const REQUEST = {
     dataModelGenerated: Boolean(RI.dataModelGenerated), architectureGenerated: Boolean(RI.architectureGenerated),
     autoApprove: [].concat(RI.autoApprove || []),
     reqDocs: [].concat(RI.reqDocs || []),
+    scopeDocs: [].concat(RI.scopeDocs || []), refDocs: [].concat(RI.refDocs || []),
     figma: { fileKey: FIGMA.fileKey || '', pageId: FIGMA.pageId || '' },
   },
   want: [].concat(R.want || []), skip: [].concat(R.skip || []),
@@ -319,8 +320,13 @@ const running = new Map()
 const extraVars = {
   'prototype-stories': () => ({ UPDATE_NOTES: (results.get('prototype-refresh') || {}).summary || 'prototype not refreshed this run' }),
   'requirements-intake': () => ({ REQ_SOURCE: REQUEST.inputs.reqSource }),
-  'stories-from-documents': () => ({ REQ_DOCS: JSON.stringify(REQUEST.inputs.reqDocs) }),
-  'excel-stories': () => ({ EXCEL: `${BASE.CUSTOMER_EXCEL} (project root)`, EXCEL_NOTE: 'the customer Excel changed, or no itemisation exists yet' }),
+  // the customer's scope documents (2026-11-17) are the requirement documents too; reference documents are background
+  'stories-from-documents': () => ({ REQ_DOCS: JSON.stringify([...REQUEST.inputs.reqDocs, ...REQUEST.inputs.scopeDocs]) +
+    (REQUEST.inputs.refDocs.length ? ` (scope documents: they bind; the Product Owner's docs/planning/scope.json says each one's kind). Reference documents, background only, never a source of stories: ${JSON.stringify(REQUEST.inputs.refDocs)}` : '') }),
+  'excel-stories': () => ({ EXCEL: REQUEST.inputs.scopeDocs.length
+      ? 'the scope documents of kind use-cases in docs/planning/scope.json (project root)'
+      : `${BASE.CUSTOMER_EXCEL} (project root)`,
+    EXCEL_NOTE: 'the customer Excel changed, or no itemisation exists yet' }),
 }
 
 async function prototypeRefresh(id) {

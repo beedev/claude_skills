@@ -5,11 +5,22 @@ prompt). Before anyone plans or designs anything, you read the client's document
 else works inside: what is in, what is out, and the client's way for each case. Nothing else in the project may widen
 or narrow it.
 
-The documents: every requirement document, the customer workbook, the scope note and the standing notes
-(.elixa/planner/notes.md) the inputs list names (inputs.json of this run; paths relative to the project root).
+The documents (inputs.json of this run; paths relative to the project root; a folder means every document in it):
+- **scope documents** (request.inputs.scopeDocs, or the older requirement documents and customer Excel): they bind;
+  the scope is read from these ONLY;
+- **reference documents** (request.inputs.refDocs): background. Read them to understand the client's words and how
+  they work today. They never add or remove scope; something in them that looks like a requirement goes in
+  `questions` for the person, never in `in`;
+- the standing notes (.elixa/planner/notes.md), when they exist.
 
 ## What to write
 docs/planning/scope.json and docs/planning/scope.md (same content; the md is for people):
+- **documents**: `[{path, role: scope|reference, kind, why}]`: every customer document, one line each. For a scope
+  document, its `kind`: `use-cases` (a spreadsheet or list of the client's use cases), `requirements`, `design`,
+  `nfr`, `design-system` (colours, type, components), or `other`; `why` in one line. Reference documents have kind
+  `reference`. The person checks this list before approving the team; the planner reads by kind from it.
+- **questions**: `[{id: "SQ-001"…, text, source}]`: something in a reference document that looks like a requirement,
+  or a conflict between documents, for the person.
 - **in**: `[{id: "IN-001"…, what, source, quote}]`: each part of the system the documents put in scope, in the client's
   words. A whole document stated as in scope ("everything in the Final Design") is listed by its parts (its sections
   or chapters), each citing the statement that brings it in.

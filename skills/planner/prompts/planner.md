@@ -23,6 +23,19 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      the project has no one in that role, or did not choose that document on the Team page. Such a deliverable is
      **skip** with exactly that reason, whatever else applies; one that needs it reads its outputs if they exist and
      says "not made on this team" where they do not.
+   - **Customer documents** (2026-11-17). request.inputs.scopeDocs and refDocs are the customer's documents as the
+     customer gave them (files or folders; a folder means every document in it). SCOPE documents bind; REFERENCE
+     documents are background: read for understanding, never a source of scope, stories or rules. The Product
+     Owner's docs/planning/scope.json `documents` sorts every scope document by kind (made in the setup stage):
+     - kind `use-cases` (a spreadsheet of the client's use cases) is the customer Excel: record input customer-excel
+       as supplied from it (several: the first as ref, the rest in extraRefs);
+     - kinds `requirements`, `design`, `nfr`, `other` are the requirement documents (input requirement-documents);
+     - kind `design-system` is the design system (input design-system).
+     A kind no scope document has is NOT missing and blocks nothing: every deliverable that exists only to process it
+     is **skip**, reason "no <kind> among the customer's scope documents" (excel-stories and requirements-validation
+     without use cases). Nothing asks the person for it. Record reference-documents as an input (supplied) so stages
+     can read it; no deliverable needs it.
+     In the setup stage there is no scope.json yet: scope-read reads every scope document and makes it.
    - **The setup stage** (request.select.stage = "setup") makes only scope-read and user-personas: the scope and the
      users the person approves with the team. A plan of any other stage reuses them (they are inputs to everything).
    - **A deliverable that provides an input** (`providesInput`, e.g. stories-from-documents provides

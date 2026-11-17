@@ -2,6 +2,18 @@
  "contract": 1,
  "inputTypes": [
   {
+   "id": "scope-documents",
+   "title": "Customer scope documents",
+   "detect": "scopeDocs in the request (files or folders): the customer's documents that bind; the Product Owner sorts them by kind in docs/planning/scope.json",
+   "argument": ""
+  },
+  {
+   "id": "reference-documents",
+   "title": "Customer reference documents",
+   "detect": "refDocs in the request (files or folders): background only, never scope",
+   "argument": ""
+  },
+  {
    "id": "figma",
    "title": "Figma design",
    "detect": "Figma file key in the request/workflow defaults (MCP), or PNG exports in pngDir",
@@ -78,7 +90,8 @@
    "needsAny": [
     "requirement-documents",
     "customer-excel",
-    "requirements-stories"
+    "requirements-stories",
+    "scope-documents"
    ],
    "after": [],
    "review": "analysis:scope-read",
@@ -107,7 +120,8 @@
    "needsAny": [
     "requirement-documents",
     "customer-excel",
-    "requirements-stories"
+    "requirements-stories",
+    "scope-documents"
    ],
    "after": [
     "scope-read"
@@ -161,10 +175,11 @@
    "title": "Customer Excel itemised as stories",
    "purpose": "Every row of the customer's Excel as a numbered story with its cell reference (the yardstick for validation).",
    "prompt": "stories-excel.md",
-   "needs": [
-    "customer-excel"
+   "needs": [],
+   "needsAny": [
+    "customer-excel",
+    "scope-documents"
    ],
-   "needsAny": [],
    "after": [
     "user-personas"
    ],
@@ -216,10 +231,11 @@
    "title": "Requirements from the customer's documents",
    "purpose": "Every need in the customer's documents as a numbered story with its source, assumed criteria marked, open questions linked, and a two-way coverage check.",
    "prompt": "stories-from-documents.md",
-   "needs": [
-    "requirement-documents"
+   "needs": [],
+   "needsAny": [
+    "requirement-documents",
+    "scope-documents"
    ],
-   "needsAny": [],
    "after": [
     "user-personas"
    ],
@@ -248,10 +264,12 @@
    "purpose": "Which customer needs the stories miss, what they add, where they conflict.",
    "prompt": "requirements-validate.md",
    "needs": [
-    "requirements-stories",
-    "customer-excel"
+    "requirements-stories"
    ],
-   "needsAny": [],
+   "needsAny": [
+    "customer-excel",
+    "scope-documents"
+   ],
    "after": [
     "excel-stories",
     "requirements-intake",
@@ -338,7 +356,8 @@
    "needs": [],
    "needsAny": [
     "requirements-stories",
-    "customer-excel"
+    "customer-excel",
+    "scope-documents"
    ],
    "after": [
     "requirements-intake",
@@ -371,7 +390,8 @@
    "needsAny": [
     "requirements-stories",
     "customer-excel",
-    "arch-constraints"
+    "arch-constraints",
+    "scope-documents"
    ],
    "after": [
     "nfr-persona-check"
@@ -546,7 +566,8 @@
     "customer-excel",
     "data-model",
     "arch-constraints",
-    "architecture"
+    "architecture",
+    "scope-documents"
    ],
    "after": [
     "data-model-review",
@@ -645,7 +666,8 @@
    "needs": [],
    "needsAny": [
     "requirements-stories",
-    "customer-excel"
+    "customer-excel",
+    "scope-documents"
    ],
    "after": [
     "requirements-intake",
@@ -680,7 +702,8 @@
    ],
    "needsAny": [
     "requirements-stories",
-    "customer-excel"
+    "customer-excel",
+    "scope-documents"
    ],
    "after": [
     "architecture-review",
@@ -745,7 +768,8 @@
    "needs": [],
    "needsAny": [
     "requirements-stories",
-    "customer-excel"
+    "customer-excel",
+    "scope-documents"
    ],
    "after": [
     "requirements-validation",
@@ -815,7 +839,8 @@
    "needs": [],
    "needsAny": [
     "requirements-stories",
-    "customer-excel"
+    "customer-excel",
+    "scope-documents"
    ],
    "after": [
     "traceability-register",
@@ -880,7 +905,8 @@
    "needs": [],
    "needsAny": [
     "requirements-stories",
-    "customer-excel"
+    "customer-excel",
+    "scope-documents"
    ],
    "after": [
     "traceability-register",
