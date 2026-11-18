@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /reverse-engineer -- CodeLoom Reverse Engineering Documentation
 
 Generate comprehensive reverse engineering documentation from an ingested codebase.
@@ -107,3 +105,7 @@ All endpoints are under `/api/reverse-engineer/{projectId}/`:
 - SQL-aware chapters: when the project contains `.sql` units, **Chapter 8 (Data Architecture & Persistence)** incorporates table/FK relationships (ER) and proc→table read/write lineage, and **Chapter 6 (Runtime View)** incorporates the stored-procedure call graph (SP→SP edges). These derive from the SQL parser metadata (`reads_tables`/`writes_tables`, `foreign_keys`, `sp_calls`, `dialect`) and the SQL ASG edges — run `/migrate` `build-asg` first so the edges exist.
 - Re-generating overwrites the previous document (one active doc per project)
 - All 14 chapters are always generated; partial generation means the process is still running or failed
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.

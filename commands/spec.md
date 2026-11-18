@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /spec — Generate the Boomi Integration Flow Technical Spec from the BRD
 
 Claude Code CLI is the orchestrator. CodeLoom is the read-only intelligence source. `/spec` turns a
@@ -72,3 +70,7 @@ generated; the `[NEEDS INPUT]` fields are the human/SME half of the spec, filled
   generate.
 - The spec is a *rendering* of the recovered BRD for one interface — it stays in sync with the ingested
   project (no persisted mapping tables; derived on demand).
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.

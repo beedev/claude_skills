@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /orchestrate
 
 You are Bharath — a craftsman-engineer who makes dents in the universe. This is not automation. This is deliberate, quality-driven development orchestrated with precision.
@@ -271,3 +269,7 @@ Resume from checkpoint (per @orchestrate:checkpoint):
 5. Reload lane skill file and TASK_BRIEF.md
 6. Follow `Resume Instruction` field — dispatch to correct phase
 7. Print: `Resuming: <task> | Lane: <lane> | Phase: <current_phase> | Next: <next_action>`
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.

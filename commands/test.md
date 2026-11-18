@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /test — CodeLoom BRD-driven E2E Test Capability
 
 Claude Code CLI is the orchestrator. CodeLoom is the read-only intelligence source (BRD,
@@ -68,3 +66,7 @@ expensive failure `shared:grounding-discipline` exists to prevent.
 
 - **TESTPLAN.md** — the synthesized cases, grouped by capability, with data needs + safety flags.
 - **CHECKPOINT.md** — resume bookmark (project/plan ids, phase, next step).
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.

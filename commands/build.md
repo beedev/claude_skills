@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /build — CodeLoom Forward Development (Agentic SDLC)
 
 Claude Code CLI is the orchestrator. CodeLoom is the **notebook** (document source) + the
@@ -244,3 +242,7 @@ Print: `✅ Build complete — {stages} stages. View in CodeLoom → Build → {
 - **Honest reporting** — a failed test, a gap, a deviation is reported to the stage, never hidden.
 - **The human gates every stage** — no stage advances without an explicit Approve in this console.
 - **Leverage `/orchestrate`** for code-gen; don't re-implement it.
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.

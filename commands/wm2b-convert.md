@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /wm2b-convert — webMethods to Boomi, as an architect performs it
 
 The conversion lane. Claude Code is the architect; CodeLoom is the brain; MCP is retrieval; the
@@ -117,3 +115,7 @@ Missing any of them, stop and say which.
 
 `@wm2b-convert/declare.md` · `@wm2b-convert/analyse.md` · `@wm2b-convert/design.md` · `@wm2b-convert/compose.md` · `@wm2b-convert/build.md` ·
 `@wm2b-convert/optimize.md` · `@wm2b-convert/compare.md` · `@wm2b-convert/rules.md`
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.

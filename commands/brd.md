@@ -1,5 +1,3 @@
-> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
-
 # /brd — Recover the Business Requirements Document from code
 
 First-class capability. Produces the **Business Requirements Document** (capabilities → user
@@ -81,3 +79,7 @@ whatever runs next.
 - **Small projects**: `/migrate init` skips the BRD automatically for small codebases; this
   standalone skill will still generate one on request.
 - **`/migrate brd`** is a thin alias for this skill (backward compatible).
+
+## Token budget
+
+**Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
