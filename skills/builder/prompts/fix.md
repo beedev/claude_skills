@@ -6,7 +6,7 @@ evidence log in `epics/{{SLICE}}/evidence/`. Earlier rounds: `results-NN.json`.
 Before fixing, read the design the code must keep: the brief of each failing item's story
 (`epics/{{SLICE}}/briefs/<story>.md`; the items, their design halves, the sources at their ids and what the frozen
 tests expect). Open a planning document only for what a brief does not answer, by `grep -n` and a bounded `sed -n`.
-Read an evidence log by its failure lines and tail (`grep -n -i -E "error|fail|exception"`, `tail -60`), not whole. A
+When a story has no brief (built before briefs existed), read dod.md "How it will be built" and the items' design halves instead, by `grep -n` and bounded `sed -n`. Read an evidence log by its failure lines and tail (`grep -n -i -E "error|fail|exception"`, `tail -60`), not whole. A
 result says which half failed (`behaviour` / `design`): a failing design half is fixed by making the code follow the
 design, never by weakening the design check or by a fix that passes the behaviour test against the design.
 
