@@ -142,9 +142,11 @@ def applied(repos: List[tuple], slice_id: str, a: Dict[str, Any]) -> Dict[str, A
                     if ch:
                         changes.append({"file": f, "kind": "dod", "items": ch})
                 elif f.endswith("frozen.json"):
-                    ch = [c for c in frozen_changes(repo, h, f) if mentioned(c["file"], text)]
-                    if ch:
-                        changes.append({"file": f, "kind": "frozen", "files": ch})
+                    # every changed fingerprint is kept: one the amendment never mentions is the quiet way to change
+                    # a frozen test, so it must show (it used to be filtered out, and the file then raised nothing)
+                    all_ch = frozen_changes(repo, h, f)
+                    if all_ch:
+                        changes.append({"file": f, "kind": "frozen", "files": all_ch})
                 elif f.endswith(("amendments.md", "gates.json")) or "/changes/" in f:
                     continue
                 elif not shared or mentioned(f, text):
@@ -157,12 +159,49 @@ def applied(repos: List[tuple], slice_id: str, a: Dict[str, Any]) -> Dict[str, A
         chs = [c for cm in commits for ch in cm["changes"] if ch["file"] == f and ch["kind"] == "dod" for c in ch["items"]]
         return bool(chs) and all(re.search(rf"\b{c['item']}\b", named_text) and c["field"] in named_text for c in chs)
 
-    named = {f for f in touched if mentioned(f, named_text) or (freeze_expected and f.endswith("frozen.json")) or dod_named(f)}
-    findings = [{"level": "extra", "text": f"also changed {f}, which the decision does not name"} for f in sorted(touched - named)]
+    def names_test(path: str) -> bool:      # by path, file name, or class name (GoldenCartsTest#case is how tests are named)
+        stem = Path(path).stem
+        return mentioned(path, named_text) or (len(stem) >= 6 and re.search(rf"\b{re.escape(stem)}\b", named_text) is not None)
+
+    def frozen_named(f: str) -> bool:       # every fingerprint it changed is of a file the decision names
+        fs = [c["file"] for cm in commits for ch in cm["changes"] if ch["file"] == f and ch["kind"] == "frozen"
+              for c in ch["files"]]
+        return bool(fs) and all(names_test(x) for x in fs)
+
+    def bookkeeping(f: str) -> Optional[str]:
+        """Why a changed file the decision does not name is bookkeeping that follows from it, or None.
+
+        Bharath, 2026-11-18: all five acknowledgements of SL-01..SL-03 were such files, and each stopped the slice.
+        These are shown but need no person: the change log; this slice's own dod.behaviour.json; a frozen.json whose
+        changed fingerprints are all of files the decision names; a test file (a frozen one cannot change unseen,
+        since refreshing an unnamed fingerprint is not bookkeeping; an unfrozen one is a developer's own unit test).
+        Production code, another slice's dod.json and anything else still need a person.
+        """
+        name = Path(f).name
+        if re.match(r"CHANGES(-[\d-]+)?\.md$", name) or "/changes/" in f:
+            return "the change log"
+        if f == f"epics/{slice_id}/dod.behaviour.json":
+            return "this slice's own copy of its DoD"
+        if re.match(rf"epics/{re.escape(slice_id)}/(results(-\d+)?\.json|running\.json|report\.md|evidence/)", f):
+            return "this slice's own check output"
+        if f.endswith("frozen.json") and frozen_named(f):
+            return "fingerprints refreshed only for the files the decision names"
+        if re.search(r"(^|/)(src/test|tests?)/", f) and not f.endswith(("dod.json", "frozen.json")):
+            return "a test file (a frozen test cannot change unseen; its fingerprint refresh is judged on its own)"
+        return None
+
+    named = {f for f in touched if mentioned(f, named_text) or (freeze_expected and frozen_named(f)) or dod_named(f)}
+    findings = []
+    for f in sorted(touched - named):
+        why = bookkeeping(f)
+        findings.append({"level": "bookkeeping", "text": f"also changed {f}: {why}"} if why else
+                        {"level": "extra", "text": f"also changed {f}, which the decision does not name"})
     for f in sorted(touched):
         m = re.match(r"epics/(SL-\d+)/", f)
         if m and m.group(1) != slice_id:
-            findings.append({"level": "approved-slice", "text": f"edited {f}, the record of {m.group(1)}, an approved slice"})
+            why = bookkeeping(f) if f.endswith("frozen.json") else None
+            findings.append({"level": "bookkeeping", "text": f"edited {f}, the record of {m.group(1)}: {why}"} if why else
+                            {"level": "approved-slice", "text": f"edited {f}, the record of {m.group(1)}, an approved slice"})
     decided = (a.get("decision") or {}).get("decision") in ("approved", "auto-approved")
     if decided and not commits:
         findings.append({"level": "unknown", "text": "decided, but no commit names it as applied yet"})

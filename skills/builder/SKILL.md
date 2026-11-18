@@ -150,6 +150,10 @@ on the person's behalf instead of stopping, and the build goes on:
 - **manual:DOD-nn** — `complete` only when the slice's evidence (results.json, evidence/, a run the agent can do
   itself) shows it; otherwise `assumed`, with the caveat naming what a person must still look at.
 - Without a citation the decision is still made (never a stop) but marked `no citation` with the reasoning.
+- The decision note names, by path, every file the change may touch (including each frozen test whose fingerprint
+  is refreshed): Elixa treats an applied change to a file the decision names, or bookkeeping that follows from it
+  (the change log, the DoD's own copy, fingerprints of named files, test files), as needing no person; anything
+  else it changed waits for a person's acknowledgement (`amend_record.py`).
 Record each in gates.json as `{gate, decision, by: "Product Owner (on behalf of <name>)", at, note, citation}`, add it
 to amendments.md under "Decided by the Product Owner", sync, and apply it exactly as a person's decision (one commit
 per amendment). The report lists every such decision first, so the person can reverse any of them in Elixa. Without a team (an older project) the agents run without a JD.

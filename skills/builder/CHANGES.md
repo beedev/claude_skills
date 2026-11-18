@@ -1,5 +1,16 @@
 # builder skill: changes
 
+## 2026-11-18: bookkeeping no longer stops a slice; unnamed frozen fingerprints now show
+- `scripts/amend_record.py`: a changed file the decision does not name is `bookkeeping` (shown, no person needed)
+  when it is the change log, this slice's own dod.behaviour.json or check output, a test file, or a frozen.json whose
+  changed fingerprints are all of files the decision names (by path, file name or class name). Anything else stays
+  `extra` / `approved-slice`. Fixed a hole: frozen.json changes were recorded only for fingerprints the amendment
+  mentioned, so refreshing an unmentioned frozen test raised nothing; every changed fingerprint is now recorded.
+- SKILL.md po-decides: the decision note names every file the change may touch, by path.
+- On SL-01..SL-03: of the 5 acknowledgements that stopped a slice, 4 become bookkeeping; the 2 findings that still
+  need a person are frozen tests refreshed without being named (SL-01 A-5, SL-03 A-1), both already acknowledged.
+- Elixa side: codeloom/core/builder/views.py treats `bookkeeping` like `shared`.
+
 ## 2026-11-18: regression on green rounds only, and batched (process review recommendation 2)
 - `scripts/check.py`: earlier slices run only in a round whose own items are all green (`regression_skipped` with the
   reason otherwise; a slice is still never approved without a green round, which always includes full regression).
