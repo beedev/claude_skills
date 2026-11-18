@@ -213,8 +213,9 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
     root: the code folder. sdir: this slice's folder. ev: this slice's evidence folder. dod: this slice's DoD (its
     setup has already run). setup_failed: the reason this slice's setup failed, if it did (then the earlier items are
     reported blocked). Rules (design section 17):
-    - each earlier slice's setup runs again before its block, so its items start from the state it expects (the
-      stack reset that SL-02's A-5 needed is the runner's job, never a DoD's);
+    - each earlier slice's setup runs again before its block, so its items start from the state it expects, and the
+      current slice's teardown runs before that setup (a clean stack: the reset SL-02's A-5 and SL-03's A-6c needed
+      is the runner's job, never a DoD's);
     - an earlier item this slice's DoD lists under `supersedes` (approved with the DoD at gate 2) is not run: it is
       reported "superseded", with what replaces it and why; an approved slice's own files are never edited;
     - a failing item runs once more alone, after its slice's setup again: `alone` is "pass" (it fails only in company:
@@ -227,6 +228,11 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
     superseded = {(x.get("slice"), x.get("item")): x for x in dod.get("supersedes") or []}
 
     def setup_of(prev: Path, pdod: dict, tag: str):
+        # Reset first (SL-03 A-6c, 2026-11-18): the current slice's own teardown, so an earlier slice's items never
+        # start on promotions or rows this slice's items left behind. Failures are ignored: there may be nothing to stop.
+        for i, step in enumerate(dod.get("teardown") or []):
+            run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)),
+                ev / f"regression-{prev.name}-{tag}reset-{i + 1}.log")
         for i, step in enumerate(pdod.get("setup") or []):
             code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
                              ev / f"regression-{prev.name}-{tag}setup-{i + 1}.log")

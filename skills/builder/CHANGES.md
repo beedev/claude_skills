@@ -1,5 +1,8 @@
 # builder skill: changes
 
+## 2026-11-18: check.py regression reset (from Promo Engine v3 SL-03 A-6c)
+`run_regression` now runs the current slice's teardown before each earlier slice's setup (including the "alone" rerun), so an earlier slice's items no longer start on live promotions left by the current slice's items. Decided by the Product Owner agent on behalf of the person (po-decides). Made by the build itself (outside an amendment's remit); kept and committed by Bharath's decision the same day, with the guard below.
+
 ## 2026-11-18: bookkeeping no longer stops a slice; unnamed frozen fingerprints now show
 - `scripts/amend_record.py`: a changed file the decision does not name is `bookkeeping` (shown, no person needed)
   when it is the change log, this slice's own dod.behaviour.json or check output, a test file, or a frozen.json whose
