@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -168,6 +169,44 @@ def combine(rec: dict, design: dict, log: Path, root: Path) -> None:
             rec["tail"] = design["tail"]
 
 
+SELECTOR = re.compile(r"^(?P<pre>.*\s)-Dtest=(?P<q>['\"]?)(?P<sel>[^\s'\"]+)(?P=q)(?P<post>(\s.*)?)$")
+
+
+def batch_pass(root: Path, ev: Path, prev: Path, pdod: dict, ptampered: set, superseded: dict) -> dict:
+    """Run an earlier slice's regression items in batches and return those that passed in one.
+
+    Items whose check commands are the same except for the test selector (`-Dtest=...`), in the same folder, run as
+    ONE command with the selectors joined by commas (Maven Surefire accepts a list). Most of an item's time was the
+    build tool starting, once per item (SL-02: 76 items, 358 s, median 2.2 s). A batch that exits 0 means every
+    item in it passed; a batch that fails proves nothing about any single item, so its items are left out of the
+    answer and run one by one as before. A verdict is therefore never decided by a batch, only a pass made faster.
+
+    root: the code folder. ev: the evidence folder. prev: the earlier slice's folder. pdod: its DoD. ptampered: its
+    frozen files that changed. superseded: (slice, item) -> the replacement this slice's DoD lists.
+    @return item id -> {"seconds": its share of the batch's time, "log": the batch's evidence file}
+    """
+    groups: dict = {}
+    for item in pdod.get("items") or []:
+        chk = item.get("check") or {}
+        m = SELECTOR.match(chk.get("run") or "")
+        if (not m or chk.get("type") == "manual" or (prev.name, item["id"]) in superseded
+                or set(chk.get("tests") or []) & ptampered):
+            continue
+        key = (m["pre"], m["post"], chk.get("cwd", "."))
+        groups.setdefault(key, []).append((item, m["sel"], int(chk.get("timeoutSec", 600))))
+    passed = {}
+    for n, ((pre, post, cwd), members) in enumerate(groups.items(), start=1):
+        if len(members) < 2:
+            continue
+        selectors = ",".join(dict.fromkeys(sel for _, sel, _ in members))
+        log = ev / f"regression-{prev.name}-batch-{n}.log"
+        code, took, _ = run(f"{pre}-Dtest='{selectors}'{post}", root / cwd, sum(t for _, _, t in members), log)
+        if code == 0:
+            for item, _, _ in members:
+                passed[item["id"]] = {"seconds": round(took / len(members), 1), "log": str(log.relative_to(root))}
+    return passed
+
+
 def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) -> list:
     """Run every automated item of every approved earlier slice again and return their results.
 
@@ -208,6 +247,7 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
             except ValueError:
                 own_times = {}
         blocked = setup_failed or setup_of(prev, pdod, "")
+        batched = {} if blocked else batch_pass(root, ev, prev, pdod, ptampered, superseded)
         for item in pdod.get("items") or []:
             chk = item.get("check") or {}
             if chk.get("type") == "manual":
@@ -224,6 +264,9 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
                 rec.update(status="blocked", note=blocked)
             elif not chk.get("run"):
                 rec.update(status="fail", note="no check command")
+            elif item["id"] in batched:
+                rec.update(status="pass", exit=0, seconds=batched[item["id"]]["seconds"],
+                           batch=batched[item["id"]]["log"])
             else:
                 code, took, tail = run(chk["run"], root / chk.get("cwd", "."), int(chk.get("timeoutSec", 600)),
                                        ev / f"regression-{prev.name}-{item['id']}.log")
@@ -347,7 +390,13 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
         combine(rec, design_half(root, item, tampered, setup_failed, dlog), dlog, root)
         results.append(rec)
 
-    regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on else []
+    # Earlier slices run only when this slice's own items are all green: a round with own failures will be followed
+    # by another, and no slice is approved without a green round, which always includes the full regression. Running
+    # it in every fix round (and in the red run before the code) cost the most time of any step (process review
+    # 2026-11-18, section 5.4).
+    own_green = all(r["status"] in ("pass", "manual", "superseded") for r in results)
+    regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on and own_green else []
+    skipped = None if not regression_on or own_green else "this slice's own items are not all green yet"
 
     for i, step in enumerate(dod.get("teardown") or []):
         run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_teardown-{i + 1}.log")
@@ -361,11 +410,13 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
         reg_counts[r["status"]] = reg_counts.get(r["status"], 0) + 1
     out = {"slice": dod.get("slice"), "round": len(history) + 1, "at": datetime.now().isoformat(timespec="seconds"),
            "counts": counts, "setup_failed": setup_failed, "tampered": sorted(tampered), "items": results,
-           "regression": regression, "regression_counts": reg_counts, "fingerprint": fp}
+           "regression": regression, "regression_counts": reg_counts, "regression_skipped": skipped,
+           "fingerprint": fp}
     (sdir / "results.json").write_text(json.dumps(out, indent=1))
     (sdir / f"results-{out['round']:02d}.json").write_text(json.dumps(out, indent=1))
     automated_ok = all(r["status"] in ("pass", "manual") for r in results + regression)
     print(json.dumps({"round": out["round"], "counts": counts, "regression_counts": reg_counts,
+                      **({"regression_skipped": skipped} if skipped else {}),
                       "setup_failed": setup_failed, "all_automated_pass": automated_ok}))
     if not automated_ok:
         raise SystemExit(1)

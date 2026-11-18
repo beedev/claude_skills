@@ -1,5 +1,17 @@
 # builder skill: changes
 
+## 2026-11-18: regression on green rounds only, and batched (process review recommendation 2)
+- `scripts/check.py`: earlier slices run only in a round whose own items are all green (`regression_skipped` with the
+  reason otherwise; a slice is still never approved without a green round, which always includes full regression).
+  `batch_pass()`: an earlier slice's items whose commands differ only in `-Dtest=` run as one command with the
+  selectors comma-joined; a batch that exits 0 passes its items, a failing batch decides nothing and its items run one
+  by one as before (so a batch can only make a pass faster, never change a verdict). On SL-00..SL-03: 224 automated
+  items become 59 calls.
+- `scripts/report.py`: a round without regression says "NOT RUN in this round", never implies nothing broke.
+- Tested on a scratch repository with a fake build tool: skip on own failure; one call for a group; fallback to one
+  run per item (and the alone re-run) when one test in the batch fails; the report line.
+- Not done: skipping setup before the alone re-run ("healthy stack" has no reliable test).
+
 ## 2026-11-18: less re-checking that proves nothing (measured on Promo Engine v3 SL-01 and SL-02)
 - `scripts/check.py`: (1) every result stores a fingerprint (files git does not ignore outside epics/, every
   dod.json and frozen.json, the approved slices); a call whose fingerprint equals a fully green last round prints

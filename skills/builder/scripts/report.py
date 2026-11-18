@@ -93,6 +93,10 @@ def main() -> None:
             L += [f"- **{r['slice']} {r['id']}** ({r['status']}): {r.get('statement', '')}",
                   f"  - {r.get('note') or ''} evidence: `{r['evidence']}`"]
         L.append("")
+    elif res.get("regression_skipped"):
+        # check.py runs earlier slices only in a round whose own items are all green: say so, never imply "nothing broke"
+        L += ["## Earlier slices (regression): NOT RUN in this round", "",
+              f"Not run because {res['regression_skipped']}. Nothing is known about earlier slices from this round.", ""]
     if changed:
         L += ["## Planning documents changed after the design", "",
               "The design was made on these documents; they have changed since. Look at the items that cite them, then "

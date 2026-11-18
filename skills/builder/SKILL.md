@@ -43,7 +43,9 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
   questions, never the project's code or data. Without Context7 they say so.
 - **Sprints: nothing earlier may break.** A slice belongs to a sprint (`/builder slice SL-nn sprint S-nn`, recorded
   in `<slice>/sprint.json`; default: the slice number). `check.py` re-runs every automated item of every approved
-  earlier slice (regression); a slice is done only when its own items pass and no earlier check broke.
+  earlier slice (regression); a slice is done only when its own items pass and no earlier check broke. Regression
+  runs only in a round whose own items are all green (`regression_skipped` otherwise), and items whose commands
+  differ only in `-Dtest=` run as one batch first (a failing batch falls back to one run per item).
 - **Every DoD item has a check** (a command whose exit code decides, or `manual` with how a person checks it).
 - **Fix rounds: at most 5.** Stop earlier when the same item fails twice in a row with the same error and the fixer
   cannot name a different approach, or when the failure is not the code's fault (a wrong test → amendment; a missing
