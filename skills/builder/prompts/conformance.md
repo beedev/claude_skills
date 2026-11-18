@@ -14,8 +14,11 @@ section "How it will be built" and its sources table), `ready.md`, and the plann
      order id: the second answer is read from the stored redemption, not computed again).
    Put them where test files live (`src/test/...`, `tests/...`): freeze.py refuses a configuration file. A check's class
    or spec name must not equal another slice's.
-2. Run `python3 {{SCRIPTS}}/check.py epics/{{SLICE}}` once from the code folder. Before the code, a design half should
-   fail. One that already passes is true from an earlier slice (say which) or proves nothing (strengthen it).
+2. Run `python3 {{SCRIPTS}}/check.py epics/{{SLICE}}` once from the code folder, in the foreground. This is the one
+   run before the code, for the behaviour tests and your design checks together. Before the code, a design half
+   should fail. One that already passes is true from an earlier slice (say which) or proves nothing (strengthen it).
+   Do not change the behaviour tests: list every behaviour item that passed, by id, for the orchestrator.
 3. Commit: `git add -A && git commit -m "{{SLICE}}: design checks, before the code"`.
 
-Return: design checks written per item, the check.py counts, and any design half that passed before the code, with why.
+Return: design checks written per item, the check.py counts, any design half that passed before the code with why,
+and the ids of behaviour items that passed before the code.

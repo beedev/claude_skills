@@ -22,13 +22,14 @@ writes the design checks.
    code exists, setup or the checks fail, and that is expected.
 3. You may add project skeleton files that tests need to compile (a build file with test dependencies, a compose file
    for Postgres and a local OIDC server), but no production logic.
-4. Run `python3 {{SCRIPTS}}/sources.py setup epics/{{SLICE}}`, then `python3 {{SCRIPTS}}/check.py epics/{{SLICE}}`
-   once from the code folder. Expected: the checks fail now. List
-   any item that already PASSES: such a test proves nothing yet, so strengthen it, unless the item is genuinely true
-   already (say why).
+4. Run `python3 {{SCRIPTS}}/sources.py setup epics/{{SLICE}}`, then make sure the test code compiles with the
+   stack's own test-compile command (for example `mvn -q -DskipTests test-compile`, `npx tsc --noEmit`). Do NOT run
+   `check.py`: the design-check agent that comes after you makes the one run before the code, for your tests and its
+   checks together (two full runs gave the same evidence twice, 2026-11-18). Write each test so it cannot pass before
+   the code exists; if an item is genuinely true already, say why.
 5. Commit: `git add -A && git commit -m "{{SLICE}}: tests and checks, before the code"`.
 
-Return: tests written per item, the first check.py counts, and any item that passed before the code with the reason.
+Return: tests written per item, the compile result, and any item you expect to be true already with the reason.
 
 - **Versions and libraries**: use the versions in `{{PLANNING}}/.elixa/stack.json` and the identity in
   `{{PLANNING}}/.elixa/engineering.json` (base package, groupId); never choose either from memory. If the Context7 MCP

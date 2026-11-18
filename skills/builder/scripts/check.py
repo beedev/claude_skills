@@ -2,7 +2,11 @@
 """Run every check of a slice's definition of done and record the evidence. A script, not an agent, decides
 "done" (lesson L3 in Elixa's docs/planner/BUILDER-DESIGN.md: an agent's claim is not evidence).
 
-    check.py <slice-dir> [--no-regression]     e.g. check.py epics/SL-02      (run from the code repository root)
+    check.py <slice-dir> [--no-regression] [--fresh]     e.g. check.py epics/SL-02   (run from the code repository root)
+
+A round starts from a clean stack: the DoD's teardown runs before its setup. When nothing that decides the outcome
+changed since the last round and that round passed in full (see fingerprint()), the round is not run again: check.py
+prints the last counts with `reused_round` and exits 0. --fresh runs every check anyway.
 
 Reads <slice-dir>/dod.json and <slice-dir>/frozen.json. Writes <slice-dir>/results.json (latest), a numbered copy
 results-<n>.json (the history the report counts rounds from) and one evidence log per item in <slice-dir>/evidence/.
@@ -80,6 +84,45 @@ def approved_slices(root: Path, current: Path) -> list:
         if last and last.get("decision") in ("approved", "auto-approved") and (sdir / "dod.json").is_file():
             out.append(sdir)
     return out
+
+
+def fingerprint(root: Path, sdir: Path) -> str:
+    """Return one sha256 over everything that can change a round's outcome, so an unchanged green round is reused.
+
+    It covers the content of every file git does not ignore (committed or not) outside `epics/`, every slice's
+    dod.json and frozen.json (the checks and the frozen tests), and which earlier slices are approved (the regression
+    set). It leaves out what a round or a person writes: results, evidence, gates, reports. Why: SL-01 round 9 and
+    SL-02 round 7 re-ran 10-15 minutes of checks on code that had not changed (2026-11-18).
+
+    root: the code folder (a git repository). sdir: this slice's folder.
+    @return the hex digest, or "" when git cannot list the files (then nothing is reused)
+    """
+    try:
+        names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root, capture_output=True,
+                               check=True).stdout.decode().split("\0")
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    keep = sorted(n for n in names if n and (not n.startswith("epics/") or n.endswith(("/dod.json", "/frozen.json"))))
+    h = hashlib.sha256()
+    for n in keep:
+        h.update(n.encode() + b"\0" + sha(root / n).encode() + b"\n")
+    for prev in approved_slices(root, sdir):
+        h.update(b"approved:" + prev.name.encode() + b"\n")
+    return h.hexdigest()
+
+
+def reusable(sdir: Path, fp: str) -> dict | None:
+    """Return the last results when they can stand for a new round: every automated item and every regression item
+    passed, setup did not fail, and the fingerprint is the same. Otherwise None (a failing round is never reused).
+
+    sdir: this slice's folder. fp: the fingerprint of now.
+    """
+    try:
+        last = json.loads((sdir / "results.json").read_text())
+    except (OSError, ValueError):
+        return None
+    ok = all(r.get("status") in ("pass", "manual") for r in (last.get("items") or []) + (last.get("regression") or []))
+    return last if fp and last.get("fingerprint") == fp and ok and not last.get("setup_failed") and last.get("items") else None
 
 
 def design_half(root: Path, item: dict, tampered: set, blocked, log: Path) -> dict:
@@ -216,6 +259,17 @@ def main() -> None:
     root = Path.cwd()
     sdir = (root / args[0]).resolve()
     regression_on = "--no-regression" not in sys.argv
+    fp = fingerprint(root, sdir)
+    fp = fp and (fp if regression_on else fp + "-no-regression")   # a round without regression never stands for one with it
+    last = None if "--fresh" in sys.argv else reusable(sdir, fp)
+    if last is not None:
+        # Nothing that decides the outcome changed since a fully green round: running it again proves nothing new.
+        print(json.dumps({"round": last["round"], "reused_round": last["round"], "counts": last["counts"],
+                          "regression_counts": last.get("regression_counts", {}), "setup_failed": None,
+                          "all_automated_pass": True,
+                          "note": f"nothing changed since round {last['round']} at {last['at']}; its results stand "
+                                  "(run with --fresh to run every check again)"}))
+        return
     dod = json.loads((sdir / "dod.json").read_text())
     frozen_file = sdir / "frozen.json"
     frozen = json.loads(frozen_file.read_text()).get("files", {}) if frozen_file.is_file() else {}
@@ -229,7 +283,7 @@ def main() -> None:
                                    "since": datetime.now().isoformat(timespec="seconds")}))
     tell_elixa(sdir)
     try:
-        run_round(root, sdir, dod, tampered, ev, regression_on)
+        run_round(root, sdir, dod, tampered, ev, regression_on, fp)
     finally:
         running.unlink(missing_ok=True)
 
@@ -249,13 +303,19 @@ def tell_elixa(sdir: Path) -> None:
         pass
 
 
-def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regression_on: bool) -> None:
-    """Run one verify round: setup, every item, regression of earlier slices, teardown; write the results files and
-    exit 0 only when every automated item passes.
+def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regression_on: bool, fp: str = "") -> None:
+    """Run one verify round: teardown first (a clean stack), setup, every item, regression of earlier slices, teardown;
+    write the results files and exit 0 only when every automated item passes.
 
     root: the code folder. sdir: the slice folder. dod: its dod.json. tampered: frozen test files whose fingerprint
-    changed. ev: the evidence folder. regression_on: run earlier slices' items too.
+    changed. ev: the evidence folder. regression_on: run earlier slices' items too. fp: the fingerprint of the code
+    this round checks, stored so the next call can reuse a green round.
     """
+    # Start from nothing: the slice's own teardown, before setup. A stack left running by an agent's manual
+    # reproduction carried a live promotion into SL-02 round 5 (42 false failures, 2026-11-18). Failures are
+    # ignored here: there may be nothing to stop.
+    for i, step in enumerate(dod.get("teardown") or []):
+        run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_pre-teardown-{i + 1}.log")
     results, setup_failed = [], None
     for i, step in enumerate(dod.get("setup") or []):
         code, took, tail = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
@@ -301,7 +361,7 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
         reg_counts[r["status"]] = reg_counts.get(r["status"], 0) + 1
     out = {"slice": dod.get("slice"), "round": len(history) + 1, "at": datetime.now().isoformat(timespec="seconds"),
            "counts": counts, "setup_failed": setup_failed, "tampered": sorted(tampered), "items": results,
-           "regression": regression, "regression_counts": reg_counts}
+           "regression": regression, "regression_counts": reg_counts, "fingerprint": fp}
     (sdir / "results.json").write_text(json.dumps(out, indent=1))
     (sdir / f"results-{out['round']:02d}.json").write_text(json.dumps(out, indent=1))
     automated_ok = all(r["status"] in ("pass", "manual") for r in results + regression)

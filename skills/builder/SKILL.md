@@ -190,10 +190,14 @@ build-story `{{STORY}}`, `{{ITEMS}}` and `{{HANDOFF}}`, for brief `{{STORY}}` an
    and the items. Commit.
 3. **Tests first** — (a) `python3 SKILL_DIR/scripts/sources.py behaviour <slice>` writes `dod.behaviour.json`, the
    DoD without its design. A NEW agent with `prompts/tests.md` (it never sees the build prompt, dod.json or the design)
-   writes the behaviour tests and `setup.json`, merges it (`sources.py setup <slice>`) and runs `check.py` once.
+   writes the behaviour tests and `setup.json`, merges it (`sources.py setup <slice>`) and compiles the tests.
    (b) Another NEW agent with `prompts/conformance.md` writes the design checks (the design halves and the `design`
-   items) and runs `check.py` once. Before any code, the checks must fail (one that already passes is flagged).
+   items) and makes the ONE `check.py` run before the code, for both. Before any code, the checks must fail (one that
+   already passes is flagged). A behaviour item that passed with no reason given by (a) goes to a NEW agent with
+   `prompts/tests.md` and only those item ids, to strengthen them (then one more run, for that case only).
    Then `python3 SKILL_DIR/scripts/freeze.py <slice>` (it freezes both). Commit ("tests frozen").
+   A round starts from a clean stack (check.py runs the teardown first), and an unchanged, fully green round is
+   reused, not run again (`reused_round`): re-running `check.py` after a decision that changed no file costs nothing.
 4. **Build** — for each story of the slice in dependency order:
    (a) **brief**: a `tech-lead` agent with `prompts/brief.md` writes `epics/<slice>/briefs/<story>.md` (skip when it
    exists and dod.json has not changed since its commit). The brief is read by every later agent of the story

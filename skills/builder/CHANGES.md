@@ -1,5 +1,18 @@
 # builder skill: changes
 
+## 2026-11-18: less re-checking that proves nothing (measured on Promo Engine v3 SL-01 and SL-02)
+- `scripts/check.py`: (1) every result stores a fingerprint (files git does not ignore outside epics/, every
+  dod.json and frozen.json, the approved slices); a call whose fingerprint equals a fully green last round prints
+  `reused_round` and exits 0 without running (`--fresh` forces a run; a failing round is never reused). SL-01 round 9
+  and SL-02 round 7 re-ran 10-15 minutes on unchanged code. (2) A round runs the DoD's teardown before its setup, so it
+  starts from a clean stack: SL-02 round 5 inherited a live promotion from an agent's manual reproduction (42 false
+  failures).
+- `prompts/tests.md`, `prompts/conformance.md`, SKILL.md step 3: one run before the code instead of two; the
+  behaviour-test agent compiles only, the design-check agent runs check.py once for both and lists behaviour items
+  that passed, which a new tests agent strengthens.
+- Tested on a scratch repository: reuse when unchanged, a run on a code change, dod.json change, earlier failure,
+  newly approved earlier slice, --fresh and --no-regression; teardown-setup-teardown in every round.
+
 ## 2026-11-18: no turn ends with work still running
 - SKILL.md: the TOKEN BUDGET line every agent gets now says never end a turn while a started command still runs
   (foreground, or a foreground `until ! pgrep` wait); the orchestrator waits in the foreground when an agent returns
