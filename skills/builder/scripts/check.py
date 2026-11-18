@@ -296,12 +296,38 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
     return out
 
 
+def judge_is_clean() -> str | None:
+    """Return why the builder skill folder this script lives in has uncommitted changes, or None when it is clean.
+
+    The judge must not be changed by what it judges: on 2026-11-18 the SL-03 build of Promo Engine v3 edited this
+    file through an amendment. A run whose judge differs from the committed one is refused, so a change to the
+    builder reaches a run only after a person commits it. BUILDER_ALLOW_DIRTY=1 lets a person test an edit first.
+    When the folder is not a git repository nothing can be told, and the run goes on.
+    """
+    if os.environ.get("BUILDER_ALLOW_DIRTY") == "1":
+        return None
+    skill = Path(__file__).resolve().parent.parent
+    try:
+        out = subprocess.run(["git", "-C", str(skill), "status", "--porcelain", "--", "."], capture_output=True,
+                             text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return f"the builder skill has uncommitted changes ({skill}):\n{out}" if out else None
+
+
 def main() -> None:
     """Run every item of one slice's DoD, write results.json, results-NN.json and the evidence logs.
 
     Takes the slice folder from the command line. Exits 0 only when every automated item passes; prints the counts
-    as one JSON line. Setup steps run first and teardown steps always run last.
+    as one JSON line. Setup steps run first and teardown steps always run last. Refuses (exit 3) when the builder
+    skill itself has uncommitted changes (judge_is_clean).
     """
+    dirty = judge_is_clean()
+    if dirty:
+        print(json.dumps({"refused": "the judge changed", "detail": dirty,
+                          "what_to_do": "a build never edits the builder skill; a person reviews and commits the "
+                                        "change, or reverts it, then the check runs"}))
+        raise SystemExit(3)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) != 1:
         sys.exit(__doc__)

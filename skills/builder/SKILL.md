@@ -46,6 +46,11 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
   earlier slice (regression); a slice is done only when its own items pass and no earlier check broke. Regression
   runs only in a round whose own items are all green (`regression_skipped` otherwise), and items whose commands
   differ only in `-Dtest=` run as one batch first (a failing batch falls back to one run per item).
+- **A build never edits the builder.** No agent of a run writes under SKILL_DIR (scripts, prompts, SKILL.md,
+  stacks): those are the judge and the rules, shared by every project. When a run needs the builder changed, it
+  stops that part and asks the person (a notification, kind question) with the change it proposes; an amendment or
+  a Product Owner decision never covers it. `check.py` refuses to run (exit 3) while the skill folder has
+  uncommitted changes. (2026-11-18: SL-03 of Promo Engine v3 changed check.py through amendment A-6c.)
 - **Every DoD item has a check** (a command whose exit code decides, or `manual` with how a person checks it).
 - **Fix rounds: at most 5.** Stop earlier when the same item fails twice in a row with the same error and the fixer
   cannot name a different approach, or when the failure is not the code's fault (a wrong test → amendment; a missing

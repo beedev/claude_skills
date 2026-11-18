@@ -1,5 +1,12 @@
 # builder skill: changes
 
+## 2026-11-18: a build never edits the builder
+- SKILL.md rule: no agent of a run writes under SKILL_DIR; a needed builder change is a question to the person, never
+  an amendment or a Product Owner decision.
+- `scripts/check.py` `judge_is_clean()`: refuses to run (exit 3, JSON `refused`) while the builder skill folder has
+  uncommitted changes; `BUILDER_ALLOW_DIRTY=1` lets a person test an edit. Tested: refused when dirty, runs with the
+  override. Why: SL-03 of Promo Engine v3 changed check.py through amendment A-6c.
+
 ## 2026-11-18: check.py regression reset (from Promo Engine v3 SL-03 A-6c)
 `run_regression` now runs the current slice's teardown before each earlier slice's setup (including the "alone" rerun), so an earlier slice's items no longer start on live promotions left by the current slice's items. Decided by the Product Owner agent on behalf of the person (po-decides). Made by the build itself (outside an amendment's remit); kept and committed by Bharath's decision the same day, with the guard below.
 
