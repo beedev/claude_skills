@@ -103,7 +103,10 @@ def fingerprint(root: Path, sdir: Path) -> str:
                                check=True).stdout.decode().split("\0")
     except (OSError, subprocess.CalledProcessError):
         return ""
-    keep = sorted(n for n in names if n and (not n.startswith("epics/") or n.endswith(("/dod.json", "/frozen.json"))))
+    # a change log decides no check (SL-03: four log lines after round 4 forced a full re-run of a green round)
+    log = re.compile(r"(^|/)CHANGES(-[\d-]+)?\.md$|(^|/)docs/changes/")
+    keep = sorted(n for n in names if n and not log.search(n)
+                  and (not n.startswith("epics/") or n.endswith(("/dod.json", "/frozen.json"))))
     h = hashlib.sha256()
     for n in keep:
         h.update(n.encode() + b"\0" + sha(root / n).encode() + b"\n")
@@ -122,7 +125,7 @@ def reusable(sdir: Path, fp: str) -> dict | None:
         last = json.loads((sdir / "results.json").read_text())
     except (OSError, ValueError):
         return None
-    ok = all(r.get("status") in ("pass", "manual") for r in (last.get("items") or []) + (last.get("regression") or []))
+    ok = all(r.get("status") in ("pass", "manual", "superseded") for r in (last.get("items") or []) + (last.get("regression") or []))
     return last if fp and last.get("fingerprint") == fp and ok and not last.get("setup_failed") and last.get("items") else None
 
 
@@ -446,7 +449,7 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
            "fingerprint": fp}
     (sdir / "results.json").write_text(json.dumps(out, indent=1))
     (sdir / f"results-{out['round']:02d}.json").write_text(json.dumps(out, indent=1))
-    automated_ok = all(r["status"] in ("pass", "manual") for r in results + regression)
+    automated_ok = all(r["status"] in ("pass", "manual", "superseded") for r in results + regression)
     print(json.dumps({"round": out["round"], "counts": counts, "regression_counts": reg_counts,
                       **({"regression_skipped": skipped} if skipped else {}),
                       "setup_failed": setup_failed, "all_automated_pass": automated_ok}))

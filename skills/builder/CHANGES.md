@@ -1,5 +1,13 @@
 # builder skill: changes
 
+## 2026-11-18: `superseded` is acceptable everywhere; change logs do not change the fingerprint
+- `scripts/check.py` (from SL-03's own patch, reviewed and committed by Bharath's decision): `automated_ok` and the
+  reuse test accept `superseded`, the status the runner gives an earlier item a later DoD approved as replaced.
+  The fingerprint leaves out change logs (`CHANGES*.md`, `docs/changes/`): four log lines after SL-03 round 4 would
+  have forced a full re-run of a green round.
+- `scripts/report.py`: `superseded` is not counted as "broke" (SL-03's report said "2 checks of earlier slices broke"
+  when nothing broke).
+
 ## 2026-11-18: a build never edits the builder
 - SKILL.md rule: no agent of a run writes under SKILL_DIR; a needed builder change is a question to the person, never
   an amendment or a Product Owner decision.

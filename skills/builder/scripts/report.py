@@ -46,7 +46,7 @@ def main() -> None:
     failing = [r for r in res["items"] if r["status"] not in ("pass", "manual")]
     manual = [r for r in res["items"] if r["status"] == "manual"]
     regression = res.get("regression") or []
-    broke = [r for r in regression if r["status"] not in ("pass", "manual")]
+    broke = [r for r in regression if r["status"] not in ("pass", "manual", "superseded")]
     # the planning documents the design rests on, compared with now (Part E.6); a person confirms with a 'basis' gate
     changed = []
     planning = (dod.get("design") or {}).get("planning")
