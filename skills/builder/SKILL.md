@@ -116,7 +116,7 @@ report notification of what you did.
 2. Create the code folder if missing: `git init -b main`, a README naming the planning folder and its commit
    (`git -C <planning> rev-parse HEAD`), `.gitignore`, `.elixa/builder.json`, and `scripts/doc_check.py` (copied from `SKILL_DIR/scripts`). Commit.
 
-## /builder slice <SL-id> [auto-approve] [by "<name>"]
+## /builder slice <SL-id> [auto-approve] [by "<name>"] [po-decides]
 
 **The team** (2026-11-17, Elixa docs/planner/TEAM-AND-PERSONAS-DESIGN.md). Before step 0 call
 `codeloom_planner_get_team` (`project_id`). Each agent's prompt STARTS with its role's JD paragraph from its `jds`,
@@ -136,7 +136,21 @@ as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>":
   when the team has one, else `dev`. Exceptions
 (an amendment, a manual item) go to the Product Owner first: an agent with the `product-owner` JD and the planner's
 `prompts/po-decide.md` settles what the planning documents answer, with a citation; the rest goes to the person as
-before. Without a team (an older project) the agents run without a JD.
+before.
+
+**`po-decides` in the request** (only with auto-approve; the person handed these to the Product Owner, Bharath
+2026-11-18: "Dont wait for my amendment decisions"). The Product Owner agent decides every amendment and manual item
+on the person's behalf instead of stopping, and the build goes on:
+- **amendment:A-n** — approve when the change makes the test or design check what the requirement says (cite the
+  requirement); reject when it only makes a failing check pass by checking less than the requirement (the item stays
+  failing and is fixed in code). Never approve accepting a known vulnerability, a stack or version change, or a
+  different reading of a requirement that changes what a user gets: those still stop and go to the person.
+- **manual:DOD-nn** — `complete` only when the slice's evidence (results.json, evidence/, a run the agent can do
+  itself) shows it; otherwise `assumed`, with the caveat naming what a person must still look at.
+- Without a citation the decision is still made (never a stop) but marked `no citation` with the reasoning.
+Record each in gates.json as `{gate, decision, by: "Product Owner (on behalf of <name>)", at, note, citation}`, add it
+to amendments.md under "Decided by the Product Owner", sync, and apply it exactly as a person's decision (one commit
+per amendment). The report lists every such decision first, so the person can reverse any of them in Elixa. Without a team (an older project) the agents run without a JD.
 
 Use the Agent tool for each step below, one fresh agent per step (model sonnet). Each agent's prompt is (after its JD)
 "Read and follow SKILL_DIR/prompts/<file> exactly", followed by the placeholder values: `{{PLANNING}}` (planning
