@@ -1,5 +1,12 @@
 # builder skill: changes
 
+## 2026-11-18: no turn ends with work still running
+- SKILL.md: the TOKEN BUDGET line every agent gets now says never end a turn while a started command still runs
+  (foreground, or a foreground `until ! pgrep` wait); the orchestrator waits in the foreground when an agent returns
+  "waiting on its own background work". Why: in SL-02 of Promo Engine v3 a test-writing agent left `check.py` in the
+  background and ended its turn, the orchestrator ended its turn too, and the headless `claude -p` exited, killing
+  the check run mid-slice.
+
 ## 2026-11-15: code is documented as it is written
 - `prompts/doc-standard.md` (new): the SEDFP standard for comments: every class and method says what it is for,
   every input, the output, the failures and the planning id behind a rule.
