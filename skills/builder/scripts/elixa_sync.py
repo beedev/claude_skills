@@ -53,6 +53,27 @@ def read_json(p: Path, default: Any) -> Any:
         return default
 
 
+def design_docs(root: Path, sdir: Path) -> list:
+    """The slice's design documents for Elixa's Design tab, read from the files the run wrote: the DoD with its
+    design (dod.md), the Tech Lead's briefs (briefs/*.md) and the code reviews (reviews/*.md, code-review.md).
+
+    root: the code folder. sdir: the slice folder.
+    @return [{kind: dod | brief | review, name, path, text}], dod first, then briefs and reviews by name
+    """
+    out = []
+    def add(kind: str, p: Path) -> None:
+        text = read_text(p)
+        if text is not None:
+            out.append({"kind": kind, "name": p.stem, "path": str(p.relative_to(root)), "text": text})
+    if (sdir / "dod.md").is_file():
+        add("dod", sdir / "dod.md")
+    for p in sorted((sdir / "briefs").glob("*.md")):
+        add("brief", p)
+    for p in sorted((sdir / "reviews").glob("*.md")) + ([sdir / "code-review.md"] if (sdir / "code-review.md").is_file() else []):
+        add("review", p)
+    return out
+
+
 def read_text(p: Path) -> Optional[str]:
     """Return the text of file p, or None when it cannot be read.
 
@@ -182,6 +203,7 @@ def payload(root: Path, sdir: Path, profile: Dict[str, Any], applied: List[str])
         "git_tag": tag if git("tag", "-l", tag) == tag else None,
         "verdict": verdict_of(report), "report_md": report, "amendments_md": read_text(sdir / "amendments.md"),
         "ready_md": read_text(sdir / "ready.md"), "rounds": rounds, "applied_decisions": applied,
+        "design_docs": design_docs(root, sdir),
     }
     s["supersedes"] = (dod or {}).get("supersedes") or []   # earlier promises this slice replaces (gate 2)
     running = read_json(sdir / "running.json", None)      # written by check.py while a round runs

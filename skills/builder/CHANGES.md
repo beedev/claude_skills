@@ -1,5 +1,9 @@
 # builder skill: changes
 
+## 2026-11-18: the sync sends the design documents
+- `scripts/elixa_sync.py` `design_docs()`: dod.md, briefs/*.md, reviews/*.md and code-review.md go to Elixa with each
+  sync, for the Build view's Design tab (Elixa a matching commit). Read only; nothing in the run changes.
+
 ## 2026-11-18: supersedes are inherited from approved slices
 - `scripts/check.py` `run_regression`: an earlier item an APPROVED slice superseded stays superseded for every later
   slice (this slice's own entries win for the same item); the note names the slice that superseded it. Before, only
