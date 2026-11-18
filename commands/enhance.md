@@ -1,3 +1,5 @@
+> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
+
 # /enhance — CodeLoom Enhancement (Agentic SDLC on EXISTING code)
 
 Claude Code CLI is the orchestrator. CodeLoom is the **notebook** (SOW + design source) + the

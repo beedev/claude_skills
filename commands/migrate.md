@@ -2,6 +2,9 @@
 description: Migrate a codebase ingested in CodeLoom/Elixa to a new stack — discovery, architecture, MVP plan, compile-gated transforms, source-first accuracy check
 ---
 
+> **Token budget** (2026-11-18): follow `~/.claude/commands/shared/token-budget.md` yourself, and start every agent prompt you write with its rules (bounded reads, command output through quiet.py, each screenshot once, hand-over after ~30 tool calls, answers of at most 15 lines). Every turn re-sends the whole context.
+
+
 # /migrate — CodeLoom Full-Autonomy Migration Skill
 
 Claude Code CLI is the orchestrator. CodeLoom is a read-only intelligence source (AST, ASG, code units, RAG).

@@ -68,7 +68,9 @@ const REQUEST = {
 // default model for ~100 agents and ran out of the plan's 5-hour allowance. Set here once, applied to every call
 // (producers, our reviewer, the EGM lenses, fixers, the small Elixa reporters); no argument can override it.
 const MODEL = 'sonnet'
-const ag = (prompt, opts) => agent(prompt, { ...(opts || {}), model: MODEL })
+// Every agent gets the token budget first (2026-11-18: 251 agents re-sent 268M tokens to write 2.9M).
+const BUDGET = 'TOKEN BUDGET (every turn re-sends your whole context; ~/.claude/commands/shared/token-budget.md): grep then read at most 150 lines, never a whole file over 200 lines, never the same thing twice; run builds, tests, validators and servers through `python3 ~/.claude/skills/builder/scripts/quiet.py <name> <command…>`; look at each screenshot once; after about 30 tool calls save your work, write a hand-over note and return `handoff`; answer in at most 15 lines, details in files.'
+const ag = (prompt, opts) => agent(`${BUDGET}\n\n${prompt}`, { ...(opts || {}), model: MODEL })
 
 const fill = (vars) => Object.entries(vars).map(([k, v]) => `{{${k}}} = ${v}`).join('\n')
 const BASE = {

@@ -158,7 +158,8 @@ from 34K to 331K tokens (18 million re-read). So: small agents with one job each
 command output through `scripts/quiet.py`; bounded reads; a hand-over after about 30 tool calls. You, the
 orchestrator, pass paths, never file contents, and read an agent's answer, not its files, unless a step needs them.
 
-Use the Agent tool for each step below, one fresh agent per step (model sonnet). Each agent's prompt is (after its JD)
+Use the Agent tool for each step below, one fresh agent per step (model sonnet). Every agent prompt STARTS with this line, before the JD:
+"TOKEN BUDGET (every turn re-sends your whole context; ~/.claude/commands/shared/token-budget.md): grep then read at most 150 lines, never a whole file over 200 lines, never the same thing twice; run builds, tests, validators and servers through `python3 ~/.claude/skills/builder/scripts/quiet.py <name> <command…>`; look at each screenshot once; after about 30 tool calls save your work, write a hand-over note and return `handoff`; answer in at most 15 lines, details in files." Each agent's prompt is (after its JD)
 "Read and follow SKILL_DIR/prompts/<file> exactly", followed by the placeholder values: `{{PLANNING}}` (planning
 folder, absolute), `{{CODE}}` (code folder, absolute), `{{SLICE}}`, `{{SCRIPTS}}` (= SKILL_DIR/scripts), and for
 build-story `{{STORY}}`, `{{ITEMS}}` and `{{HANDOFF}}`, for brief `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Keep your own context small: you orchestrate, the agents work.
