@@ -2,17 +2,12 @@
 
 Story {{STORY}} of slice {{SLICE}}. Code folder {{CODE}}; planning folder {{PLANNING}} (read only).
 
-**Read the design before writing any code** (BUILDER-DESIGN.md Part E.5); it is the shape the code must have:
-1. `epics/{{SLICE}}/dod.md`, section "How it will be built", and its sources table;
-2. in `epics/{{SLICE}}/dod.json`, the items this story serves ({{ITEMS}}): each case AND its `design` half, and every
-   item of kind `design` (slice-wide rules: migrations, schemas, logging, identity);
-3. every planning document the sources table lists for this story's ids, opened at those ids: the solution
-   architecture (the part the story belongs to, its flows, its D- decisions), the architecture decisions
-   (`.elixa/architecture.json`: the binding `answers`, and its `engineering` list for how the code is written), the data model's tables, the contract's operations, the design spec's DS
-   entries, the accepted ADRs (the decision log, `.elixa/decisions.json`), the threat model's mitigations, the persona and permission rules. Where the design and a source
-   disagree, the source wins: build to it and record the difference in `epics/{{SLICE}}/amendments.md`;
-4. `epics/{{SLICE}}/ready.md` (decisions to follow) and the frozen test files those items run (listed in
-   `epics/{{SLICE}}/frozen.json`), including the design checks.
+**Read the brief before writing any code**: `epics/{{SLICE}}/briefs/{{STORY}}.md`, written by the Tech Lead from
+dod.md's "How it will be built", the items' design halves, the planning documents at their ids and the frozen tests.
+It is the shape the code must have and replaces reading those sources. {{HANDOFF}}
+Open a source only for what the brief does not answer, and then only the part you need (`grep -n`, then `sed -n` a
+range of at most 150 lines). Where the brief and a source disagree, the source wins: build to it and record the
+difference in `epics/{{SLICE}}/amendments.md`.
 Your answer names the design lines and the source ids you followed.
 
 - Write the production code that makes those items' checks pass. Follow the stack and structure already in the code
@@ -34,5 +29,14 @@ Your answer names the design lines and the source ids you followed.
 - Run the items' check commands from dod.json (from the code folder root) until they pass or you can name why not.
 - Commit: `git add -A && git commit -m "{{SLICE}} {{STORY}}: <what it does>"`.
 
-Return: files added or changed, which of the items now pass (by running their check commands, not by belief), and
+**Keep your context small** (every turn re-sends everything you have read, so the cost of a turn grows with it):
+- run builds, tests and containers through `python3 {{SCRIPTS}}/quiet.py <name> <command…>`: the whole output goes
+  to `.build-logs/<name>.log`, you see the exit code, the failure lines and the tail; read more of the log with grep;
+- never print a whole file over 200 lines, a whole pom tree, or a directory listing deeper than you need;
+- **hand over after about 30 tool calls**: if the story is not finished by then, commit what builds, write
+  `epics/{{SLICE}}/handoff/{{STORY}}.md` (what is done, what is next, the files touched, the items still failing and
+  their last error lines, what you learned that the brief does not say) and return `handoff`. A fresh developer
+  carries on from your note.
+
+Return: `done` or `handoff`, files added or changed, which of the items now pass (by running their check commands, not by belief), and
 anything left with the reason.

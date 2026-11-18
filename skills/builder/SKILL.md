@@ -152,10 +152,16 @@ Record each in gates.json as `{gate, decision, by: "Product Owner (on behalf of 
 to amendments.md under "Decided by the Product Owner", sync, and apply it exactly as a person's decision (one commit
 per amendment). The report lists every such decision first, so the person can reverse any of them in Elixa. Without a team (an older project) the agents run without a JD.
 
+**Token budget (2026-11-18, Bharath: "this has to be sorted").** An agent re-sends its whole context on every turn,
+so its cost grows with turns × context: on SL-00 of Promo Engine v3 one developer ran 81 turns with its context growing
+from 34K to 331K tokens (18 million re-read). So: small agents with one job each; the sources read once into a brief;
+command output through `scripts/quiet.py`; bounded reads; a hand-over after about 30 tool calls. You, the
+orchestrator, pass paths, never file contents, and read an agent's answer, not its files, unless a step needs them.
+
 Use the Agent tool for each step below, one fresh agent per step (model sonnet). Each agent's prompt is (after its JD)
 "Read and follow SKILL_DIR/prompts/<file> exactly", followed by the placeholder values: `{{PLANNING}}` (planning
 folder, absolute), `{{CODE}}` (code folder, absolute), `{{SLICE}}`, `{{SCRIPTS}}` (= SKILL_DIR/scripts), and for
-build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Keep your own context small: you orchestrate, the agents work.
+build-story `{{STORY}}`, `{{ITEMS}}` and `{{HANDOFF}}`, for brief `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Keep your own context small: you orchestrate, the agents work.
 
 0. **Branch, decisions, resume.** In the code folder: `git checkout -b build/<SL-id>` (or switch to it if it
    exists). Copy `SKILL_DIR/scripts/doc_check.py` to `<code>/scripts/doc_check.py` when it is missing or differs
@@ -187,12 +193,16 @@ build-story `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the file
    (b) Another NEW agent with `prompts/conformance.md` writes the design checks (the design halves and the `design`
    items) and runs `check.py` once. Before any code, the checks must fail (one that already passes is flagged).
    Then `python3 SKILL_DIR/scripts/freeze.py <slice>` (it freezes both). Commit ("tests frozen").
-4. **Build** — for each story of the slice in dependency order, a NEW agent with `prompts/build-story.md`, which
-   reads the design first (dod.md's "How it will be built", its items' design halves, and the planning documents the
-   sources table names for the story) (the story id, the DoD items it serves, the frozen test files it must make pass; it may not edit them; and
-   `SKILL_DIR/prompts/doc-standard.md`). Commit per story.
+4. **Build** — for each story of the slice in dependency order:
+   (a) **brief**: a `tech-lead` agent with `prompts/brief.md` writes `epics/<slice>/briefs/<story>.md` (skip when it
+   exists and dod.json has not changed since its commit). The brief is read by every later agent of the story
+   instead of the design, the planning documents and the test files: the sources are read once, not once per agent.
+   (b) **develop**: a NEW `dev` agent with `prompts/build-story.md` and `{{HANDOFF}}` empty. When it returns
+   `handoff`, a NEW `dev` agent with `{{HANDOFF}}` = "Then read epics/<slice>/handoff/<story>.md: carry on from
+   it." — at most 4 hand-overs per story, then the story goes to the report as not done. Commit per story.
 5. **Verify and fix** — run `python3 SKILL_DIR/scripts/check.py <slice>`. If all automated items pass, go to 6.
-   Otherwise a NEW agent with `prompts/fix.md` gets the failing items and their evidence logs; then check again.
+   Otherwise, per story with failing items, a NEW agent with `prompts/fix.md` gets that story's failing items and
+   their evidence log paths (not their contents); a `handoff` is carried on by a fresh fixer as in 4; then check again.
    Up to 5 fix rounds, with the stop rules above. Commit after each round.
 6. **Report** — `python3 SKILL_DIR/scripts/report.py <slice>`; then add at the top of report.md a three-sentence
    plain-English summary written ONLY from results.json (what passes, what does not, what a person must tick).

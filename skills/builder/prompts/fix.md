@@ -3,8 +3,10 @@
 Slice {{SLICE}}, code folder {{CODE}}. `epics/{{SLICE}}/results.json` lists the items that do not pass; each has an
 evidence log in `epics/{{SLICE}}/evidence/`. Earlier rounds: `results-NN.json`.
 
-Before fixing, read the design the code must keep (BUILDER-DESIGN.md Part E.5): `epics/{{SLICE}}/dod.md` "How it
-will be built", and for each failing item its `design` half in dod.json and the planning documents its ids name. A
+Before fixing, read the design the code must keep: the brief of each failing item's story
+(`epics/{{SLICE}}/briefs/<story>.md`; the items, their design halves, the sources at their ids and what the frozen
+tests expect). Open a planning document only for what a brief does not answer, by `grep -n` and a bounded `sed -n`.
+Read an evidence log by its failure lines and tail (`grep -n -i -E "error|fail|exception"`, `tail -60`), not whole. A
 result says which half failed (`behaviour` / `design`): a failing design half is fixed by making the code follow the
 design, never by weakening the design check or by a fix that passes the behaviour test against the design.
 
@@ -32,6 +34,9 @@ in dod.json if the environment, not the code, is wrong), and rerun that item's c
   break (fix the code in this slice) or an earlier assumption no longer true because of this slice's legitimate
   behaviour (propose a `supersedes` entry for the DoD: `{slice, item, by: <this slice's item>, reason}`, decided by a
   person). Never edit an approved slice's files. Write the kind and its evidence in your answer for each.
+- **Keep your context small**: builds, tests and containers through `python3 {{SCRIPTS}}/quiet.py <name> <command…>`;
+  no whole file over 200 lines; you get the items of ONE story (the orchestrator gives each story's failing items to
+  its own fixer); after about 30 tool calls commit, write `epics/{{SLICE}}/handoff/fix-{{ROUND}}.md` and return `handoff`.
 - Commit: `git add -A && git commit -m "{{SLICE}}: fix round {{ROUND}}"`.
 
 Return per item: fixed (its check now passes), amendment, stuck, or not the code's fault, with one line of reason.
