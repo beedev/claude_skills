@@ -228,7 +228,18 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
     Each earlier slice is judged under its own frozen.json, so a test it froze cannot be changed silently either.
     """
     out = []
-    superseded = {(x.get("slice"), x.get("item")): x for x in dod.get("supersedes") or []}
+    # What an approved slice superseded stays superseded for every later slice (its gate approved the replacement);
+    # only reading this slice's own list made SL-04 copy SL-03's entries by amendment (A-3, 2026-11-18). This slice's
+    # own entries come last, so they win for the same item.
+    superseded = {}
+    for prev in approved_slices(root, sdir):
+        try:
+            for x in json.loads((prev / "dod.json").read_text()).get("supersedes") or []:
+                superseded[(x.get("slice"), x.get("item"))] = {**x, "_from": prev.name}
+        except (OSError, ValueError):
+            continue
+    for x in dod.get("supersedes") or []:
+        superseded[(x.get("slice"), x.get("item"))] = {**x, "_from": dod.get("slice") or sdir.name}
 
     def setup_of(prev: Path, pdod: dict, tag: str):
         # Reset first (SL-03 A-6c, 2026-11-18): the current slice's own teardown, so an earlier slice's items never
@@ -266,7 +277,7 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
             names = set(chk.get("tests") or [])
             sup = superseded.get((prev.name, item["id"]))
             if sup:
-                rec.update(status="superseded", note=f"superseded by {dod.get('slice') or sdir.name} {sup.get('by')}: {sup.get('reason')}")
+                rec.update(status="superseded", note=f"superseded by {sup.get('_from')} {sup.get('by')}: {sup.get('reason')}")
             elif names & ptampered:
                 rec.update(status="tampered", note=f"frozen test of {prev.name} changed: {sorted(names & ptampered)}")
             elif blocked:

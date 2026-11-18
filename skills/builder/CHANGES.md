@@ -1,5 +1,11 @@
 # builder skill: changes
 
+## 2026-11-18: supersedes are inherited from approved slices
+- `scripts/check.py` `run_regression`: an earlier item an APPROVED slice superseded stays superseded for every later
+  slice (this slice's own entries win for the same item); the note names the slice that superseded it. Before, only
+  the running slice's list counted, so SL-04 had to copy SL-03's entries by amendment (A-3) and stop for a person.
+  Tested on a scratch repository: an SL-00 item superseded by approved SL-01 is `superseded` when SL-02 runs.
+
 ## 2026-11-18: `superseded` is acceptable everywhere; change logs do not change the fingerprint
 - `scripts/check.py` (from SL-03's own patch, reviewed and committed by Bharath's decision): `automated_ok` and the
   reuse test accept `superseded`, the status the runner gives an earlier item a later DoD approved as replaced.
