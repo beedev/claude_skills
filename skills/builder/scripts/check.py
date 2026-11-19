@@ -212,6 +212,7 @@ def batch_pass(root: Path, ev: Path, prev: Path, pdod: dict, ptampered: set, sup
 
 PERSISTENT = False   # set in main() from the code folder's .elixa/builder.json "environment": "persistent"
 REFRESH = None       # set in main(): .elixa/builder.json "refreshData", a command bringing the data to a clean state
+DEFERRED = False     # set in main(): .elixa/builder.json "regression": "deferred" (regression put off by the person)
 
 
 def refresh_data(root: Path, log: Path) -> str | None:
@@ -395,12 +396,18 @@ def main() -> None:
     root = Path.cwd()
     sdir = (root / args[0]).resolve()
     regression_on = "--no-regression" not in sys.argv
-    global PERSISTENT, REFRESH
+    global PERSISTENT, REFRESH, DEFERRED
     PERSISTENT = persistent_environment(root)
     try:
-        REFRESH = json.loads((root / ".elixa" / "builder.json").read_text()).get("refreshData") or None
+        profile = json.loads((root / ".elixa" / "builder.json").read_text())
     except (OSError, ValueError):
-        REFRESH = None
+        profile = {}
+    REFRESH = profile.get("refreshData") or None
+    # "regression": "deferred": the person put the regression of earlier slices off to one later full run (Bharath,
+    # 2026-11-19, Promo Engine v3 ADR-021); the results say so, so no report can read it as "nothing broke"
+    DEFERRED = profile.get("regression") == "deferred"
+    if DEFERRED:
+        regression_on = False
     fp = fingerprint(root, sdir)
     fp = fp and (fp if regression_on else fp + "-no-regression")   # a round without regression never stands for one with it
     last = None if "--fresh" in sys.argv else reusable(sdir, fp)
@@ -499,7 +506,9 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
         # the earlier slices start from the clean data too, not from what this slice's items left behind
         setup_failed = refresh_data(root, ev / "_refresh-regression.log") or setup_failed
     regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on and own_green else []
-    skipped = None if not regression_on or own_green else "this slice's own items are not all green yet"
+    skipped = (("deferred by the person to one later full run (.elixa/builder.json \"regression\": \"deferred\")"
+                if DEFERRED else None) if not regression_on else
+               (None if own_green else "this slice's own items are not all green yet"))
 
     if not PERSISTENT:                 # the one environment stays live after the round (Bharath, 2026-11-19)
         for i, step in enumerate(dod.get("teardown") or []):

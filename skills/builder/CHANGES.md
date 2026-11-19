@@ -1,5 +1,10 @@
 # builder skill: changes
 
+## 2026-11-19: regression can be deferred by the person
+- `scripts/check.py`: `.elixa/builder.json` `"regression": "deferred"` skips the regression of earlier slices and
+  records `regression_skipped` "deferred by the person to one later full run"; report.py shows it as NOT RUN.
+  (Promo Engine v3 ADR-021: SL-11 and SL-13 without regression, one full run after SL-13.)
+
 ## 2026-11-19: refresh the data to a clean state before testing (never wiped)
 - `scripts/check.py`: with a persistent environment and a `refreshData` command in `.elixa/builder.json`, the command
   runs before each round's setup and again before regression (when there are approved slices), retried once; a
