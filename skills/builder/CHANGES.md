@@ -1,5 +1,13 @@
 # builder skill: changes
 
+## 2026-11-19: one persistent environment; a failed setup step is retried once
+- `scripts/check.py`: with `"environment": "persistent"` in the code folder's `.elixa/builder.json` (Bharath: "one
+  single environment, live all the time"), no round tears the stack down (not before, not after, not between earlier
+  slices); each round's setup applies the current code to it (`up -d --build` rebuilds only what changed). Any setup
+  step that fails is run once more after 10 seconds before the round counts as blocked (the first attempt's log is
+  kept as `<log>.first`): SL-05 rounds 4 and 6 and SL-09 round 3 were blocked by one-off setup failures.
+- Tested on a scratch repository: persistent (setup only), a flaky step retried, non-persistent unchanged.
+
 ## 2026-11-18: the sync sends the design documents
 - `scripts/elixa_sync.py` `design_docs()`: dod.md, briefs/*.md, reviews/*.md and code-review.md go to Elixa with each
   sync, for the Build view's Design tab (Elixa a matching commit). Read only; nothing in the run changes.

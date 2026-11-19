@@ -210,6 +210,38 @@ def batch_pass(root: Path, ev: Path, prev: Path, pdod: dict, ptampered: set, sup
     return passed
 
 
+PERSISTENT = False   # set in main() from the code folder's .elixa/builder.json "environment": "persistent"
+
+
+def persistent_environment(root: Path) -> bool:
+    """Whether the build keeps one environment live all the time (Bharath, 2026-11-19: "one single environment, live
+    all the time"): then no round tears the stack down; each round's setup applies the current code to it.
+
+    root: the code folder.
+    @return True when .elixa/builder.json says "environment": "persistent"
+    """
+    try:
+        return json.loads((root / ".elixa" / "builder.json").read_text()).get("environment") == "persistent"
+    except (OSError, ValueError):
+        return False
+
+
+def run_setup_step(step: dict, root: Path, log: Path) -> int:
+    """Run one setup step; when it fails, run it once more before the round counts as blocked. A failed start of
+    the stack or of the local run blocked whole rounds in SL-05 (rounds 4 and 6) and SL-09 (round 3), and each next
+    round started fine. The first attempt's output is kept next to the log as <log>.first.
+
+    step: {run, cwd?, timeoutSec?} from dod.json. root: the code folder. log: the evidence file.
+    @return the exit code of the last attempt
+    """
+    code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)), log)
+    if code != 0:
+        log.rename(log.with_name(log.name + ".first"))
+        time.sleep(10)
+        code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)), log)
+    return code
+
+
 def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) -> list:
     """Run every automated item of every approved earlier slice again and return their results.
 
@@ -244,14 +276,15 @@ def run_regression(root: Path, sdir: Path, ev: Path, dod: dict, setup_failed) ->
     def setup_of(prev: Path, pdod: dict, tag: str):
         # Reset first (SL-03 A-6c, 2026-11-18): the current slice's own teardown, so an earlier slice's items never
         # start on promotions or rows this slice's items left behind. Failures are ignored: there may be nothing to stop.
-        for i, step in enumerate(dod.get("teardown") or []):
-            run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)),
-                ev / f"regression-{prev.name}-{tag}reset-{i + 1}.log")
+        # Not with a persistent environment (Bharath, 2026-11-19): the one environment stays up; setups only apply.
+        if not PERSISTENT:
+            for i, step in enumerate(dod.get("teardown") or []):
+                run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)),
+                    ev / f"regression-{prev.name}-{tag}reset-{i + 1}.log")
         for i, step in enumerate(pdod.get("setup") or []):
-            code, _, _ = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
-                             ev / f"regression-{prev.name}-{tag}setup-{i + 1}.log")
+            code = run_setup_step(step, root, ev / f"regression-{prev.name}-{tag}setup-{i + 1}.log")
             if code != 0:
-                return f"{prev.name} setup step {i + 1} failed (exit {code})"
+                return f"{prev.name} setup step {i + 1} failed (exit {code}, after one retry)"
         return None
 
     for prev in approved_slices(root, sdir):
@@ -348,6 +381,8 @@ def main() -> None:
     root = Path.cwd()
     sdir = (root / args[0]).resolve()
     regression_on = "--no-regression" not in sys.argv
+    global PERSISTENT
+    PERSISTENT = persistent_environment(root)
     fp = fingerprint(root, sdir)
     fp = fp and (fp if regression_on else fp + "-no-regression")   # a round without regression never stands for one with it
     last = None if "--fresh" in sys.argv else reusable(sdir, fp)
@@ -402,15 +437,16 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
     """
     # Start from nothing: the slice's own teardown, before setup. A stack left running by an agent's manual
     # reproduction carried a live promotion into SL-02 round 5 (42 false failures, 2026-11-18). Failures are
-    # ignored here: there may be nothing to stop.
-    for i, step in enumerate(dod.get("teardown") or []):
-        run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_pre-teardown-{i + 1}.log")
+    # ignored here: there may be nothing to stop. Not with a persistent environment: it stays up, and the setup
+    # applies this round's code to it (only changed services rebuild).
+    if not PERSISTENT:
+        for i, step in enumerate(dod.get("teardown") or []):
+            run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_pre-teardown-{i + 1}.log")
     results, setup_failed = [], None
     for i, step in enumerate(dod.get("setup") or []):
-        code, took, tail = run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 900)),
-                               ev / f"_setup-{i + 1}.log")
+        code = run_setup_step(step, root, ev / f"_setup-{i + 1}.log")
         if code != 0:
-            setup_failed = f"setup step {i + 1} failed (exit {code}): {step['run']}"
+            setup_failed = f"setup step {i + 1} failed (exit {code}, after one retry): {step['run']}"
             break
 
     for item in dod["items"]:
@@ -444,8 +480,9 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
     regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on and own_green else []
     skipped = None if not regression_on or own_green else "this slice's own items are not all green yet"
 
-    for i, step in enumerate(dod.get("teardown") or []):
-        run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_teardown-{i + 1}.log")
+    if not PERSISTENT:                 # the one environment stays live after the round (Bharath, 2026-11-19)
+        for i, step in enumerate(dod.get("teardown") or []):
+            run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_teardown-{i + 1}.log")
 
     counts: dict = {}
     for r in results:
