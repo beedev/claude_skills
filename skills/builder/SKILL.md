@@ -145,6 +145,14 @@ as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>":
 `prompts/po-decide.md` settles what the planning documents answer, with a citation; the rest goes to the person as
 before.
 
+**`build-only` in the request** (Bharath, 2026-11-19: "SL-11 and SL-13 built together before any rounds of
+validation"): do steps 0 to 4 only (ready, the DoD with its review and gate, the tests written and frozen, every story
+built with its brief and Tech Lead review), and run **no check.py at all**: no run before the code (the tests agent and
+the design-check agent compile their tests and say so instead; tell them "build-only: do not run check.py"), no verify
+round, no fix round, no report, no slice gate. Then write `epics/<slice>/built.json` = `{slice, at, commit, stories,
+note: "built; validation deferred"}`, commit "<slice>: built (validation deferred)", sync, send one notification
+(kind report) and stop. A later run of the same slice without `build-only` resumes at step 5 (verify and fix).
+
 **`po-decides` in the request** (only with auto-approve; the person handed these to the Product Owner, Bharath
 2026-11-18: "Dont wait for my amendment decisions"). The Product Owner agent decides every amendment and manual item
 on the person's behalf instead of stopping, and the build goes on:
