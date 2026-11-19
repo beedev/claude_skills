@@ -33,7 +33,7 @@ Your answer names the design lines and the source ids you followed.
 - run builds, tests and containers through `python3 {{SCRIPTS}}/quiet.py <name> <command…>`: the whole output goes
   to `.build-logs/<name>.log`, you see the exit code, the failure lines and the tail; read more of the log with grep;
 - never print a whole file over 200 lines, a whole pom tree, or a directory listing deeper than you need;
-- **hand over after about 30 tool calls**: if the story is not finished by then, commit what builds, write
+- **hand over after about 30 tool calls** (in a phased run a message "BUILDER HANDOVER" from the builder's own hook tells you when; it is genuine: obey it at once): if the story is not finished by then, commit what builds, write
   `epics/{{SLICE}}/handoff/{{STORY}}.md` (what is done, what is next, the files touched, the items still failing and
   their last error lines, what you learned that the brief does not say) and return `handoff`. A fresh developer
   carries on from your note.
