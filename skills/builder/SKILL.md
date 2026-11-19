@@ -189,7 +189,7 @@ folder, absolute), `{{CODE}}` (code folder, absolute), `{{SLICE}}`, `{{SCRIPTS}}
 build-story `{{STORY}}`, `{{ITEMS}}` and `{{HANDOFF}}`, for brief `{{STORY}}` and `{{ITEMS}}`, for fix `{{ROUND}}`. Give each the files it needs by path. Wait for each; read what it wrote; then go on. Never end your own turn with work still running: when an agent returns saying it waits on its own background work, wait in the foreground (`until ! pgrep -f '<that command>' >/dev/null; do sleep 10; done`), then read its files and go on (or send it a message to finish); in a headless run an ended turn ends the session and kills that work (SL-02, 2026-11-18). Keep your own context small: you orchestrate, the agents work.
 
 0. **Branch, decisions, resume.** In the code folder: `git checkout -b build/<SL-id>` (or switch to it if it
-   exists). Copy `SKILL_DIR/scripts/doc_check.py` to `<code>/scripts/doc_check.py` when it is missing or differs
+   exists); with `sprint S-<n>` in the request, the branch is `build/S-<n>` instead (see /builder sprint). Copy `SKILL_DIR/scripts/doc_check.py` to `<code>/scripts/doc_check.py` when it is missing or differs
    (commit "builder: documentation check"); if the code folder has a pipeline gate script (e.g. `scripts/ci-gate.sh`)
    it runs the documentation check too; copy `eng_check.py` the same way. Pull and apply people's decisions (above). Then **resume**: skip every step whose result is already in
    the files and whose gate is decided — ready.md with gate `ready` → skip 1; gate `dod` approved → skip 2;
@@ -245,6 +245,37 @@ build-story `{{STORY}}`, `{{ITEMS}}` and `{{HANDOFF}}`, for brief `{{STORY}}` an
 8. Sync a last time. Tell the person (a notification, kind report): the verdict line from report.md, the counts, the path of report.md, and
    anything waiting (amendments, manual items, blockers) — each to be decided in Elixa's Build view. Nothing else
    is claimed.
+
+## /builder sprint <S-n> <SL-id> <SL-id> … [auto-approve] [by "<name>"] [po-decides]
+
+**A sprint is validated as one** (Bharath, 2026-11-19: "how can the validation happen at the sprint level and not at
+SL level"). A sprint of several slices is the checkpoint: its slices are built on ONE branch, `build/S-<n>`, then
+proven together, on the code that will run, and approved together. Validating them one by one proved two different
+codebases (SL-13's branch lacked SL-11's validation fixes) and ran the regression once per slice.
+
+- **Building (phase 1)** is per slice, as before, with `build-only`; a request that also says `sprint S-<n>` uses the
+  branch `build/S-<n>` in step 0 instead of `build/<SL-id>` (create it from the current branch when it is missing),
+  so each slice of the sprint is built on top of the one before.
+- **This command (phase 2)** validates the sprint. Step 0 on `build/S-<n>`: pull decisions for every slice, then
+  check that every slice listed has `epics/<SL-id>/built.json` (one without it: stop, say "build it first").
+  Then, up to 5 rounds:
+  1. **Verify the sprint**: for each slice in the order given, `python3 SKILL_DIR/scripts/check.py <slice>` with
+     `BUILDER_REGRESSION=off` in its environment, except the LAST slice, which runs with the regression of every
+     approved earlier slice. Each slice keeps its own results (results-NN.json, results.json); a slice whose code is
+     unchanged since a green round is reused by check.py itself. Sync each slice after its check.
+  2. **All automated items of every slice pass** (and the regression): go to the report.
+  3. **Otherwise fix**: per slice, per story with failing items, a NEW `dev` agent with `prompts/fix.md` gets that
+     story's failing items and their evidence paths, exactly as step 5 of a slice; a failing regression item goes
+     to the slice whose change broke it (name the earlier slice and item). Commit "S-<n>: fix round <k>", sync.
+  Amendments and manual items are decided per slice as in a slice run (`po-decides`: the Product Owner).
+- **Report**: `report.py` for each slice, each report.md with its three-sentence summary, as step 6.
+- **Approve together**: with auto-approve, approve when EVERY slice's last sync answer has an empty
+  `approval_block` and every report is DONE (or the policy accepts what is left, as for a slice): record the gate
+  `slice` in each slice's gates.json and tag every slice `<SL-id>-approved` on the SAME commit, in order. If any
+  slice is blocked, tag none: stop and ask (a sprint is approved whole or not at all).
+- **Tell**: one notification (kind report) for the sprint: per slice its verdict line and counts, and what waits.
+- The rules of a slice run all hold (no edit of the builder, frozen tests, the stop rules, the token budget, a
+  written review for every story before verify).
 
 ## /builder status
 
