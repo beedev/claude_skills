@@ -78,9 +78,27 @@ Keep the slice's scope: an acceptance case whose story is in a LATER slice is no
 needs behaviour the slice does not build yet (e.g. real promotion rules), say which part this slice proves.
 
 Write `{{CODE}}/epics/{{SLICE}}/dod.json` (shape in SKILL.md; `planningCommit` = `git -C {{PLANNING}} rev-parse HEAD`)
-and `dod.md`: "What this slice proves" (a short paragraph), "How it will be built" (the design, with the sources
-table: document, what applies, or why nothing), then the items as a readable table, each story item showing its case
-and, under it, its design half. Every item has a
+and `dod.md`. The two have different readers (Bharath, 2026-11-19): `dod.json` is for the builder and its scripts;
+`dod.md` is for a person, a descriptive document in plain English (SEDFP: Simple English with each technical term
+explained once; Detailed: the reasoning and the "why", not a summary; First principles: start from what the slice
+gives its users). `dod.md` has these sections, in this order, each written as prose a person reads top to bottom,
+naming the item ids it describes (no check commands in the text):
+  1. **What this slice delivers, and why** (3 to 5 sentences: who gets what, which stories).
+  2. **The user's view**: the journeys as they would be shown in a demo, the cases grouped by story.
+  3. **API**: each operation added or changed: the call, who may make it, what it answers, its error codes, the
+     contract that says so.
+  4. **Data**: each table or column added or changed, the migration, what must always hold, what is never stored.
+  5. **Frontend**: each screen or panel: what it shows, what the person can do, its states (empty, loading, error,
+     not allowed), accessibility.
+  6. **Security and limits**: roles and sites, what is refused, caps, what must never leak.
+  7. **Quality and engineering**: speed and other targets, documentation, versions, build rules.
+  8. **Open questions and assumed answers**: what the slice rests on that nobody has confirmed, with the default used.
+  9. **Sources**: the sources table (document, what applies, or why nothing).
+  10. **Appendix: the items**: the readable item table (id, name, kind), each story item with its case and design half.
+A level with nothing in this slice says so in one sentence ("No data changes in this slice."). Writing `dod.md`
+works in both directions: when describing a level brings up something the builder needs (a rule the data must
+always hold, an error case, a screen state), put it into `dod.json` too, as an item with a check or a line of a
+design half, so it is built and verified and not only written. Every item has a
 `name`: what it proves in at most 70 characters, in plain words ("the cart gives the same answer twice"), shown beside
 its id wherever a person reads it. Every `check.run`
 is the exact command that will decide it, run from the code folder root, and `check.tests` lists the test files it

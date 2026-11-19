@@ -1,5 +1,11 @@
 # builder skill: changes
 
+## 2026-11-19: dod.md is a descriptive document for a person; dod.json stays the builder's
+- `prompts/dod.md`: dod.md in SEDFP with ten sections (what and why, the user's view, API, data, frontend, security
+  and limits, quality and engineering, open questions, sources, appendix of items); a silent level says "nothing
+  changes"; what describing a level brings up that the builder needs goes into dod.json too.
+- `prompts/dod-review.md`: checks 13 (the document's shape and plain English) and 14 (the two agree both ways).
+
 ## 2026-11-19: every story's Tech Lead review is written, and checked for
 - SKILL.md: the review goes to `epics/<slice>/reviews/<story>.md` always ("No findings." when none); before verify
   (and before built.json) every brief must have a review. Why: SL-06, SL-09, SL-11 left no review files; SL-03 group D

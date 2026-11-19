@@ -21,6 +21,10 @@ Report a problem for each of these, with the item id or the missing source id:
 11. A design half that contradicts its source (open the cited document: an answer, a table, a contract, a DS entry),
     a design line with no source, or a design check that cannot decide it (major). A design that ignores what the
     code folder already has from earlier slices (major).
+13. `dod.md` is not the descriptive document of the DoD prompt: a missing section of the ten, a level left silent
+    instead of "nothing changes", jargon a person cannot follow, or check commands in the text (major).
+14. The two disagree: an item of `dod.json` that `dod.md` does not describe, or something `dod.md` promises (a rule,
+    an error, a screen state) that no item of `dod.json` checks and that is not marked as context only (major).
 12. Read two binding documents the sources table says are "nothing for this slice": if something in them does apply,
     that is a blocker.
 
