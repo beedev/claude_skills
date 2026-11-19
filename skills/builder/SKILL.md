@@ -223,7 +223,9 @@ build-story `{{STORY}}`, `{{ITEMS}}` and `{{HANDOFF}}`, for brief `{{STORY}}` an
    instead of the design, the planning documents and the test files: the sources are read once, not once per agent.
    (b) **develop**: a NEW `dev` agent with `prompts/build-story.md` and `{{HANDOFF}}` empty. When it returns
    `handoff`, a NEW `dev` agent with `{{HANDOFF}}` = "Then read epics/<slice>/handoff/<story>.md: carry on from
-   it." — at most 4 hand-overs per story, then the story goes to the report as not done. Commit per story.
+   it." — at most 4 hand-overs per story, then the story goes to the report as not done. Commit per story, then
+   send the slice to Elixa (`python3 SKILL_DIR/scripts/elixa_sync.py epics/<slice>`), so the Build view hears from
+   the run while it builds (it warned "last heard 40 minutes ago" during long builds, 2026-11-19).
 5. **Verify and fix** — run `python3 SKILL_DIR/scripts/check.py <slice>`. If all automated items pass, go to 6.
    Otherwise, per story with failing items, a NEW agent with `prompts/fix.md` gets that story's failing items and
    their evidence log paths (not their contents); a `handoff` is carried on by a fresh fixer as in 4; then check again.

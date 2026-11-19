@@ -1,5 +1,9 @@
 # builder skill: changes
 
+## 2026-11-19: the run reports to Elixa after every story
+- SKILL.md step 4: after each story's commit, elixa_sync.py runs, so the Build view's "last heard from the run" stays
+  current during long builds (build-only runs have no check rounds to report from).
+
 ## 2026-11-19: regression can be deferred by the person
 - `scripts/check.py`: `.elixa/builder.json` `"regression": "deferred"` skips the regression of earlier slices and
   records `regression_skipped` "deferred by the person to one later full run"; report.py shows it as NOT RUN.
