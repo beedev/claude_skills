@@ -211,6 +211,20 @@ def batch_pass(root: Path, ev: Path, prev: Path, pdod: dict, ptampered: set, sup
 
 
 PERSISTENT = False   # set in main() from the code folder's .elixa/builder.json "environment": "persistent"
+REFRESH = None       # set in main(): .elixa/builder.json "refreshData", a command bringing the data to a clean state
+
+
+def refresh_data(root: Path, log: Path) -> str | None:
+    """With a persistent environment, run the build's refreshData command (Bharath, 2026-11-19: the data back to a
+    clean state before testing, never wiped out), retried once like a setup step.
+
+    root: the code folder. log: the evidence file.
+    @return why it failed, or None (also when no refresh is configured)
+    """
+    if not (PERSISTENT and REFRESH):
+        return None
+    code = run_setup_step({"run": REFRESH, "timeoutSec": 900}, root, log)
+    return None if code == 0 else f"data refresh failed (exit {code}, after one retry): {REFRESH}"
 
 
 def persistent_environment(root: Path) -> bool:
@@ -381,8 +395,12 @@ def main() -> None:
     root = Path.cwd()
     sdir = (root / args[0]).resolve()
     regression_on = "--no-regression" not in sys.argv
-    global PERSISTENT
+    global PERSISTENT, REFRESH
     PERSISTENT = persistent_environment(root)
+    try:
+        REFRESH = json.loads((root / ".elixa" / "builder.json").read_text()).get("refreshData") or None
+    except (OSError, ValueError):
+        REFRESH = None
     fp = fingerprint(root, sdir)
     fp = fp and (fp if regression_on else fp + "-no-regression")   # a round without regression never stands for one with it
     last = None if "--fresh" in sys.argv else reusable(sdir, fp)
@@ -442,8 +460,8 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
     if not PERSISTENT:
         for i, step in enumerate(dod.get("teardown") or []):
             run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_pre-teardown-{i + 1}.log")
-    results, setup_failed = [], None
-    for i, step in enumerate(dod.get("setup") or []):
+    results, setup_failed = [], refresh_data(root, ev / "_refresh.log")
+    for i, step in enumerate([] if setup_failed else (dod.get("setup") or [])):
         code = run_setup_step(step, root, ev / f"_setup-{i + 1}.log")
         if code != 0:
             setup_failed = f"setup step {i + 1} failed (exit {code}, after one retry): {step['run']}"
@@ -477,6 +495,9 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
     # it in every fix round (and in the red run before the code) cost the most time of any step (process review
     # 2026-11-18, section 5.4).
     own_green = all(r["status"] in ("pass", "manual", "superseded") for r in results)
+    if regression_on and own_green and approved_slices(root, sdir):
+        # the earlier slices start from the clean data too, not from what this slice's items left behind
+        setup_failed = refresh_data(root, ev / "_refresh-regression.log") or setup_failed
     regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on and own_green else []
     skipped = None if not regression_on or own_green else "this slice's own items are not all green yet"
 

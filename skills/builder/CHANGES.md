@@ -1,5 +1,11 @@
 # builder skill: changes
 
+## 2026-11-19: refresh the data to a clean state before testing (never wiped)
+- `scripts/check.py`: with a persistent environment and a `refreshData` command in `.elixa/builder.json`, the command
+  runs before each round's setup and again before regression (when there are approved slices), retried once; a
+  failure blocks the round before setup. For Promo Engine v3 the command restores the newest approved slice's
+  database snapshot (Elixa scripts/env_snapshot.py refresh). Tested on a scratch repository.
+
 ## 2026-11-19: one persistent environment; a failed setup step is retried once
 - `scripts/check.py`: with `"environment": "persistent"` in the code folder's `.elixa/builder.json` (Bharath: "one
   single environment, live all the time"), no round tears the stack down (not before, not after, not between earlier
