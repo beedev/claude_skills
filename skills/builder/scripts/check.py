@@ -212,6 +212,7 @@ def batch_pass(root: Path, ev: Path, prev: Path, pdod: dict, ptampered: set, sup
 
 PERSISTENT = False   # set in main() from the code folder's .elixa/builder.json "environment": "persistent"
 REFRESH = None       # set in main(): .elixa/builder.json "refreshData", a command bringing the data to a clean state
+SPRINT_NO_REGRESSION = False   # set in main(): BUILDER_REGRESSION=off (not the last slice of its sprint)
 DEFERRED = False     # set in main(): .elixa/builder.json "regression": "deferred" (regression put off by the person)
 
 
@@ -406,7 +407,11 @@ def main() -> None:
     # "regression": "deferred": the person put the regression of earlier slices off to one later full run (Bharath,
     # 2026-11-19, Promo Engine v3 ADR-021); the results say so, so no report can read it as "nothing broke"
     DEFERRED = profile.get("regression") == "deferred"
-    if DEFERRED:
+    # a sprint of several slices runs the regression once, on its last slice; the loop says so per launch
+    # (BUILDER_REGRESSION=off, Elixa scripts/build_slices.py, 2026-11-19)
+    global SPRINT_NO_REGRESSION
+    SPRINT_NO_REGRESSION = os.environ.get("BUILDER_REGRESSION") == "off"
+    if DEFERRED or SPRINT_NO_REGRESSION:
         regression_on = False
     fp = fingerprint(root, sdir)
     fp = fp and (fp if regression_on else fp + "-no-regression")   # a round without regression never stands for one with it
@@ -507,7 +512,8 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
         setup_failed = refresh_data(root, ev / "_refresh-regression.log") or setup_failed
     regression = run_regression(root, sdir, ev, dod, setup_failed) if regression_on and own_green else []
     skipped = (("deferred by the person to one later full run (.elixa/builder.json \"regression\": \"deferred\")"
-                if DEFERRED else None) if not regression_on else
+                if DEFERRED else "the sprint runs the regression once, on its last slice" if SPRINT_NO_REGRESSION
+                else None) if not regression_on else
                (None if own_green else "this slice's own items are not all green yet"))
 
     if not PERSISTENT:                 # the one environment stays live after the round (Bharath, 2026-11-19)
