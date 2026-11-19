@@ -158,6 +158,14 @@ round, no fix round, no report, no slice gate. Then write `epics/<slice>/built.j
 note: "built; validation deferred"}`, commit "<slice>: built (validation deferred)", sync, send one notification
 (kind report) and stop. A later run of the same slice without `build-only` resumes at step 5 (verify and fix).
 
+**`phased` in the request** (token review, 2026-11-19: the orchestrator read 17 percent of all tokens, because one
+session lived for hours and re-sent its whole history every turn). End the session after each phase and let the loop
+start a fresh one, which resumes from the files (step 0's resume rules): after step 2 (the DoD gate decided), after
+step 3 (tests frozen), after every 3 stories of step 4 (each committed, reviewed and synced), and after each verify
+round with its fixes (step 5, or a sprint round). Before ending: commit, sync, make sure nothing runs in the
+background, and end with the line `PHASE DONE: <the next step>`. Never end a phase in the middle of a story or a
+round.
+
 **`po-decides` in the request** (only with auto-approve; the person handed these to the Product Owner, Bharath
 2026-11-18: "Dont wait for my amendment decisions"). The Product Owner agent decides every amendment and manual item
 on the person's behalf instead of stopping, and the build goes on:
