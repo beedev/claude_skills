@@ -1,5 +1,10 @@
 # builder skill: changes
 
+## 2026-11-19: every story's Tech Lead review is written, and checked for
+- SKILL.md: the review goes to `epics/<slice>/reviews/<story>.md` always ("No findings." when none); before verify
+  (and before built.json) every brief must have a review. Why: SL-06, SL-09, SL-11 left no review files; SL-03 group D
+  and three SL-05 stories were never reviewed (each group's review was committed with the next group's build).
+
 ## 2026-11-19: the run reports to Elixa after every story
 - SKILL.md step 4: after each story's commit, elixa_sync.py runs, so the Build view's "last heard from the run" stays
   current during long builds (build-only runs have no check rounds to report from).

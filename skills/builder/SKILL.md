@@ -138,7 +138,12 @@ as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>":
 - tests and conformance → `qa`: the tests, written from the spec before any code, then frozen.
 - build-story and fix → `dev`: builds from the spec; what the spec leaves open goes to the Product Owner.
 - after each story is built, before its commit, a `tech-lead` agent reviews the change against the story spec and the
-  standards (`git diff` of the story); what deviates goes to a `dev` fix agent, once, then is reported as it is.
+  standards and WRITES the review to `epics/<slice>/reviews/<story or group>.md`, named like its brief, always: with
+  its findings, or the line "No findings." when there are none (2026-11-19: from SL-06 on reviews were done but not
+  written, and SL-03 group D was never reviewed: an unwritten review cannot be told from a skipped one). Before step 5
+  (and before `built.json` in build-only), every brief must have its review: list `briefs/` against `reviews/` and
+  review any story that lacks one first. Then, as before:
+    standards (`git diff` of the story); what deviates goes to a `dev` fix agent, once, then is reported as it is.
 - anything about the pipeline, environments, deployment or monitoring (a DoD item of kind deploy or ops) → `devops`
   when the team has one, else `dev`. Exceptions
 (an amendment, a manual item) go to the Product Owner first: an agent with the `product-owner` JD and the planner's
