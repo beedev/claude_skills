@@ -142,8 +142,8 @@ as "YOUR JOB DESCRIPTION (wear this hat for all of this work): <jd>":
   its findings, or the line "No findings." when there are none (2026-11-19: from SL-06 on reviews were done but not
   written, and SL-03 group D was never reviewed: an unwritten review cannot be told from a skipped one). Before step 5
   (and before `built.json` in build-only), every brief must have its review: list `briefs/` against `reviews/` and
-  review any story that lacks one first. Then, as before:
-    standards (`git diff` of the story); what deviates goes to a `dev` fix agent, once, then is reported as it is.
+  review any story that lacks one first. The review reads the story's `git diff`; what deviates goes to a `dev` fix
+  agent, once, then is reported as it is.
 - anything about the pipeline, environments, deployment or monitoring (a DoD item of kind deploy or ops) → `devops`
   when the team has one, else `dev`. Exceptions
 (an amendment, a manual item) go to the Product Owner first: an agent with the `product-owner` JD and the planner's
