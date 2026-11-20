@@ -214,6 +214,22 @@ PERSISTENT = False   # set in main() from the code folder's .elixa/builder.json 
 REFRESH = None       # set in main(): .elixa/builder.json "refreshData", a command bringing the data to a clean state
 SPRINT_NO_REGRESSION = False   # set in main(): BUILDER_REGRESSION=off (not the last slice of its sprint)
 DEFERRED = False     # set in main(): .elixa/builder.json "regression": "deferred" (regression put off by the person)
+AFTER_ROUND = None   # set in main(): .elixa/builder.json "afterRound", a command run at the end of every round
+
+
+def after_round(root: Path, log: Path) -> dict | None:
+    """Run the build's afterRound command at the end of a round, in persistent mode too (Bharath, 2026-11-20, Promo
+    Engine v3 F-37: the frozen demo scripts leave engine-only test promotions live; a cleanup after each round removes
+    them without editing a frozen file). Its output goes to the round's evidence log; a failure is recorded, never
+    fatal: the round's result is the checks', not the cleanup's.
+
+    root: the code folder (the command runs there). log: the evidence file.
+    @return {exit, log} for results.json, or None when no afterRound is configured
+    """
+    if not AFTER_ROUND:
+        return None
+    code, took, _ = run(AFTER_ROUND, root, 900, log)
+    return {"exit": code, "seconds": took, "log": str(log.relative_to(root))}
 
 
 def refresh_data(root: Path, log: Path) -> str | None:
@@ -397,13 +413,14 @@ def main() -> None:
     root = Path.cwd()
     sdir = (root / args[0]).resolve()
     regression_on = "--no-regression" not in sys.argv
-    global PERSISTENT, REFRESH, DEFERRED
+    global PERSISTENT, REFRESH, DEFERRED, AFTER_ROUND
     PERSISTENT = persistent_environment(root)
     try:
         profile = json.loads((root / ".elixa" / "builder.json").read_text())
     except (OSError, ValueError):
         profile = {}
     REFRESH = profile.get("refreshData") or None
+    AFTER_ROUND = profile.get("afterRound") or None
     # "regression": "deferred": the person put the regression of earlier slices off to one later full run (Bharath,
     # 2026-11-19, Promo Engine v3 ADR-021); the results say so, so no report can read it as "nothing broke"
     DEFERRED = profile.get("regression") == "deferred"
@@ -519,6 +536,8 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
     if not PERSISTENT:                 # the one environment stays live after the round (Bharath, 2026-11-19)
         for i, step in enumerate(dod.get("teardown") or []):
             run(step["run"], root / step.get("cwd", "."), int(step.get("timeoutSec", 300)), ev / f"_teardown-{i + 1}.log")
+    # the build's own end-of-round step (afterRound), persistent or not; never changes the round's result
+    ended = after_round(root, ev / "_after-round.log")
 
     counts: dict = {}
     for r in results:
@@ -531,11 +550,14 @@ def run_round(root: Path, sdir: Path, dod: dict, tampered: set, ev: Path, regres
            "counts": counts, "setup_failed": setup_failed, "tampered": sorted(tampered), "items": results,
            "regression": regression, "regression_counts": reg_counts, "regression_skipped": skipped,
            "fingerprint": fp}
+    if ended is not None:
+        out["after_round"] = ended
     (sdir / "results.json").write_text(json.dumps(out, indent=1))
     (sdir / f"results-{out['round']:02d}.json").write_text(json.dumps(out, indent=1))
     automated_ok = all(r["status"] in ("pass", "manual", "superseded") for r in results + regression)
     print(json.dumps({"round": out["round"], "counts": counts, "regression_counts": reg_counts,
                       **({"regression_skipped": skipped} if skipped else {}),
+                      **({"after_round_failed": ended} if ended and ended["exit"] != 0 else {}),
                       "setup_failed": setup_failed, "all_automated_pass": automated_ok}))
     if not automated_ok:
         raise SystemExit(1)

@@ -1,5 +1,17 @@
 # builder skill: changes
 
+## 2026-11-20: an optional end-of-round command (afterRound)
+- `scripts/check.py`: a new optional `.elixa/builder.json` key `"afterRound": "<shell command>"`, run from the code
+  folder at the end of every round (persistent mode too, after any teardown), next to `refreshData` at the start.
+  Output to `evidence/_after-round.log`; results.json gets `after_round: {exit, seconds, log}`; a non-zero exit is
+  printed as `after_round_failed` and never fails the round. Not set: nothing changes.
+- Why (Bharath approved, 2026-11-20, Promo Engine v3 F-37): the frozen Python demos hand engine-only test promotions
+  to the pricing engine and leave them live; the frozen files cannot change, so the build cleans up after each round.
+- `SKILL.md`: the optional builder.json keys (environment, refreshData, afterRound, regression) are now listed in
+  "Files".
+- Tested on a scratch code folder: afterRound failing (exit 3: logged, round passes, exit 0), not set (no log, no
+  key), and in a non-persistent profile (runs).
+
 ## 2026-11-19: dod.md is a descriptive document for a person; dod.json stays the builder's
 - `prompts/dod.md`: dod.md in SEDFP with ten sections (what and why, the user's view, API, data, frontend, security
   and limits, quality and engineering, open questions, sources, appendix of items); a silent level says "nothing

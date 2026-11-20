@@ -79,6 +79,18 @@ people decided in Elixa's Build view. If the sync fails, say so in your final me
 `<slice>/dod.json` + `dod.md` · `<slice>/frozen.json` · `<slice>/results.json`, `results-NN.json`, `evidence/` ·
 `<slice>/amendments.md` · `<slice>/gates.json` · `<slice>/report.md`.
 
+Optional keys of `.elixa/builder.json` that check.py reads (none set means the default behaviour):
+- `"environment": "persistent"`: one environment stays live; no round tears it down, each round's setup applies the
+  current code to it, and a failing setup step is retried once.
+- `"refreshData": "<shell command>"`: with a persistent environment, run at the START of each round (before setup)
+  and again before regression, retried once; a failure blocks the round.
+- `"afterRound": "<shell command>"`: run from the code folder at the END of every round (persistent or not, after
+  any teardown), for example a cleanup of test data the frozen tests leave behind. Its output goes to
+  `evidence/_after-round.log` and results.json records `after_round: {exit, seconds, log}`; a failure is recorded
+  (and printed as `after_round_failed`), never fatal: the round's result stays the checks'. A round reused because
+  nothing changed runs nothing, so it does not run either.
+- `"regression": "deferred"`: the regression of earlier slices is put off by the person to one later full run.
+
 `dod.json`: `{slice, title, planningCommit, setup: [{run, cwd?, timeoutSec?}], teardown: [...], howToRun: [cmd],
 supersedes: [{slice: "SL-01", item: "DOD-01", by: "DOD-12", reason}],
 design: {planning, planningCommit, madeAt, sources: [{source, path, fingerprint, applies: [ids], none_because}],
