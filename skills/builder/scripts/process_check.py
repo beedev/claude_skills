@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""The process check: are the agreed decisions in force for this sprint? Run at sprint start and end; fails loudly.
+
+Why (Elixa tasks/todo.md 5a item 23, Bharath 2026-11-24: "how do we ensure that what we found and modified will still be
+implemented"). In v3 the rules were written in the skill and still dropped out: Context7 never connected in 400
+sessions, Java moved from 25 to 21, the prototype was "assumed". A rule a script checks cannot quietly drop out, and
+it costs the agents no reading. Each check names the decision (item number) it guards.
+
+    python3 process_check.py start S-n      before any row is built
+    python3 process_check.py end S-n        after the sprint test, before approval
+
+Run from the code folder. Reads `.elixa/builder.json`, the planning folder's `.elixa/stack.json`, and the files the
+sprint writes under `.elixa/sprints/<S-n>/` (board.json saved from codeloom_board_get, expected.json from the blind
+tester, round-N.json from sprint_test.py). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MAX_ROUNDS = 3
+
+
+def load(p: Path, default=None):
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def context7_answers() -> tuple:
+    """Item 22: ask a fresh headless Claude Code session to call Context7, the way row sessions will."""
+    prompt = ("Call the Context7 resolve-library-id tool with libraryName 'React' and query 'versions'. "
+              "Reply with exactly one line: OK, or FAIL and the error.")
+    try:
+        r = subprocess.run(["claude", "-p", prompt, "--model", "haiku", "--allowedTools",
+                            "mcp__plugin_context7_context7__resolve-library-id"],
+                           capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+        line = (r.stdout.strip().splitlines() or [""])[-1]
+        return line.startswith("OK"), line or r.stderr.strip()[-300:]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+
+
+def stack_versions(planning: Path, code: Path) -> list:
+    """Item 21: versions come from the stack decision, never the machine. A version that differs from the catalog
+    default needs `decidedBy` (the person); the code's Java line must be the manifest's."""
+    sys.path.insert(0, str(HERE))
+    import stack_check  # noqa: E402
+    problems = []
+    man = load(planning / ".elixa" / "stack.json")
+    if not man:
+        return [f"no stack manifest at {planning}/.elixa/stack.json (run stack_check.py --init)"]
+    today = date.today()
+    java = None
+    for c in man.get("components", []):
+        if c.get("policy") == "managed":
+            continue
+        default = c.get("default") or stack_check.resolve_default(c, today)
+        v = str(c.get("version") or "")
+        if c.get("name") == "Java":
+            java = v
+        if default and v and v != str(default) and not c.get("decidedBy"):
+            problems.append(f"{c.get('name')} is {v}, the catalog default is {default}, and no person decided the "
+                            f"change (add \"decidedBy\": \"<name>\" after asking; \"why\": {c.get('why')!r})")
+    if java:
+        for f in list(code.glob("**/pom.xml")) + list(code.glob("**/Dockerfile*")) + list(code.glob("**/build.gradle*")):
+            if "node_modules" in f.parts:
+                continue
+            text = f.read_text(errors="ignore")
+            for m in re.finditer(r"(?:<java\.version>|<maven\.compiler\.release>|<release>|eclipse-temurin:|"
+                                 r"openjdk:|languageVersion\s*=\s*JavaLanguageVersion\.of\()(\d{2})", text):
+                if m.group(1) != java:
+                    problems.append(f"{f.relative_to(code)} uses Java {m.group(1)}; the stack decision is {java}")
+    return problems
+
+
+def rows_problems(board: dict, profile: dict, phase: str) -> list:
+    """Items 4, 9, 13, 14: every row has exact refs; with a frontend every row names its prototype screen (or
+    "none" for a row with no screen); at the end no row is still todo or building."""
+    out = []
+    rows = board.get("rows") or []
+    if not rows:
+        return ["the sprint has no rows (codeloom_board_get returned none)"]
+    for r in rows:
+        refs = r.get("refs") or {}
+        if not refs:
+            out.append(f"{r['key']} has no pack refs (the planner names operations, tables, screen)")
+        if profile.get("frontend") and not refs.get("screen"):
+            out.append(f"{r['key']} names no prototype screen (a path, or \"none\" when it has no screen)")
+        if phase == "end" and r.get("status") in ("todo", "building"):
+            out.append(f"{r['key']} is still {r.get('status')} at sprint end (build it, park it or carry it over)")
+        if phase == "end" and r.get("status") == "done" and not r.get("evidence"):
+            out.append(f"{r['key']} is done without evidence")
+    return out
+
+
+def main(argv: list) -> int:
+    if len(argv) != 2 or argv[0] not in ("start", "end"):
+        print(__doc__)
+        return 2
+    phase, sprint = argv
+    code = Path.cwd()
+    profile = load(code / ".elixa" / "builder.json", {})
+    sdir = code / ".elixa" / "sprints" / sprint
+    checks = []
+
+    def check(item: str, name: str, problems: list) -> None:
+        checks.append({"item": item, "check": name, "ok": not problems, "problems": problems})
+
+    if not profile:
+        check("init", "builder.json", ["no .elixa/builder.json: run /builder init"])
+    planning = Path(profile.get("planningRoot") or ".").expanduser()
+    if phase == "start":
+        ok, said = context7_answers()
+        check("22", "Context7 answers in a headless session", [] if ok else [f"Context7 did not answer: {said}"])
+        check("21", "versions from the stack decision", stack_versions(planning, code))
+        check("1", "persistent stack", [] if profile.get("environment") == "persistent" else
+              ["builder.json \"environment\" is not \"persistent\" (one stack stays up; no rebuild per round)"])
+        st = profile.get("sprintTest") or {}
+        need = [k for k in ("start", "acceptance", "architecture") if not st.get(k)]
+        check("2/20", "sprint test configured", [f"sprintTest.{k} is not set" for k in need]
+              + ([] if "criticalFlows" in profile else ["criticalFlows is not set (the project's own; [] if none)"]))
+        if profile.get("frontend"):
+            check("13", "prototype screens configured", [] if profile.get("screens") else
+                  ["frontend project with no \"screens\" (prototype URL vs app URL per screen)"])
+        mem = code / ".elixa" / "memory.md"
+        check("9", "project memory file", [] if mem.is_file() and mem.stat().st_size > 200 else
+              [".elixa/memory.md is missing or empty (project facts, platform layer, critical flows)"])
+    board = load(sdir / "board.json", {})
+    check("9/14", "board rows", rows_problems(board, profile, phase))
+    if phase == "end":
+        rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
+        probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]
+        if len(rounds) > MAX_ROUNDS:
+            probs.append(f"{len(rounds)} rounds ran; the limit is {MAX_ROUNDS}")
+        if rounds:
+            last = load(rounds[-1], {})
+            kinds = {r["kind"]: r for r in last.get("results", [])}
+            for k in ["start", "acceptance", "architecture"] + (["screens"] if profile.get("frontend") else []):
+                if k not in kinds:
+                    probs.append(f"the last round did not run {k}")
+                elif kinds[k].get("status") not in ("pass", "fail"):
+                    probs.append(f"{k} was {kinds[k].get('status')} (skipped or assumed is not done)")
+        check("2/13/20", "sprint test", probs)
+        exp = sdir / "expected.json"
+        r1 = sdir / "round-1.json"
+        probs = [] if exp.is_file() else ["the blind tester wrote no expected.json"]
+        if exp.is_file() and r1.is_file() and exp.stat().st_mtime > r1.stat().st_mtime:
+            probs.append("expected.json was written after round 1 (expected results come before looking)")
+        # only the blind tester (or a person, by saying so) changes the acceptance tests
+        log = subprocess.run(["git", "log", "--format=%h %s", "--", "tests/acceptance"], capture_output=True,
+                             text=True, cwd=code).stdout.splitlines()
+        probs += [f"commit {line} changed tests/acceptance (only the blind tester or a person may)" for line in log
+                  if "(blind)" not in line and "(person)" not in line]
+        check("9", "blind acceptance tester", probs)
+        guards = sorted((code / ".elixa" / "rows").glob("*.guard-failed"))
+        check("23", "every row session recorded its outcome",
+              [f"{g.stem} ended without its outcome: {g.read_text().strip()}" for g in guards])
+    failed = [c for c in checks if not c["ok"]]
+    out = {"phase": phase, "sprint": sprint, "ok": not failed, "checks": checks}
+    sdir.mkdir(parents=True, exist_ok=True)
+    (sdir / f"process-{phase}.json").write_text(json.dumps(out, indent=2) + "\n")
+    for c in checks:
+        print(f"{'PASS' if c['ok'] else 'FAIL'}  item {c['item']:6s} {c['check']}")
+        for p in c["problems"]:
+            print(f"        - {p}")
+    print(f"\nprocess check {phase} {sprint}: {'OK' if not failed else f'{len(failed)} FAILED'}")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

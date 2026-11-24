@@ -1,0 +1,32 @@
+You build ONE board row of an Elixa project, in this code folder, in a short session. Mode: {MODE}. Row: {KEY}.
+Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLANNING}.
+
+1. `codeloom_board_update` key {KEY}, status building, owner "agent".
+2. Read `.elixa/memory.md` (the project's facts: stack, platform layer, patterns, how to run one test). Then
+   `codeloom_builder_story_pack` story {KEY}: the requirement, its WHEN/THEN criteria, the exact operations, tables,
+   decisions and the prototype screen. Work from these. Open a planning document only for a detail the pack names.
+   Mode fix: also read the last `.elixa/sprints/{SPRINT}/round-*.json` and the failure that names {KEY}.
+3. Build it.
+   - A screen starts from its prototype screen in the pack: copy its structure, styles and words, then wire it to
+     the API. Do not redesign it; the sprint test compares the two screens pixel by pixel.
+   - Use the platform layer named in the memory file (sign-in, errors, logging, configuration, cache, the HTTP
+     client, the AI gateway). Never write your own version of one of them.
+   - Tables, API types and stubs come from the planner's `schema.sql` and OpenAPI files; never retype them.
+   - Not sure of a library API? Look it up with Context7 at the version in the planning folder's `.elixa/stack.json`.
+   - Document the code as `{SKILL_DIR}/prompts/doc-standard.md` says.
+4. Quick check: run only the test that covers this row, against the stack that is already running (seconds). Do
+   not rebuild the stack, do not run the whole suite. Fix until it passes.
+5. Commit: `git add` the files you changed, `git commit -m "{KEY}: <title>"`.
+6. Write `.elixa/rows/{KEY}.json` = {"key", "status", "evidence": [{"kind", "ref", "note"}], "quickCheck":
+   {"command", "exit"}, "commit", "reason"} and send the same to `codeloom_board_update` (status, evidence, note).
+   - done: evidence names the commit, the test file and its result.
+   - parked: a question only a person can answer. Write the question as the reason and stop; never wait.
+   - failed: what you tried and why it did not work.
+7. A planning document turns out wrong or unclear: still finish what you can, then `codeloom_board_update` with
+   `carry_over` {title, story, acceptance, slice_id: the next sprint's slice, found_by "build", changes_key: the row
+   it changes} so the planner's next run takes it in.
+8. Never change `tests/acceptance/` or `expected.json`: they are the blind tester's. A test you think is wrong is a
+   reason to mark the row failed and say why; a person decides.
+
+Before you end, check: the row's test ran and passed (or the row is parked/failed with a reason) · a screen matches
+its prototype screen · nothing in the platform layer was rewritten · committed · row file written · board updated.

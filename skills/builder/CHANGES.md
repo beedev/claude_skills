@@ -133,3 +133,14 @@
   (runs every DoD check, own process group, output to files, frozen-test tamper detection, results history),
   freeze.py, report.py (report from results, failures first). Design: Elixa docs/planner/BUILDER-DESIGN.md.
 - Self-tested on a throwaway slice: pass, fail, manual and a tampered frozen test are each reported correctly.
+
+## 2026-11-24 — replaced by the thin, board-driven builder
+
+Elixa tasks/todo.md 5a items 1-23; the decision table is Elixa `docs/planner/BUILD-MODEL-2026-11-24.md`. The slice flow
+(ready check, DoD and its review, frozen tests by a separate agent, amendments, Tech Lead briefs and reviews, PO agent,
+check.py rounds that rebuilt the stack) is removed; it stays in git history. New: SKILL.md (about 100 lines, the order of
+work only), prompts build-row.md and blind-tester.md, scripts process_check.py, sprint_test.py, screen_check.py
+(pixels plus the prototype's main colours), run_session.py (one fresh claude -p session per row, harness permissions),
+hooks/row_guard.py (Stop hook: a row session ends only with its outcome written). stack_check.py keeps each component's
+`default`, so a changed version needs a person's `decidedBy`. Kept: doc_check.py, eng_check.py, stack_check.py,
+doc-standard.md, stacks/, reference/.

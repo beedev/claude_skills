@@ -229,6 +229,10 @@ then approve the team: planning starts after that."
      records and state, wherever `.elixa/planner.json` puts them) then
      `git commit -m "Planner run <run key>: <made deliverables>"`. The builder records the planning commit each slice
      is built from, so an uncommitted run would be invisible to it (found 2026-11-15, run 2026-11-15). Never push.
+   - **Board references** (2026-11-24, Elixa tasks/todo.md 5a item 14), when the run ended `done`: one agent with
+     `SKILL_DIR/prompts/board-refs.md` (fill {PROJECT_ID} and {RUN_KEY}) gives every board row its exact references
+     (operations, tables, prototype screen, document sections), so the builder fetches a row's context instead of
+     searching. It changes no document.
 5. Tell the person (a notification, kind report) what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
    from the same `results`.
 

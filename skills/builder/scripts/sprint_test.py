@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""One round of the sprint test, against the stack that stays up. At most 3 rounds per sprint.
+
+Why (Elixa tasks/todo.md 5a items 1 and 2, Bharath 2026-11-24): "Our testing should be once per sprint ... max of 3
+rounds ... a little bit of regression and full feature of the current sprint". v3 ran 72 verify rounds, each
+rebuilding the stack from zero (221 `compose up --build`), 42 of them after round 3, chasing one to four items.
+
+    python3 sprint_test.py S-n            run the next round (refuses a fourth: carry the failures over instead)
+
+Run from the code folder. The commands are the project's own, in `.elixa/builder.json` "sprintTest":
+  start         the stack is up and answers (a health call); a failure here is a blocker and stops the round
+  architecture  the architecture rules as tests (item 20: ArchUnit, dependency-cruiser or the stack's equivalent)
+  acceptance    the blind tester's tests for this sprint's rows (SPRINT is set in the environment)
+  regression    the project's critical flows plus the earlier rows blast_radius reaches (from regression.txt)
+  unit          the developers' own tests
+and, with "screens" in builder.json, the prototype comparison (screen_check.py). Optional "refreshData" runs first.
+Nothing is rebuilt from zero here. Each result keeps its exit code, seconds and the last 60 lines of its log; the
+failures are listed worst harm first (start, architecture, acceptance, regression, screens, unit).
+Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
+3 the round limit is reached.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MAX_ROUNDS = 3
+ORDER = ["start", "architecture", "acceptance", "regression", "screens", "unit"]
+
+
+def run(kind: str, cmd: str, sdir: Path, n: int, env: dict, timeout: int) -> dict:
+    log = sdir / "evidence" / f"round-{n}-{kind}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout, env=env)
+        out, code = (r.stdout or "") + (r.stderr or ""), r.returncode
+    except subprocess.TimeoutExpired as e:
+        out, code = f"{e.stdout or ''}{e.stderr or ''}\nTIMED OUT after {timeout}s", 124
+    log.write_text(out)
+    return {"kind": kind, "command": cmd, "status": "pass" if code == 0 else "fail", "exit": code,
+            "seconds": round(time.time() - t0, 1), "log": str(log), "tail": "\n".join(out.splitlines()[-60:])}
+
+
+def main(argv: list) -> int:
+    if len(argv) != 1:
+        print(__doc__)
+        return 2
+    sprint = argv[0]
+    code = Path.cwd()
+    profile = json.loads((code / ".elixa" / "builder.json").read_text())
+    st = profile.get("sprintTest") or {}
+    sdir = code / ".elixa" / "sprints" / sprint
+    sdir.mkdir(parents=True, exist_ok=True)
+    n = len(list(sdir.glob("round-*.json"))) + 1
+    if n > MAX_ROUNDS:
+        print(f"Round limit reached ({MAX_ROUNDS}). What still fails becomes rows at the top of the next sprint "
+              f"(codeloom_board_update carry_over, with the evidence of round-{MAX_ROUNDS}.json); a blocker means the "
+              f"sprint is not approved.")
+        return 3
+    env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir)}
+    reg = sdir / "regression.txt"
+    if reg.is_file():
+        env["REGRESSION_LIST"] = str(reg)
+    timeout = int(st.get("timeoutSec", 1800))
+    results = []
+    if profile.get("refreshData"):
+        results.append(run("refresh", profile["refreshData"], sdir, n, env, timeout))
+    for kind in ORDER:
+        if kind == "screens":
+            if profile.get("screens"):
+                results.append(run("screens", f"{sys.executable} {HERE / 'screen_check.py'} {sprint} {n}", sdir, n, env, timeout))
+            continue
+        if not st.get(kind):
+            if kind in ("start", "acceptance", "architecture"):
+                results.append({"kind": kind, "status": "not-configured", "command": None})
+            continue
+        results.append(run(kind, st[kind], sdir, n, env, timeout))
+        if kind == "start" and results[-1]["status"] != "pass":
+            results[-1]["blocker"] = True
+            break
+    fails = [r for r in results if r["status"] != "pass"]
+    out = {"sprint": sprint, "round": n, "at": datetime.now().isoformat(timespec="seconds"),
+           "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
+           "failures_worst_first": [r["kind"] for r in sorted(fails, key=lambda r: ORDER.index(r["kind"])
+                                                             if r["kind"] in ORDER else 99)]}
+    (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
+    for r in results:
+        print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
+    print(f"\nround {n} of at most {MAX_ROUNDS}: {'PASS' if not fails else 'FAIL: ' + ', '.join(out['failures_worst_first'])}")
+    return 0 if not fails else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

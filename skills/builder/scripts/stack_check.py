@@ -237,6 +237,23 @@ def check(manifest_path: Path) -> dict:
     return {"manifest": str(manifest_path), "checked": today.isoformat(), "result": worst, "components": results}
 
 
+def resolve_default(c: dict, today: date) -> Optional[str]:
+    """The catalog's default version for one component, resolved live (None when no source answers).
+
+    c: a catalog component. today: the date that decides which lines are supported.
+    """
+    if c.get("eol") and c.get("policy") in ("lts", "latest"):
+        lines = cycles(c["eol"]) or []
+        pick = next((l for l in lines if supported(l, today) and (c["policy"] != "lts" or l.get("lts"))), None)
+        if pick:
+            return str(pick.get("cycle")) if c.get("pin") == "line" else str(pick.get("latest") or pick.get("cycle"))
+    if c.get("maven"):
+        return maven_latest(c["maven"])
+    if c.get("npm"):
+        return npm_latest(c["npm"])
+    return None
+
+
 def init(catalog_path: Path, manifest_path: Path) -> dict:
     """Write a manifest from a catalog, resolving each default version live, and return it.
 
@@ -249,20 +266,12 @@ def init(catalog_path: Path, manifest_path: Path) -> dict:
     today = date.today()
     comps = []
     for c in cat["components"]:
-        version, why = c.get("version"), c.get("why", "")
-        if not version and c.get("eol") and c.get("policy") in ("lts", "latest"):
-            lines = cycles(c["eol"]) or []
-            pick = next((l for l in lines if supported(l, today) and (c["policy"] != "lts" or l.get("lts"))), None)
-            if pick:
-                version = str(pick.get("latest") or pick.get("cycle"))
-                if c.get("pin") == "line":
-                    version = str(pick.get("cycle"))
-                why = why or f"catalog default: {c['policy']} line, resolved {today.isoformat()}"
-        if not version and c.get("maven"):
-            version = maven_latest(c["maven"])
-        if not version and c.get("npm"):
-            version = npm_latest(c["npm"])
-        comps.append({**c, "version": version, "why": why})
+        version = c.get("version") or resolve_default(c, today)
+        why = c.get("why", "") or (f"catalog default: {c.get('policy')}, resolved {today.isoformat()}" if version else "")
+        # `default` is kept so a later change of version can be seen (Elixa tasks/todo.md 5a item 21: v3 moved Java
+        # 25 to 21 because 21 was installed, with a "why" line and no question). process_check.py fails a version
+        # that differs from `default` unless the component names the person who decided it (`decidedBy`).
+        comps.append({**c, "version": version, "default": version, "why": why})
     manifest = {"stack": cat.get("stack"), "checked": today.isoformat(), "components": comps}
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
