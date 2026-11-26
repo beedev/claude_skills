@@ -144,3 +144,17 @@ work only), prompts build-row.md and blind-tester.md, scripts process_check.py, 
 hooks/row_guard.py (Stop hook: a row session ends only with its outcome written). stack_check.py keeps each component's
 `default`, so a changed version needs a person's `decidedBy`. Kept: doc_check.py, eng_check.py, stack_check.py,
 doc-standard.md, stacks/, reference/.
+
+## 2026-11-26 — headless sessions start lean: only codeloom and Context7
+
+`scripts/run_session.py`: every row, fix and blind session starts with `--setting-sources project,local
+--disable-slash-commands --strict-mcp-config --mcp-config <codeloom + Context7>` (`lean_args`). The codeloom entry is
+the code folder's own (builder.json "mcp", then `.mcp.json`, then the local entry in `~/.claude.json`); none is a clear
+refusal. Context7 is the plain HTTP server, so its tools are `mcp__context7__*` (was the plugin's name).
+`scripts/process_check.py`: the start probe uses the same `lean_args` and calls Context7 and codeloom, so it proves
+what a row session will have. Why (Bharath, 2026-11-26, after the second-brain post's "keep what loads at start tiny"):
+a row session loaded the person's whole user setup - CLAUDE.md and portrait, 180 skills and commands, the explanatory
+output style, Gmail, Drive, Calendar, Atlassian - and began each call with 35,644 tokens; lean, 24,279 (about 17,700 of
+that is Claude Code's own) and the same probe cost $0.043 instead of $0.114. An unattended row session can no longer
+reach the person's mail. Tested: the refusal with no codeloom entry; the probe answers OK; a real row session under
+`run_session.py` parked its row with a question, the Stop hook ran (`stop_hook_summary`, no errors), no Insight text.

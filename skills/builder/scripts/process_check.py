@@ -34,17 +34,25 @@ def load(p: Path, default=None):
 
 
 def context7_answers() -> tuple:
-    """Item 22: ask a fresh headless Claude Code session to call Context7, the way row sessions will."""
-    prompt = ("Call the Context7 resolve-library-id tool with libraryName 'React' and query 'versions'. "
-              "Reply with exactly one line: OK, or FAIL and the error.")
+    """Item 22: ask a fresh headless Claude Code session to call Context7 and Elixa, started exactly the way row
+    sessions are (run_session.lean_args), so this proves what a row will have."""
+    sys.path.insert(0, str(HERE))
+    import run_session  # noqa: E402
+    prompt = ("Call the Context7 resolve-library-id tool with libraryName 'React' and query 'versions', then the "
+              "codeloom_list_projects tool. Reply with exactly one line: OK, or FAIL and which tool failed and why.")
+    mcp_file = None
     try:
+        lean, mcp_file = run_session.lean_args(Path.cwd())
         r = subprocess.run(["claude", "-p", prompt, "--model", "haiku", "--allowedTools",
-                            "mcp__plugin_context7_context7__resolve-library-id"],
+                            "mcp__context7__resolve-library-id,mcp__codeloom__codeloom_list_projects"] + lean,
                            capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
         line = (r.stdout.strip().splitlines() or [""])[-1]
         return line.startswith("OK"), line or r.stderr.strip()[-300:]
-    except (OSError, subprocess.TimeoutExpired) as e:
+    except (OSError, subprocess.TimeoutExpired, SystemExit) as e:
         return False, str(e)
+    finally:
+        if mcp_file:
+            mcp_file.unlink(missing_ok=True)
 
 
 def stack_versions(planning: Path, code: Path) -> list:

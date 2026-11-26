@@ -22,7 +22,44 @@ from datetime import datetime
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
-ALLOWED = "Bash,Read,Write,Edit,Glob,Grep,ToolSearch,TodoWrite,mcp__codeloom,mcp__plugin_context7_context7"
+ALLOWED = "Bash,Read,Write,Edit,Glob,Grep,ToolSearch,TodoWrite,mcp__codeloom,mcp__context7"
+CONTEXT7 = {"type": "http", "url": "https://mcp.context7.com/mcp"}
+
+
+def codeloom_server(code: Path) -> dict:
+    """The code folder's own `codeloom` MCP entry: builder.json "mcp", then the folder's .mcp.json, then the entry
+    `claude mcp add --scope local` wrote in ~/.claude.json. None when the folder has none."""
+    profile = json.loads((code / ".elixa" / "builder.json").read_text())
+    if (profile.get("mcp") or {}).get("codeloom"):
+        return profile["mcp"]["codeloom"]
+    for f, pick in ((code / ".mcp.json", lambda d: d.get("mcpServers", {})),
+                    (Path.home() / ".claude.json",
+                     lambda d: next((v.get("mcpServers", {}) for p, v in d.get("projects", {}).items()
+                                     if Path(p).resolve() == code.resolve()), {}))):
+        try:
+            found = pick(json.loads(f.read_text())).get("codeloom")
+        except (OSError, ValueError):
+            found = None
+        if found:
+            return found
+    return None
+
+
+def lean_args(code: Path) -> tuple:
+    """What every headless builder session starts with: the code folder's codeloom server and Context7, nothing else.
+    Why (2026-11-26): a session started with the person's whole user setup - their CLAUDE.md and portrait, 180 skills
+    and commands, the explanatory output style, Gmail, Drive and Atlassian - began each call with 35,644 tokens;
+    this way 24,279, and an unattended row session cannot reach the person's mail. Project settings of the code folder
+    still apply, and so does --settings (the hook and the denies). Returns (args, the temporary MCP file)."""
+    cl = codeloom_server(code)
+    if not cl:
+        raise SystemExit(f"no codeloom MCP entry for {code}: run `claude mcp add codeloom --scope local ...` there "
+                         "(see /builder init step 1), or put it under \"mcp\" in .elixa/builder.json")
+    fh = tempfile.NamedTemporaryFile("w", suffix=".mcp.json", delete=False)
+    json.dump({"mcpServers": {"codeloom": cl, "context7": CONTEXT7}}, fh)
+    fh.close()
+    return (["--setting-sources", "project,local", "--disable-slash-commands", "--strict-mcp-config",
+             "--mcp-config", fh.name], Path(fh.name))
 
 
 def main(argv: list) -> int:
@@ -38,7 +75,8 @@ def main(argv: list) -> int:
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
                  "{MODE}": mode, "{PLANNING}": profile.get("planningRoot", ""), "{SKILL_DIR}": str(SKILL)}.items():
         prompt = prompt.replace(k, v)
-    cmd = ["claude", "-p", prompt, "--model", profile.get("rowModel", "sonnet"), "--allowedTools", ALLOWED]
+    lean, mcp_file = lean_args(code)
+    cmd = ["claude", "-p", prompt, "--model", profile.get("rowModel", "sonnet"), "--allowedTools", ALLOWED] + lean
     settings = {}
     if mode == "blind":
         deny = []
@@ -63,6 +101,7 @@ def main(argv: list) -> int:
     with open(log, "w") as out:
         r = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=code)
     Path(fh.name).unlink(missing_ok=True)
+    mcp_file.unlink(missing_ok=True)
     tail = log.read_text().strip().splitlines()[-5:]
     print(f"{mode} {key or sprint}: exit {r.returncode}; log {log}")
     print("\n".join(tail))
