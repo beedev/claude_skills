@@ -80,7 +80,9 @@ no terminal anyone reads. Call `codeloom_notify` with `project_id`, `source` "pl
   input): a `link` there and `done_when` so it closes itself. Pick the check that IS the step you ask for: approving
   the plan is `run_approved` with run_id; approving generated inputs is `input_approved` with `types` naming every one
   you ask about (never `architecture_locked`: locking the foundation is a different act); `architecture_locked` only
-  when you ask for the lock; `no_blocking_questions` for blocking questions. Always give `source_ref` = the run key:
+  when you ask for the lock; `no_blocking_questions` for blocking questions; `team_approved` for setting up or approving
+  the team; `no_architecture_proposals` for deciding prefill proposals. Never send kind action without `done_when`: one
+  stayed open for hours after its step was done (2026-11-27). Always give `source_ref` = the run key:
   a question or action about a run closes by itself once a later run is approved.
 In the terminal print one line per notification: its title and `<elixaUrl><link>`.
 
@@ -105,7 +107,8 @@ answer is made in Elixa itself; when a reply asks for one, send an action notifi
 `codeloom_planner_get_team` (`project_id`). Write its `markdown` to `docs/planning/team.md` (exactly as sent; never by
 hand). Keep the whole answer as `team`: it goes into the workflow's args in EVERY mode (plan, run, review, report,
 redo) as `team`, and its `not_chosen` decides skips. If `approved` is false and this is not `stage setup`, do not plan:
-send a notification (kind action, link `/project/<id>/planner?view=team`, title "Set up the team before planning"),
+send a notification (kind action, link `/project/<id>/planner?view=team`, title "Set up the team before planning",
+done_when `{"check": "team_approved"}`),
 say the same in one line, and stop. (Elixa refuses the run anyway.)
 
 Options (all optional, from the person's words): `stage setup`, `stage requirements` or `stage foundation` (design 17.3: then
@@ -188,7 +191,7 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
    `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
 
 **After a setup stage** (`stage setup`): when its run is done, the notification (kind action, link
-`/project/<id>/planner?view=team`) says: "The Product Owner read the scope and the BA drafted the users. Read them,
+`/project/<id>/planner?view=team`, done_when `{"check": "team_approved"}`) says: "The Product Owner read the scope and the BA drafted the users. Read them,
 then approve the team: planning starts after that."
 
 ## /planner run

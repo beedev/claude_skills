@@ -198,6 +198,10 @@ async function reviewLoop(target, phaseTitle, id) {
       `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) })}`
     const reviewers = [
       () => ag(reviewPrompt(id && OWNER[id], 'you are the senior peer reviewing a colleague\'s work; you did not write it') +
+        // a diagram that does not parse shows "Syntax error" in Elixa, and reads fine as text (2026-11-27): a script checks
+        ` First run: cd ${ROOT} && python3 ${SKILL}/scripts/diagram_check.py <every Markdown file or folder of ${target}>. ` +
+        `Each FAIL line is a blocker issue, key "diagram:<file>:<line>", fix = the parser's message and the cause it names; ` +
+        `CANNOT CHECK is a major issue saying so (never treat it as a pass).` +
         (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
         { label: `review:${target}#${round}`, phase: phaseTitle, schema: REVIEW }),
       ...((id && HANDOFF[id]) || []).filter(r => JDS[r]).map(r => () => ag(
