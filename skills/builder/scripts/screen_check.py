@@ -8,7 +8,10 @@ the only guard was a manual item the Product Owner agent marked "assumed". This 
 
 Reads "screens" in `.elixa/builder.json`: [{"name", "prototype": URL, "app": URL, "maxDiff": 0.10, "mask": [css
 selectors hidden on both before the shot, e.g. dates or ids], "waitMs": 500, "storageState": path to a signed-in
-browser state for the app}] and optional "viewport": [1440, 900]. For each screen: a shot of the prototype and of the
+browser state for the app, "viewport": [w, h] for this screen only, "prototypeSteps" / "appSteps": actions that
+reach a screen inside a flow, e.g. [{"fill": "input", "value": "committee-demo"}, {"clickText": "Open lead form"}]
+(fill, click by selector, clickText, wait), "prototypeState": a saved signed-in state for the prototype}] and
+optional "viewport": [1440, 900] for every screen without its own. For each screen: a shot of the prototype and of the
 app at the same size, a pixel comparison (a pixel differs when a colour channel differs by more than 24), the share of
 differing pixels, the prototype's main colours that the app lacks, and three images (prototype, app, diff) in `.elixa/sprints/<S-n>/screens/` for a person to see.
 A screen passes when its share is at most maxDiff and no main colour of the prototype is missing. A screen that cannot be opened fails. Exit 0 all pass, 1 not.
@@ -27,11 +30,26 @@ from playwright.sync_api import sync_playwright
 TOLERANCE = 24
 
 
-def shot(browser, url: str, path: Path, viewport, mask, wait_ms: int, state=None) -> None:
+def step(page, s: dict) -> None:
+    """One action to reach a screen inside a flow (2026-11-27: a wizard's later steps have no URL of their own).
+    {"fill": selector, "value": text} | {"click": selector} | {"clickText": text} | {"wait": ms}."""
+    if "fill" in s:
+        page.locator(s["fill"]).first.fill(str(s.get("value", "")))
+    elif "click" in s:
+        page.locator(s["click"]).first.click()
+    elif "clickText" in s:
+        page.get_by_text(s["clickText"]).first.click()
+    if "wait" in s or "fill" not in s:
+        page.wait_for_timeout(int(s.get("wait", 600)))
+
+
+def shot(browser, url: str, path: Path, viewport, mask, wait_ms: int, state=None, steps=None) -> None:
     ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]},
                               storage_state=state if state and Path(state).is_file() else None)
     page = ctx.new_page()
     page.goto(url, wait_until="networkidle", timeout=60000)
+    for s in steps or []:
+        step(page, s)
     for sel in mask or []:
         page.add_style_tag(content=f"{sel} {{ visibility: hidden !important; }}")
     page.wait_for_timeout(wait_ms)
@@ -90,8 +108,11 @@ def main(argv: list) -> int:
             name = s["name"].replace("/", "-")
             pa, aa, da = (out_dir / f"r{rnd}-{name}-{k}.png" for k in ("prototype", "app", "diff"))
             try:
-                shot(browser, s["prototype"], pa, viewport, s.get("mask"), s.get("waitMs", 500))
-                shot(browser, s["app"], aa, viewport, s.get("mask"), s.get("waitMs", 500), s.get("storageState"))
+                vp = s.get("viewport") or viewport          # a screen may have its own size (phone and desktop)
+                shot(browser, s["prototype"], pa, vp, s.get("mask"), s.get("waitMs", 500), s.get("prototypeState"),
+                     s.get("prototypeSteps"))
+                shot(browser, s["app"], aa, vp, s.get("mask"), s.get("waitMs", 500), s.get("storageState"),
+                     s.get("appSteps"))
                 share = compare(pa, aa, da)
                 gone = missing_colours(pa, aa)
                 ok = share <= float(s.get("maxDiff", 0.10)) and not gone

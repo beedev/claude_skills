@@ -158,3 +158,12 @@ output style, Gmail, Drive, Calendar, Atlassian - and began each call with 35,64
 that is Claude Code's own) and the same probe cost $0.043 instead of $0.114. An unattended row session can no longer
 reach the person's mail. Tested: the refusal with no codeloom entry; the probe answers OK; a real row session under
 `run_session.py` parked its row with a question, the Stop hook ran (`stop_hook_summary`, no errors), no Insight text.
+
+## 2026-11-27 — screen_check: a viewport per screen, and steps to reach a screen inside a flow
+
+`scripts/screen_check.py`: a screen entry may carry its own `viewport` (so one profile checks phone and desktop), and
+`prototypeSteps` / `appSteps` (fill, click, clickText, wait) that reach a screen with no URL of its own, such as a
+wizard's later steps; `prototypeState` for a signed-in prototype. Why: the CRM App's builder init (overnight test,
+Bharath: "Ensure that prototype is leveraged and a pwa that is mobile ready") found the 390x844 entries and the stepped
+prototype screens could not pass. Tested on the live prototype: the card step at 390x844 against itself 0.0 percent
+(pass), against the previous step 14.1 percent (fail).
