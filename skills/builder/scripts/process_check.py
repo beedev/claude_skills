@@ -11,7 +11,7 @@ it costs the agents no reading. Each check names the decision (item number) it g
 
 Run from the code folder. Reads `.elixa/builder.json`, the planning folder's `.elixa/stack.json`, and the files the
 sprint writes under `.elixa/sprints/<S-n>/` (board.json saved from codeloom_board_get, expected.json from the blind
-tester, round-N.json from sprint_test.py), the planner's feature-design index and, at the end, the layer list
+tester, round-N.json from sprint_test.py), the planner's design index (a design per story) and, at the end, the layer list
 (layer_check.py). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
 """
 from __future__ import annotations
@@ -109,16 +109,24 @@ def rows_problems(board: dict, profile: dict, phase: str) -> list:
     return out
 
 
+def _names_story(md: str, key: str) -> bool:
+    """True when the Markdown has a `##`..`####` heading naming the story (the section the pack cuts out)."""
+    return bool(re.search(rf"^#{{2,4}} .*\b{re.escape(key)}\b", md, re.M))
+
+
 def design_problems(planning: Path, board: dict) -> list:
-    """Item 20 (c): a complex feature (an outside dependency, AI, money, background work, security) is built from the
-    planner's feature design. The planner lists them in docs/deliverables/feature-designs/index.json (an empty list
-    when no feature is complex); every row of a listed story must carry the design in its refs ("design"), or be
-    parked with the question. No index at all means nobody decided which features are complex."""
+    """Item 18 of 5c (2026-11-28), on top of 5a item 20 (c): every row is built from a written design. The planner's
+    feature-designs deliverable writes a design for every story (index.json "stories": one section per story, in one
+    file per epic) and a fuller one for each complex feature ("designs"). A ready row (to do or building, with criteria
+    and no open blocking question) must carry its story's design in refs "design" ("<file>#<story>"), and the section
+    must exist. A change row may instead rely on the design of the story it changes (Elixa's pack falls back to it the
+    same way). A row of a complex feature also carries the feature design in refs "docs". Parked, done and failed rows
+    are not checked. No index at all means nobody designed anything."""
     idx_path = planning / "docs" / "deliverables" / "feature-designs" / "index.json"
     idx = load(idx_path)
     if not isinstance(idx, dict) or not isinstance(idx.get("designs"), list):
-        return [f"no feature-design index at {idx_path} (the planner's feature-designs deliverable; "
-                "{\"designs\": []} when no feature is complex)"]
+        return [f"no design index at {idx_path} (the planner's feature-designs deliverable: a design for every story, "
+                "and {\"designs\": []} when no feature is complex)"]
     out, of_story = [], {}
     for d in idx["designs"]:
         f = d.get("file") or ""
@@ -126,13 +134,36 @@ def design_problems(planning: Path, board: dict) -> list:
             out.append(f"feature design {d.get('id')} names a file that does not exist: {f!r}")
         for s in d.get("stories") or []:
             of_story[s] = d
+    story_file = {e["story"]: e.get("file") or "" for e in idx.get("stories") or []
+                  if isinstance(e, dict) and e.get("story")}
+    texts: dict = {}
+
+    def has_section(rel: str, key: str) -> bool:
+        if rel not in texts:
+            p = planning / rel
+            texts[rel] = p.read_text(errors="replace") if rel and p.is_file() else None
+        return texts[rel] is not None and _names_story(texts[rel], key)
+
     for r in board.get("rows") or []:
-        d = of_story.get(r.get("key")) or of_story.get(r.get("story"))
-        if not d or r.get("status") == "parked":
+        key, target = r.get("key"), r.get("changes")
+        if r.get("status") not in (None, "todo", "building") or r.get("ready") is False:
             continue
-        if (r.get("refs") or {}).get("design") != d.get("file"):
-            out.append(f"{r['key']} belongs to complex feature {d.get('id')} ({d.get('title')}) but its refs do not "
-                       f"name the design {d.get('file')} (planner board-refs), so it is parked until they do")
+        refs = r.get("refs") or {}
+        ref, story = refs.get("design") or "", key
+        if not ref and target and story_file.get(target):
+            ref, story = f"{story_file[target]}#{target}", target
+        if not ref:
+            out.append(f"{key} has no story design (refs \"design\"): run the planner's story designs and board refs "
+                       "(feature-designs deliverable), or park the row with that question")
+            continue
+        rel, _, head = ref.partition("#")
+        if not has_section(rel, head or story):
+            out.append(f"{key}: its design {ref!r} does not exist in the planning folder (no file, or no heading "
+                       f"naming {head or story})")
+        d = of_story.get(key) or of_story.get(target)
+        if d and d.get("file") not in (refs.get("docs") or []) and d.get("file") != rel:
+            out.append(f"{key} belongs to complex feature {d.get('id')} ({d.get('title')}) but its refs \"docs\" do not "
+                       f"name the feature design {d.get('file')} (planner board-refs), so it is parked until they do")
     return out
 
 
@@ -171,7 +202,7 @@ def main(argv: list) -> int:
     board = load(sdir / "board.json", {})
     check("9/14", "board rows", rows_problems(board, profile, phase))
     if phase == "start":
-        check("20", "feature designs reach their rows", design_problems(planning, board))
+        check("18/20", "every ready row has its design", design_problems(planning, board))
     if phase == "end":
         rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]

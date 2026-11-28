@@ -762,8 +762,8 @@
   },
   {
    "id": "feature-designs",
-   "title": "Feature designs for the complex features",
-   "purpose": "For each feature with an outside dependency, AI, money, background work or a security change: the parts and screens, the call order, what goes out and comes back (prompts and schemas), the failure behaviour and the cross-cutting layers it uses, so the builder builds its rows from one design instead of each row deciding alone. index.json lists them; the builder parks a complex row whose design is missing.",
+   "title": "Story designs for every story, and feature designs for the complex features",
+   "purpose": "For every story, a short design by the Architect, one file per epic: the parts and flows that serve it, the accepted decisions it rests on (quoted with ids), its API operations and tables, its risks and threats with their mitigations, the cross-cutting layers it uses, where it goes in the code and how each criterion is tested; made only from the planner's documents, a gap is an open question. For each feature with an outside dependency, AI, money, background work or a security change, also a fuller design: the call order, what goes out and comes back, the failure behaviour. index.json lists both; each board row points to its story's design (refs design), and the builder's start check fails a ready row without one. Checked by scripts/design_check.py.",
    "prompt": "feature-design.md",
    "needs": [
     "requirements-stories"
@@ -777,7 +777,10 @@
     "architecture-review",
     "data-model-generate",
     "api-contracts",
-    "threat-model"
+    "threat-model",
+    "risks",
+    "acceptance-tests",
+    "delivery-plan"
    ],
    "review": "deliverable:feature-designs",
    "outputs": [
@@ -789,7 +792,7 @@
    ],
    "default": true,
    "phase": "architecture",
-   "shortTitle": "Feature designs",
+   "shortTitle": "Story and feature designs",
    "reads": [
     "architecture",
     "data-model",
@@ -798,7 +801,7 @@
     "design-docs"
    ],
    "build": "binding",
-   "buildUse": "the call order, prompts and schemas, failure behaviour and layers of the complex feature a row belongs to (refs design)"
+   "buildUse": "the row's story design (refs design: parts, binding decisions, operations, tables, threats, layers, where the code goes, the tests per criterion) and, for a complex feature, its call order, prompts and schemas and failure behaviour"
   },
   {
    "id": "traceability-register",
@@ -920,7 +923,8 @@
     "traceability-register",
     "architecture-review",
     "architecture-generate",
-    "acceptance-tests"
+    "acceptance-tests",
+    "feature-designs"
    ],
    "review": "deliverable:architecture-overview",
    "outputs": [

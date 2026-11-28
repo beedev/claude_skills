@@ -99,3 +99,27 @@
   that makes each named document is redone with the row's story as the reason. `/planner run` step 2: saving every
   document a row names closes the row in Elixa with the run as its evidence (`document_fixes_closed` in the
   save_outputs answer); the run's report names closed and still-open rows. They never go into the register.
+
+## 2026-11-28: a written design for every story (Elixa todo 5c item 18)
+- Why (Bharath, 2026-11-28): the earlier build's Tech Lead brief "merged arch with the story and provided a complete
+  link"; the thin builder dropped it, and the CRM App's SL-01 shipped smart search without vectors although req.md and
+  ADR-043 say vectors. No written design tied the story to the decision.
+- The `feature-designs` deliverable (same id, folder, index and board refs key; title now "Story designs for every
+  story, and feature designs for the complex features") also writes a **story design for every story**: one file per
+  epic (`SD-<epic>-<name>.md`), one `## <story>` section each, with eight parts: parts and flows, the accepted
+  decisions it rests on (quoted with ids), operations and tables (`- Operations:` / `- Tables:` lines), risks and
+  threats with their mitigations, layers (`- Layers:`), where it goes in the code, how each criterion is tested, open
+  questions. Made only from the planner's documents; a gap is an open question. Complex features keep their fuller
+  FD- design; their stories name it. index.json gains `stories: [{story, file, epic, feature}]`. Still one agent and
+  one review loop: no agent per story.
+- New `scripts/design_check.py`: fails a story with no design or a missing part; a cited ADR, RK, TM, NFR or flow id,
+  part, operation, table or layer that does not exist; a design resting on a superseded or rejected ADR; and an
+  accepted ADR that binds the story (its record names the story, or a flow carrying the story cites it as ADR-nn or
+  D-nn) and is not cited. `--brief <story>` prints the design beside the binding decisions' text, for the writer and
+  for the reviewer's contradiction check. On a copy of the CRM App's documents it fails an SL-01-style DR-013 design
+  (full-text only) for not citing ADR-043, and passes the design that quotes it.
+- review-targets: `deliverable:feature-designs` runs the script (FAIL = blocker) and reads 5 designs against their
+  `--brief` (a design that does what an accepted decision rules out is a blocker). board-refs: refs `design` is now
+  `"<file>#<story>"`, the row's story design (a change row takes the changed story's); the feature design goes in
+  `docs`. catalog: feature-designs comes after risks, acceptance tests and the delivery plan; the architecture
+  overview comes after feature-designs and points each epic slide at its story-design file.
