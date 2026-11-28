@@ -15,7 +15,8 @@ decision needs a person). This file is the order of work. A new rule replaces a 
 
 **The board** is Elixa's: one row per requirement (`codeloom_board_get`, `codeloom_board_update`), with WHEN/THEN
 criteria, exact refs and the prototype screen; `codeloom_builder_story_pack` gives a row its full context. There is
-one version of each requirement. **Talking to people** goes through Elixa notifications (`codeloom_notify`, source
+one version of each requirement. `sprint_test.py` and `process_check.py` send each round and process check to
+Elixa's Build tab themselves (`scripts/elixa_send.py`); never send them by hand. **Talking to people** goes through Elixa notifications (`codeloom_notify`, source
 "builder", `resume_skill` "builder", the code folder absolute): kind **ask** for questions (all at once, with your
 recommendation), **action** for the approval, **report** at the end. In the terminal, one line and the link.
 
