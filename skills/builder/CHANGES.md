@@ -38,6 +38,14 @@
   failing on exactly the thing broken (or passing where it should: a rule `none` with a person, a supplied
   architecture with `layersSource`, a parked complex row).
 
+## 2026-11-28: approving a sprint folds its change rows (Elixa todo 5a item 10)
+- `SKILL.md` step 5: after every row has a decision, call `codeloom_board_update` with `approve_sprint` and the
+  approver's name; Elixa folds each accepted change row into its requirement and records it. A refusal (a row
+  undecided or sent back) goes back to the person.
+- `prompts/build-row.md` step 7: a change row found by the build carries a `delta` (changed / removed / fix / added)
+  so the approval knows what the requirement becomes. No delta means fix: the requirement's text stays.
+- Needs Elixa with `board.approve_sprint` (codeloom commit on `feature/sdlc-planner` line) and a fresh Claude session.
+
 ## 2026-11-20: an optional end-of-round command (afterRound)
 - `scripts/check.py`: a new optional `.elixa/builder.json` key `"afterRound": "<shell command>"`, run from the code
   folder at the end of every round (persistent mode too, after any teardown), next to `refreshData` at the start.

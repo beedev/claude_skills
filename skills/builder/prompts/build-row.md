@@ -28,7 +28,10 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    - failed: what you tried and why it did not work.
 7. A planning document turns out wrong or unclear: still finish what you can, then `codeloom_board_update` with
    `carry_over` {title, story, acceptance, slice_id: the next sprint's slice, found_by "build", changes_key: the row
-   it changes} so the planner's next run takes it in.
+   it changes, delta} so the planner's next run takes it in. The delta says what the requirement becomes when the
+   sprint is approved: {op "changed", acceptance: the full new criteria list, or add_acceptance: the criteria to
+   add, title?, story?}, {op "removed", reason}, or {op "fix"} when the requirement's text is right and only the
+   work is missing (the default). New work that is no requirement yet is {op "added"} with no changes_key.
 8. Never change `tests/acceptance/` or `expected.json`: they are the blind tester's. A test you think is wrong is a
    reason to mark the row failed and say why; a person decides.
 

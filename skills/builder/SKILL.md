@@ -90,6 +90,10 @@ then what the person chose. `SPRINT` below is the key given.
    - `po-decides` or `auto-approve`: only when the process check passed, the last round has no failure and no
      blocker, and nothing was skipped or assumed; record decisions with by_name "PO agent (scripted results)". In
      every other case it goes to the person as above.
+   - Once every row has a decision and none is "changes": `codeloom_board_update` with `approve_sprint` SPRINT and
+     by_name the approver. Elixa folds each accepted change row into its requirement (its delta) and records it, so
+     the board holds one current version. A refusal names the rows still undecided or sent back: those go back to
+     the person; never record a decision to get past it.
    - Then tell the person the scope check is due: re-ingest the code in Elixa and compare it with the sprint's rows
      (implemented / partly / missing / unplanned); gaps become carried-over rows (found_by "scope-check").
    - A **report** notification closes the sprint.
