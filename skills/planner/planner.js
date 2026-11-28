@@ -202,6 +202,11 @@ async function reviewLoop(target, phaseTitle, id) {
         ` First run: cd ${ROOT} && python3 ${SKILL}/scripts/diagram_check.py <every Markdown file or folder of ${target}>. ` +
         `Each FAIL line is a blocker issue, key "diagram:<file>:<line>", fix = the parser's message and the cause it names; ` +
         `CANNOT CHECK is a major issue saying so (never treat it as a pass).` +
+        // Elixa reads a slice's stories only from its "- **Stories:**" line; a plan that said "Every story above"
+        // left all 30 board rows in no slice (CRM App, 2026-11-28): a script reads the plan the way Elixa does
+        (/delivery-plan/.test(target) ? ` Then run: cd ${ROOT} && python3 ${SKILL}/scripts/plan_check.py. ` +
+          `Each FAIL line is a blocker issue, key "plan-slices:<the story or slice it names>", fix = the line it ` +
+          `prints about the "- **Stories:**" line; CANNOT CHECK is a major issue saying so (never treat it as a pass).` : '') +
         (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
         { label: `review:${target}#${round}`, phase: phaseTitle, schema: REVIEW }),
       ...((id && HANDOFF[id]) || []).filter(r => JDS[r]).map(r => () => ag(

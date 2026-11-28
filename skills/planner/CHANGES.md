@@ -32,3 +32,19 @@
 - `/planner status` and `/planner run` find the run with `codeloom_planner_list_runs` (new in Elixa).
 - `scripts/build_register.py`: compares against the committed register (git HEAD) and includes prototype_stories
   (made by run 2026-11-14-3's traceability fix, kept).
+
+## 2026-11-28: the delivery plan's slice lines are a contract with Elixa (Elixa todo 5b item 11, 5c item 4)
+
+- Why: on the CRM App, run 2026-11-28 wrote one slice that said "Every story above" and listed the story ids only
+  under its build steps. Elixa reads a slice's stories only from the `- **Stories:**` line inside its `### SL-nn`
+  section, so all 30 board rows had no slice and `/builder sprint S-1` found nothing.
+- `prompts/delivery-plan.md`: names the three lines Elixa reads (`- **Stories:**`, `- **Needs first:**`,
+  `- **Shown at the end:**`) with an example, and says every register story goes in exactly one slice, also when
+  the plan has only one slice.
+- `scripts/plan_check.py` (new): reads the plan the way Elixa does and fails a register story in no slice or in
+  two, a slice that names a story the register does not hold, and a slice with no readable stories. Exit 0 / 1 /
+  2 (could not run). Its parser copies Elixa's `parse_plan`; Elixa's test `codeloom/tests/test_plan_contract.py`
+  runs both on the same plans, so a change to one side that the other does not follow fails there.
+- `planner.js`: the delivery-plan reviewer runs `plan_check.py` after `diagram_check.py`; each FAIL is a blocker
+  (key `plan-slices:...`), CANNOT CHECK a major. `prompts/review-targets.md`: the delivery-plan type check now says
+  every register story, not every Must story.
