@@ -1,5 +1,23 @@
 # builder skill: changes
 
+## 2026-11-28: the run log follows the sub-sessions (Elixa todo 5c item 25 fix 1, sub-session activity)
+- Why: on the CRM App's SL-05 the Build tab's log was silent for 15 minutes while the blind tester wrote 10 test files
+  and ran them; a sub-session sent one note when it started and nothing until it ended.
+- `scripts/run_session.py`: the session now runs with `--output-format stream-json --verbose` (plain `-p` prints
+  nothing until the end, so there was nothing to follow). Its tool calls become notes on the run's heartbeat
+  (`elixa_run.py check`): sooner on a change of step (at least 15 s apart), otherwise at most one a minute, with the
+  minutes a step has taken ("blind tests: wrote 7 test files", "RQ-043: editing frontend/src/App.tsx",
+  "RQ-043: running test_RQ_043.py (6 min)", "committing", "asking Elixa: get story context"). Under 100 characters;
+  a file path or a program name only, never a command's arguments or a file's contents. Each note is its own
+  `elixa_run.py check` process, one at a time, so a slow or absent Elixa never holds the session up; a Stop (exit 3)
+  then is left to the main session, as before. The session log keeps what it held before (the final answer and
+  stderr), not the event stream.
+- `SKILL.md`: the Now-line paragraph says the scripts send these notes.
+- Tested in scratch with a fake `claude` printing stream events slowly: blind and row runs sent the expected notes at
+  the expected pace (step changes held to the gap, a long test run noted again each minute with its minutes, a second
+  note held while the first is in flight), no secret from a command reached a note, the log held stderr and the final
+  answer, and with an unreachable Elixa the session took its own 12.7 s.
+
 ## 2026-11-28: the run says each step; Stop means "finish this step" (Elixa todo 5c item 25, fixes 1 and 2)
 - Why (Bharath, "today's Elixa screens ... minor modifications"): the Build tab showed a spinner and the launch's
   command, never which row or round a build was on, and its Stop killed the process while a hand run's Stop waited
