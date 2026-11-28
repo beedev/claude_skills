@@ -48,3 +48,19 @@
 - `planner.js`: the delivery-plan reviewer runs `plan_check.py` after `diagram_check.py`; each FAIL is a blocker
   (key `plan-slices:...`), CANNOT CHECK a major. `prompts/review-targets.md`: the delivery-plan type check now says
   every register story, not every Must story.
+
+## 2026-11-28: cross-cutting layers as a list, and feature designs for complex features (Elixa todo 5a item 20)
+- `prompts/architecture-generate.md`: a new section 13 "Cross-cutting layers" (id, needed, part, job, and a rule a
+  test can check), the six common layers always decided, and the same list as `layers` in
+  `architecture-generated/architecture.json`, which the builder's `layer_check.py` reads.
+  `prompts/review-targets.md` architecture-generated check 10 reviews it (blockers `layers-<id>`).
+- New deliverable `feature-designs` (`prompts/feature-design.md`, catalog phase architecture, stage foundation after
+  the threat model): one short design per feature with an outside dependency, AI, money, background work or a
+  security change (parts and screens, call order, what goes out and comes back, failure behaviour, layers used,
+  tests, open questions), and `docs/deliverables/feature-designs/index.json` (designs and the stories judged not
+  complex). Reviewed with the design, zoom-out and implementation-readiness lenses (`planner.js`), and by
+  `review-targets.md` deliverable:feature-designs.
+- `prompts/board-refs.md`: a row of a story in a design gets refs "design" (and the same path in "docs", so the pack
+  carries it); the builder's `process_check start` parks complex rows without it.
+- Why: the builder's rule "no design means the row is parked" had nothing to read; the architecture's layers were
+  prose only (PromoEngine v3).

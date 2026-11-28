@@ -11,7 +11,8 @@ it costs the agents no reading. Each check names the decision (item number) it g
 
 Run from the code folder. Reads `.elixa/builder.json`, the planning folder's `.elixa/stack.json`, and the files the
 sprint writes under `.elixa/sprints/<S-n>/` (board.json saved from codeloom_board_get, expected.json from the blind
-tester, round-N.json from sprint_test.py). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
+tester, round-N.json from sprint_test.py), the planner's feature-design index and, at the end, the layer list
+(layer_check.py). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
 """
 from __future__ import annotations
 
@@ -108,6 +109,33 @@ def rows_problems(board: dict, profile: dict, phase: str) -> list:
     return out
 
 
+def design_problems(planning: Path, board: dict) -> list:
+    """Item 20 (c): a complex feature (an outside dependency, AI, money, background work, security) is built from the
+    planner's feature design. The planner lists them in docs/deliverables/feature-designs/index.json (an empty list
+    when no feature is complex); every row of a listed story must carry the design in its refs ("design"), or be
+    parked with the question. No index at all means nobody decided which features are complex."""
+    idx_path = planning / "docs" / "deliverables" / "feature-designs" / "index.json"
+    idx = load(idx_path)
+    if not isinstance(idx, dict) or not isinstance(idx.get("designs"), list):
+        return [f"no feature-design index at {idx_path} (the planner's feature-designs deliverable; "
+                "{\"designs\": []} when no feature is complex)"]
+    out, of_story = [], {}
+    for d in idx["designs"]:
+        f = d.get("file") or ""
+        if not f or not (planning / f).is_file():
+            out.append(f"feature design {d.get('id')} names a file that does not exist: {f!r}")
+        for s in d.get("stories") or []:
+            of_story[s] = d
+    for r in board.get("rows") or []:
+        d = of_story.get(r.get("key")) or of_story.get(r.get("story"))
+        if not d or r.get("status") == "parked":
+            continue
+        if (r.get("refs") or {}).get("design") != d.get("file"):
+            out.append(f"{r['key']} belongs to complex feature {d.get('id')} ({d.get('title')}) but its refs do not "
+                       f"name the design {d.get('file')} (planner board-refs), so it is parked until they do")
+    return out
+
+
 def main(argv: list) -> int:
     if len(argv) != 2 or argv[0] not in ("start", "end"):
         print(__doc__)
@@ -142,6 +170,8 @@ def main(argv: list) -> int:
               [".elixa/memory.md is missing or empty (project facts, platform layer, critical flows)"])
     board = load(sdir / "board.json", {})
     check("9/14", "board rows", rows_problems(board, profile, phase))
+    if phase == "start":
+        check("20", "feature designs reach their rows", design_problems(planning, board))
     if phase == "end":
         rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]
@@ -167,6 +197,9 @@ def main(argv: list) -> int:
         probs += [f"commit {line} changed tests/acceptance (only the blind tester or a person may)" for line in log
                   if "(blind)" not in line and "(person)" not in line]
         check("9", "blind acceptance tester", probs)
+        sys.path.insert(0, str(HERE))
+        import layer_check  # noqa: E402
+        check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile))
         guards = sorted((code / ".elixa" / "rows").glob("*.guard-failed"))
         check("23", "every row session recorded its outcome",
               [f"{g.stem} ended without its outcome: {g.read_text().strip()}" for g in guards])

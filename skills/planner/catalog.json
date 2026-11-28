@@ -761,6 +761,46 @@
    "buildUse": "the threats (TM-) and mitigations the slice's code must carry"
   },
   {
+   "id": "feature-designs",
+   "title": "Feature designs for the complex features",
+   "purpose": "For each feature with an outside dependency, AI, money, background work or a security change: the parts and screens, the call order, what goes out and comes back (prompts and schemas), the failure behaviour and the cross-cutting layers it uses, so the builder builds its rows from one design instead of each row deciding alone. index.json lists them; the builder parks a complex row whose design is missing.",
+   "prompt": "feature-design.md",
+   "needs": [
+    "requirements-stories"
+   ],
+   "needsAny": [
+    "architecture",
+    "arch-constraints"
+   ],
+   "after": [
+    "architecture-generate",
+    "architecture-review",
+    "data-model-generate",
+    "api-contracts",
+    "threat-model"
+   ],
+   "review": "deliverable:feature-designs",
+   "outputs": [
+    "docs/deliverables/feature-designs/"
+   ],
+   "readers": [
+    "Architect",
+    "Developer"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Feature designs",
+   "reads": [
+    "architecture",
+    "data-model",
+    "prototype",
+    "requirement-documents",
+    "design-docs"
+   ],
+   "build": "binding",
+   "buildUse": "the call order, prompts and schemas, failure behaviour and layers of the complex feature a row belongs to (refs design)"
+  },
+  {
    "id": "traceability-register",
    "title": "Traceability, gaps and the requirements register",
    "purpose": "Every requirement traced to prototype, model and architecture; the register workbook for Sheets.",
@@ -1134,6 +1174,7 @@
    "architecture-review",
    "api-contracts",
    "threat-model",
+   "feature-designs",
    "risks",
    "design-spec",
    "pack"

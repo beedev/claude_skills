@@ -16,6 +16,28 @@
   with Elixa unreachable; each printed one line, exit codes 1, 1, 1 as before; round 4 still refused with exit 3), the
   end process check sent, a hand resend, and `ELIXA_SEND=off`.
 
+## 2026-11-28: cross-cutting layers are checked as code, test and rule (Elixa todo 5a item 20 = 5c item 12)
+- `scripts/layer_check.py` (new): for each cross-cutting layer the architecture lists (the planner's `layers` in
+  `architecture-generated/architecture.json`; for a supplied architecture, builder.json `layers` plus
+  `layersSource`), a needed layer must have (1) code that exists, recorded in builder.json `layers[].where` and named
+  in `.elixa/memory.md`; (2) a test that exists, names the layer's code and is not a rule file; (3) an architecture
+  rule `{file, name}` whose name is in the file and whose file the `sprintTest.architecture` command runs, or
+  `{none, decidedBy}` after asking the person. The six common layers (auth, errors, logging, config, cache,
+  http-client) must each be decided, needed or not needed with why.
+- `scripts/process_check.py`: `end` runs the layer check (item 20); `start` checks that every row of a story in the
+  planner's `docs/deliverables/feature-designs/index.json` names its design in refs "design" (parked rows are let
+  through), that each design file exists, and that the index exists at all (`{"designs": []}` is a valid answer).
+- `SKILL.md` sprint zero: where the layer list comes from, what to build for each layer, how to record it;
+  step 0: complex rows need their design. `prompts/build-row.md`: never go around a layer; a row never adds one;
+  a complex row follows its design.
+- Why (Bharath 2026-11-24, "the layers like caching auth must be taken care of"): in v3 the architecture covered the
+  layers in prose and the code did not follow; the skill's line "each with a test" could be skipped. The CRM App's
+  ArchitectureTest fences the AI gateway and the modules, but nothing fences configuration, logging, errors or
+  outside HTTP calls; this check would ask for each.
+- Tested on scratch fixtures: one passing project (process_check end OK, exit 0) and 19 one-change variants, each
+  failing on exactly the thing broken (or passing where it should: a rule `none` with a person, a supplied
+  architecture with `layersSource`, a parked complex row).
+
 ## 2026-11-20: an optional end-of-round command (afterRound)
 - `scripts/check.py`: a new optional `.elixa/builder.json` key `"afterRound": "<shell command>"`, run from the code
   folder at the end of every round (persistent mode too, after any teardown), next to `refreshData` at the start.
