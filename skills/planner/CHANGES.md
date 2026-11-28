@@ -91,3 +91,11 @@
   review blockers) and `scripts/overview_deck.py` (the Markdown as one self-contained HTML deck: arrow keys, slide list,
   print one slide per page, light and dark, no network, the same bytes for the same Markdown).
 - SKILL.md: the honest counts (13 input types, 8 phases, 32 deliverables) and the new scripts.
+
+## 2026-11-28: documents the build found out of date are redone (Elixa todo 5c item 17)
+- `SKILL.md` `/planner plan` step 1: a third source of `redo`, the `document_fixes` of
+  `codeloom_planner_get_decisions` (board rows the builder raised because a planning document is out of date, e.g.
+  the CRM App's RQ-012: two API operations built and missing from `docs/deliverables/api/*.yaml`). The deliverable
+  that makes each named document is redone with the row's story as the reason. `/planner run` step 2: saving every
+  document a row names closes the row in Elixa with the run as its evidence (`document_fixes_closed` in the
+  save_outputs answer); the run's report names closed and still-open rows. They never go into the register.

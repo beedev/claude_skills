@@ -96,6 +96,11 @@ then what the person chose. `SPRINT` below is the key given.
      the person; never record a decision to get past it.
    - Then tell the person the scope check is due: re-ingest the code in Elixa and compare it with the sprint's rows
      (implemented / partly / missing / unplanned); gaps become carried-over rows (found_by "scope-check").
+   - A planning document the build found out of date (the code's copy of an OpenAPI file, the data model or a design
+     says more than the planning folder's) is the planner's work, never a sprint's: `carry_over` {for "planner",
+     docs: [its paths], …} (prompts/build-row.md step 7), titled after the project's document ("Bring the CRM App's
+     API definition up to date with RQ-003"). It is in no sprint and never ready; Elixa shows it under "For the
+     next planner run" and the next planner run closes it. Never put such a row in a sprint.
    - A **report** notification closes the sprint.
 
 ## /builder status

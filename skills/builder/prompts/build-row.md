@@ -32,6 +32,12 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    sprint is approved: {op "changed", acceptance: the full new criteria list, or add_acceptance: the criteria to
    add, title?, story?}, {op "removed", reason}, or {op "fix"} when the requirement's text is right and only the
    work is missing (the default). New work that is no requirement yet is {op "added"} with no changes_key.
+   When the fix is to a planning document itself (you built what the row needs, but an OpenAPI file, the data model
+   or a design in the planning folder does not say it), you cannot write it: raise the row for the planner run,
+   `carry_over` {for "planner", docs: [the document paths, e.g. docs/deliverables/api/contacts.yaml], title, story,
+   acceptance, found_by "build", changes_key, evidence: the code's copy}. It gets no build sprint (leave slice_id
+   out). Title it after the project's document, e.g. "Bring the CRM App's API definition up to date with RQ-003",
+   never "the planner's files": the person reads it as their project's document.
 8. Never change `tests/acceptance/` or `expected.json`: they are the blind tester's. A test you think is wrong is a
    reason to mark the row failed and say why; a person decides.
 

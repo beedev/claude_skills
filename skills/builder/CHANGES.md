@@ -1,5 +1,18 @@
 # builder skill: changes
 
+## 2026-11-28: rows that fix a planning document go to the planner, not to a build sprint (Elixa todo 5c item 17)
+- `prompts/build-row.md` step 7 and `SKILL.md` (sprint end): when the fix is to a planning document itself (an
+  OpenAPI file, the data model, a design), the builder raises the row with `carry_over` {for "planner", docs: [the
+  document paths], …} and no slice. Elixa gives it no build sprint, never counts it ready, and shows it under "For
+  the next planner run"; the next planner run redoes the deliverable that makes those documents and saving them
+  closes the row. The title names the project's document ("Bring the CRM App's API definition up to date with
+  RQ-003"), never "the planner's files".
+- Why (Bharath, 2026-11-28): during the CRM App's SL-02 the builder raised RQ-012 "Add web-relevance and
+  web-findings to the planner's OpenAPI files" into SL-03 as To do. No builder can do it, and the owner could not
+  tell from the Build tab that it was about the project's documents.
+- Planner skill (same branch): `/planner plan` step 1 adds the deliverables of `document_fixes` (from
+  `codeloom_planner_get_decisions`) to `redo`; `/planner run` step 2 says how they close.
+
 ## 2026-11-28: each sprint test round and process check is sent to Elixa
 - New `scripts/elixa_send.py`: after `sprint_test.py` writes `round-N.json` (with the round's
   `screens/rN-results.json`, no images) and after `process_check.py` writes `process-start|end.json`, the file goes

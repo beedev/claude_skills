@@ -161,6 +161,12 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
      made deliverables. A deliverable with `converged` false and `open_issues` > 0, or with an issue a person decided
      `fix_again` (in `issue_decisions`), is a known problem: add it with the issues' problems as the reason. Issues a
      person decided `accept` or `wont_fix` are settled: not a reason to redo.
+   - **documents the build found out of date** (Elixa todo 5c item 17): `codeloom_planner_get_decisions`
+     (`project_id`), its `document_fixes`. Each names planning documents (`docs`, e.g.
+     `docs/deliverables/api/contacts.yaml`) and says what they must say (`title`, `story`, `acceptance`, the
+     requirement it changes in `changes_key`). Add the deliverable whose catalog outputs make each document, with the
+     reason "<row key>: <story>" (several rows on one deliverable: join their reasons). They are not requirements:
+     never add them to the register.
    A redone deliverable is made again even when nothing it reads changed; this is the only way to fix a document's
    content when its inputs did not change.
 2. Pick the run key: today's date `YYYY-MM-DD`; if `<runs>/<that key>` already exists in this folder, try `-2`, `-3`, …
@@ -209,6 +215,10 @@ then approve the team: planning starts after that."
    `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
    the locked answers; record a conflict as a question. Then `codeloom_planner_mark_applied` (`run_key`, the
    `event_ids` you wrote, `reviewed_keys`). Never write a decision you did not get from this call.
+   `document_fixes` are done by redoing their deliverables (plan step 1, `redo`); saving every document a row names
+   (`codeloom_planner_save_outputs`, the same path) closes the row with this run as its evidence, and the answer
+   lists it in `document_fixes_closed`. Name the closed rows in the run's report; a row still open after the run
+   (a document not remade) is said there too.
 3. Run the workflow with `mode: "run"`, the same args as plan, `approvedBy` = the approver, and `catalogReviews` = the
    catalog's review target of every deliverable, from `python3 -c "import json;print(json.dumps({d['id']: d.get('review') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
    (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review), and
