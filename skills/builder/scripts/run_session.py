@@ -21,13 +21,24 @@ Before every session it sends Elixa a heartbeat for the run (`../planner/scripts
 item 20) whose note names the step: "building RQ-038 (3 of 5)", "fixing RQ-038 (1 of 2)", "writing the blind tests"
 (Elixa's Now line, 5c item 25). When a person asked in Elixa to stop, it starts no session and exits 3. Elixa being
 unreachable never stops a row.
+
+While the session runs, this script follows what it does (5c item 25 fix 1): the session is started with
+`--output-format stream-json --verbose`, and its tool calls become short notes on the same heartbeat, at most one a
+minute and sooner on a change of step ("blind tests: wrote 7 test files", "RQ-043: editing frontend/src/App.tsx",
+"RQ-043: running test_RQ_043.py (6 min)"). Each note is sent by a separate `elixa_run.py check` process, one at a
+time, so a slow or absent Elixa never holds the session up; a Stop seen then is left to the main session. The session
+log keeps what it held before: the session's final answer and anything it wrote to stderr, not the event stream.
 """
 from __future__ import annotations
 
 import json
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -127,6 +138,188 @@ def now_note(mode: str, key: str, place: str = "") -> str:
     return f"{'building' if mode == 'row' else 'fixing'} {key}{where}"
 
 
+NOTE_EVERY = 60     # seconds between notes while a step goes on
+NOTE_GAP = 15       # the least time between two notes, even on a change of step
+NOTE_MAX = 99
+
+
+def send_note(code: Path, note: str):
+    """One heartbeat note, in its own process so it never holds up the session; returns that process (or None)."""
+    try:
+        return subprocess.Popen([sys.executable, str(SKILL.parent / "planner" / "scripts" / "elixa_run.py"), "check",
+                                 note], cwd=code, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+    except Exception:  # noqa: BLE001 - reporting never stops a row
+        return None
+
+
+def _short_path(code: Path, p: str) -> str:
+    try:
+        p = str(Path(p).resolve().relative_to(code.resolve()))
+    except (ValueError, OSError):
+        pass
+    parts = p.split("/")
+    while len(p) > 60 and len(parts) > 1:
+        parts = parts[1:]
+        p = ".../" + "/".join(parts)
+    return p[-60:]
+
+
+TEST_WORDS = ("pytest", "playwright", "vitest", "jest", "mvn test", "gradle test", "npm test", "npm run test",
+              "dotnet test", "go test")
+
+
+def _program(cmd: str) -> str:
+    """The program a shell command runs, never its arguments (they may hold a secret): "git", "mvn"."""
+    for seg in re.split(r"&&|\|\||;|\|", cmd):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            words = seg.split()
+        words = [w for w in words if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", w)
+                 and w not in ("sudo", "env", "time", "exec")]
+        if words and words[0] not in ("cd", "pushd", "source", ".", "export", "set"):
+            return Path(words[0]).name[:30]
+    return "a command"
+
+
+def describe(code: Path, name: str, inp: dict) -> tuple:
+    """A tool call as (kind, words, file written): ("edit", "editing src/App.tsx", "/abs/src/App.tsx"),
+    ("test", "running test_RQ_043.py", ""), ("test", "running the SL-05 tests", "")."""
+    inp = inp if isinstance(inp, dict) else {}
+    if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        f = inp.get("file_path") or inp.get("notebook_path") or ""
+        return ("edit", f"{'writing' if name == 'Write' else 'editing'} {_short_path(code, f)}", f)
+    if name == "Bash":
+        cmd = str(inp.get("command") or "")
+        low = cmd.lower()
+        if any(w in low for w in TEST_WORDS):
+            files = re.findall(r"[\w./-]*test[\w-]*\.(?:py|ts|tsx|js|java|cs)\b", cmd)
+            target = Path(files[0]).name if len(files) == 1 else ""
+            folder = re.search(r"tests/acceptance/([\w.-]+)", cmd)
+            what = target or (f"the {folder.group(1)} tests" if folder else "the tests")
+            return ("test", f"running {what}", "")
+        if re.search(r"\bgit\s+commit\b", low):
+            return ("commit", "committing", "")
+        return ("shell", f"running {_program(cmd)}", "")
+    if name in ("Read", "Grep", "Glob"):
+        return ("read", "reading the code" if name != "Read" or not inp.get("file_path")
+                else f"reading {_short_path(code, inp['file_path'])}", "")
+    if name.startswith("mcp__codeloom__"):
+        what = name[len("mcp__codeloom__"):]
+        what = what[len("codeloom_"):] if what.startswith("codeloom_") else what
+        return ("elixa", "asking Elixa: " + what.replace("_", " ")[:40], "")
+    if name.startswith("mcp__"):
+        return ("docs", "reading library docs", "")
+    return ("other", "", "")
+
+
+class Activity:
+    """What the sub-session does now, from its stream events, and the notes about it (5c item 25 fix 1)."""
+
+    def __init__(self, code: Path, prefix: str, sender=None, every: float = None, gap: float = None,
+                 tick: float = 5.0):
+        self.code, self.prefix, self.sender = code, prefix, sender or send_note
+        self.every = NOTE_EVERY if every is None else every
+        self.gap = NOTE_GAP if gap is None else gap
+        self.tick = min(tick, self.gap or tick)
+        self.lock = threading.Lock()
+        self.kind, self.words, self.since = "", "", time.monotonic()
+        self.tests_written = set()
+        self.last_sent, self.last_note, self.changed = time.monotonic(), "", False
+        self.proc = None
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.done.set()
+        self.thread.join(self.tick + 1)
+
+    def event(self, ev: dict) -> None:
+        if ev.get("type") != "assistant":
+            return
+        for part in (ev.get("message") or {}).get("content") or []:
+            if not isinstance(part, dict) or part.get("type") != "tool_use":
+                continue
+            kind, words, path = describe(self.code, str(part.get("name") or ""), part.get("input") or {})
+            if not words:
+                continue
+            with self.lock:
+                if kind == "edit" and self.prefix == "blind tests" and "test" in Path(path).name.lower():
+                    self.tests_written.add(path)
+                    kind, words = "tests", (f"wrote {len(self.tests_written)} test file"
+                                            f"{'' if len(self.tests_written) == 1 else 's'}")
+                if kind != self.kind:
+                    self.changed, self.since = True, time.monotonic()
+                elif words != self.words and kind not in ("tests",):
+                    self.since = time.monotonic()
+                self.kind, self.words = kind, words
+
+    def note(self) -> str:
+        with self.lock:
+            if not self.words:
+                return ""
+            mins = int((time.monotonic() - self.since) // 60)
+            n = f"{self.prefix}: {self.words}" + (f" ({mins} min)" if mins >= 1 else "")
+        return n if len(n) <= NOTE_MAX else n[:NOTE_MAX - 3] + "..."
+
+    def _loop(self):
+        while not self.done.wait(self.tick):
+            self.maybe_send()
+
+    def maybe_send(self) -> None:
+        now = time.monotonic()
+        n = self.note()
+        if not n or n == self.last_note:
+            return
+        wait = self.gap if self.changed else self.every
+        if now - self.last_sent < wait:
+            return
+        if self.proc is not None and getattr(self.proc, "poll", lambda: 0)() is None:
+            return  # the last note is still on its way; never more than one at a time
+        self.proc = self.sender(self.code, n)
+        with self.lock:
+            self.last_sent, self.last_note, self.changed = now, n, False
+
+
+def run_streamed(cmd: list, code: Path, log: Path, activity: Activity) -> int:
+    """Run the session with stream-json output; follow its events; write the log as plain `claude -p` would have
+    (its final answer, plus stderr). A line that is not an event goes to the log as it came."""
+    cmd = cmd + ["--output-format", "stream-json", "--verbose"]
+    with open(log, "w") as out:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=out, stdin=subprocess.DEVNULL, cwd=code, text=True,
+                             bufsize=1)
+        activity.start()
+        result = None
+        try:
+            for line in p.stdout:
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    out.write(line)
+                    out.flush()
+                    continue
+                if not isinstance(ev, dict):
+                    continue
+                if ev.get("type") == "result":
+                    result = ev
+                else:
+                    try:
+                        activity.event(ev)
+                    except Exception:  # noqa: BLE001 - reporting never stops a row
+                        pass
+        finally:
+            rc = p.wait()
+            activity.stop()
+        if result is not None:
+            text = result.get("result")
+            out.write((text if isinstance(text, str) and text else f"(no answer: {result.get('subtype')})") + "\n")
+    return rc
+
+
 def main(argv: list) -> int:
     base = 2 if argv[:1] == ["blind"] else 3
     if not argv or argv[0] not in ("row", "fix", "blind") or len(argv) not in (base, base + (argv[0] != "blind")):
@@ -177,17 +370,16 @@ def main(argv: list) -> int:
     log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{key or 'blind'}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     head_before, started = _git(code, "rev-parse", "HEAD"), datetime.now()
-    with open(log, "w") as out:
-        r = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=code)
+    rc = run_streamed(cmd, code, log, Activity(code, "blind tests" if mode == "blind" else key))
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
     if mode == "blind":
         made = record_blind(code, sprint, head_before, started, log)
         print(f"blind {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
     tail = log.read_text().strip().splitlines()[-5:]
-    print(f"{mode} {key or sprint}: exit {r.returncode}; log {log}")
+    print(f"{mode} {key or sprint}: exit {rc}; log {log}")
     print("\n".join(tail))
-    return r.returncode
+    return rc
 
 
 if __name__ == "__main__":

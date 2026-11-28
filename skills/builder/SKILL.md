@@ -25,8 +25,8 @@ folder. It shows the run on Elixa's Jobs page and Build tab however it was start
 keeps it alive with heartbeats, and carries a person's Stop. It never fails the build: if Elixa is unreachable it
 prints one line and the build goes on. **Say each step** (Elixa 5c item 25): at every step change send
 `RUN check "<the step, short>"`; the note is the Build tab's "Now: ..." line. The scripts send their own
-(`run_session.py`: "writing the blind tests", "building RQ-038 (3 of 5)", "fixing RQ-038 (1 of 2)";
-`sprint_test.py`: "sprint test, round 1"); you send the others named in the steps below. **Stop** in Elixa always
+(`run_session.py`: "writing the blind tests", "building RQ-038 (3 of 5)", "fixing RQ-038 (1 of 2)", then while the session runs a note at most once a minute on what it does, e.g. "RQ-038:
+editing src/App.tsx", "blind tests: running the S-2 tests (6 min)"; `sprint_test.py`: "sprint test, round 1"); you send the others named in the steps below. **Stop** in Elixa always
 means "finish this step, then stop": any `RUN check` (or a script) exiting 3 (sprint_test.py: 4) means start nothing
 new, save the board, send the report notification (rows done, rows left) and `RUN finish stopped "<rows done, rows
 left>"`.
