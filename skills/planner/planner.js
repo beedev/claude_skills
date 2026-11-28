@@ -18,7 +18,8 @@ export const meta = {
 // - publishing is Elixa: `register` and `pack` are deterministic steps whose results are uploaded.
 // args: { mode: 'plan'|'run'|'review', root, skillDir, runId (YYYY-MM-DD[-n], from Elixa), plannerRunId,
 //         profile: { projectName, paths: {prototype, dataModel, customerExcel, architectureDoc, runs, state}, figma: {fileKey, pageId} },
-//         request: {...CONTRACT request.json fields}, maxRounds?, egm?, only?, mcpServer? (default 'codeloom'), approvedBy? }
+//         request: {...CONTRACT request.json fields}, maxRounds?, egm?, only?, mcpServer? (default 'codeloom'), approvedBy?,
+//         answers? (run: codeloom_planner_get_run's `answers`), documentFixes? (run: get_decisions' document_fixes) }
 const A = args || {}
 const MODE = A.mode || 'plan'
 const RUN = A.runId
@@ -45,6 +46,32 @@ const FIGMA = PROFILE.figma || {}
 // Deliverables being redone and why (request.redo = {id: "what is wrong"}). The reasons go to the producer AND to
 // the reviewer's first round as issues to verify, so "fixed" is checked by a reviewer, not claimed by the producer.
 const REDO = R.redo || {}
+// People's answers to this run's plan questions (Elixa todo 5c item 21). /planner run passes codeloom_planner_get_run's
+// `answers` as args.answers. Until 2026-11-28 the skill put them into request.notes, which this script never hands to
+// a run's agents: they read request.notes from request.json, written before the plan raised the question. Run
+// 2026-11-28-3 of the CRM App had the "channels" question answered (option 1) and its data-model agent, told by the
+// plan-time redo reason to "raise it as a question", wrote Q-020 instead. Every agent of a run now gets them, and
+// they win over a redo reason or an issue written before the answer.
+const ANSWERS = [].concat(A.answers || []).filter(a => a && a.question && a.answer)
+const DECIDED = ANSWERS.length
+  ? `\nPEOPLE'S ANSWERS to this run's questions, given in Elixa after the plan was written. They are decisions: apply ` +
+    `them as answered, cite them as "answered in Elixa: <question>", and never raise them as an open question again. ` +
+    `They win over any REDO reason, issue or document text written before them that says to leave the point open or ` +
+    `to raise it as a question: ${JSON.stringify(ANSWERS.map(a => ({ question: a.question, answer: a.answer })))}\n`
+  : ''
+// Board rows that fix a planning document (todo 5c items 17 and 21), from args.documentFixes: [{key, docs}]. Each is
+// handed to the deliverables whose REDO reason names its key; each such deliverable says per key whether it fixed it,
+// and the run reports the verdict to Elixa, which closes a row only when the run reports it fixed.
+const fixOutcome = new Map()     // "<deliverable>|<row key>" -> {key, fixed, why}: the producer's, then a fixer's
+const DOC_FIXES = [].concat(A.documentFixes || []).filter(f => f && f.key)
+const fixKeysOf = (id) => (id && REDO[id])
+  ? DOC_FIXES.map(f => String(f.key)).filter(k => String(REDO[id]).split(/[^A-Za-z0-9-]+/).includes(k)) : []
+const askFixes = (id) => fixKeysOf(id).length
+  ? `\nDOCUMENT FIXES: the board rows ${fixKeysOf(id).join(', ')} are handed to you. Return "documentFixes" with one ` +
+    `entry per row: {key, fixed: true|false, why}. fixed true only when the documents now say what the row asks; ` +
+    `false when you could not (why = what is missing, e.g. "the documents do not define it; raised as Q-020"). A row ` +
+    `you mark fixed is closed in Elixa; one marked not fixed stays open with your why.\n`
+  : ''
 const REQUEST = {
   contract: 2, runId: RUN, approve: MODE === 'run', notes: R.notes || '', redo: REDO,
   inputs: {
@@ -112,7 +139,7 @@ const hat = (role, as, writes) => (role && JDS[role])
 const stage = (file, vars, id, event) =>
   (id ? hat(OWNER[id], '', id) : '') +
   `Read and follow ${SKILL}/prompts/${file} exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
-  `Fill its placeholders with:\n${fill({ ...BASE, ...vars })}` + (id ? progress(id, event || 'started') : '')
+  `Fill its placeholders with:\n${fill({ ...BASE, ...vars })}` + DECIDED + (id ? progress(id, event || 'started') : '')
 const PO_ON = Boolean(JDS['product-owner'])
 const PO_DECIDE = { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: {
   ref: { type: 'string' }, decision: { type: 'string', enum: ['decide', 'accept', 'escalate'] }, answer: { type: 'string' },
@@ -130,7 +157,9 @@ async function productOwner(items, label) {
 }
 
 const SUMMARY = { type: 'object', properties: { summary: { type: 'string' }, problems: { type: 'array', items: { type: 'string' } },
-  reported: { type: 'boolean' }, stopped: { type: 'boolean' } }, required: ['summary'] }
+  reported: { type: 'boolean' }, stopped: { type: 'boolean' },
+  documentFixes: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, fixed: { type: 'boolean' },
+    why: { type: 'string' } }, required: ['key', 'fixed'] } } }, required: ['summary'] }
 const ISSUE = { type: 'object', properties: {
   key: { type: 'string' }, severity: { type: 'string', enum: ['blocker', 'major', 'minor'] }, file: { type: 'string' },
   location: { type: 'string' }, problem: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' },
@@ -214,11 +243,11 @@ async function reviewLoop(target, phaseTitle, id) {
     const check = round > 1 && !FULL_RECHECK
     const reviewPrompt = (role, as) => hat(role, as) +
       `Read and follow ${SKILL}/prompts/review.md exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
-      `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) })}`
+      `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) })}` + DECIDED
     const checkPrompt = () => hat(id && OWNER[id], 'you are the senior peer checking a colleague\'s fixes; you did not write them') +
       `Read and follow ${SKILL}/prompts/fix-check.md exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
       `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS,
-        PREVIOUS_ISSUES: JSON.stringify(previous), FIX_ANSWER: JSON.stringify(fixAnswer || 'the fixer gave no answer') })}`
+        PREVIOUS_ISSUES: JSON.stringify(previous), FIX_ANSWER: JSON.stringify(fixAnswer || 'the fixer gave no answer') })}` + DECIDED
     const reviewers = check
       ? [() => ag(checkPrompt() + diagramCheck +
           (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
@@ -251,8 +280,10 @@ async function reviewLoop(target, phaseTitle, id) {
       result = { target, converged: false, rounds: round, history, open: serious }
       break
     }
-    const fixed = await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }, id, 'fix'),
+    const fixed = await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }, id, 'fix') +
+      (askFixes(id) ? askFixes(id) + 'Return documentFixes only for rows whose outcome your fixes changed.\n' : ''),
       { label: `fix:${target}#${round}`, phase: phaseTitle, schema: SUMMARY })
+    for (const f of ((fixed && fixed.documentFixes) || [])) if (f && f.key) fixOutcome.set(`${id}|${f.key}`, f)
     fixAnswer = fixed ? [fixed.summary, ...(fixed.problems || [])].filter(Boolean).join(' | ') : ''
     previous = serious
   }
@@ -560,9 +591,10 @@ function run(id) {
         `Change what that needs and keep everything else that is still right. In the document's "Changes since the last run" ` +
         `section, say what you changed for each point. Your summary must say, point by point, whether it is fixed; a ` +
         `reviewer will check each one in the files.` : ''
-      result = await ag(stage(node.prompt, vars, id, 'started') + redo,
+      result = await ag(stage(node.prompt, vars, id, 'started') + redo + askFixes(id),
         { label: id, phase: 'Execute', schema: SUMMARY })
       if (!result) result = { summary: 'agent failed', failed: true }
+      for (const f of (result.documentFixes || [])) if (f && f.key) fixOutcome.set(`${id}|${f.key}`, f)
     }
     if (result.stopped) { log(`${id}: not started, the run was stopped`); return result }
     if (!result.reported) {   // the agent did not confirm its report: say it for it
@@ -588,6 +620,38 @@ await Promise.all([...nodes.keys()].map(run))
 await Promise.all(UPLOADS)
 if (!nodes.has('pack')) { phase('Finish'); await finishRun() }
 
+// The run's own verdict on each document-fix row (todo 5c item 21): fixed only when every deliverable it was handed
+// to was made, says it fixed it, and its review converged. Elixa closes a row only on fixed true (and every document
+// it names saved by this run); a row reported not fixed stays open with the reason. Saving a file proves nothing:
+// run 2026-11-28-3 saved DATA-MODEL.md, its log said "RQ-015 not fixed (Q-020)", and the row closed anyway.
+function docFixVerdicts() {
+  return DOC_FIXES.map(f => {
+    const owners = [...new Set(Object.keys(REDO).filter(id => fixKeysOf(id).includes(f.key)))]
+    if (!owners.length) return { key: f.key, fixed: false, why: 'no deliverable was redone for it in this run' }
+    const why = []
+    for (const id of owners) {
+      const r = results.get(id)
+      const o = fixOutcome.get(`${id}|${f.key}`)
+      if (!r) why.push(`${id} was not made in this run`)
+      else if (r.failed || r.waits || r.stopped) why.push(`${id} ${r.failed ? 'failed' : r.waits ? 'is blocked' : 'was stopped'}`)
+      else if (r.kept) why.push(`${id} was kept from an earlier attempt, whose report on ${f.key} is not known`)
+      else if (!o) why.push(`${id} did not say whether it fixed ${f.key}`)
+      else if (!o.fixed) why.push(`${id}: ${o.why || 'not fixed'}`)
+      else if (r.review && !r.review.converged) why.push(`${id}: its review did not converge (${(r.review.open || []).length} open issue(s))`)
+    }
+    return why.length ? { key: f.key, fixed: false, why: why.join('; ') }
+      : { key: f.key, fixed: true, why: owners.map(id => (fixOutcome.get(`${id}|${f.key}`) || {}).why).filter(Boolean).join('; ') }
+  })
+}
+const DOC_FIX_VERDICTS = MODE === 'run' ? docFixVerdicts() : []
+let docFixReport = null
+if (DOC_FIX_VERDICTS.length && PRID) {
+  const r = await report('save_outputs', { files: [], document_fixes: DOC_FIX_VERDICTS }, 'document-fixes')
+  docFixReport = r ? r.answer : 'agent failed'
+  log(`document fixes reported to Elixa: ${DOC_FIX_VERDICTS.map(v => `${v.key} ${v.fixed ? 'fixed' : 'NOT fixed'}`).join(', ')}` +
+    (r && r.ok ? '' : ` (the report FAILED: ${docFixReport})`))
+}
+
 const reviews = [...results.values()].map(r => r.review).filter(Boolean)
 const failed = [...results.entries()].filter(([, r]) => r.failed).map(([k]) => k)
 const blocked = [...results.entries()].filter(([, r]) => r.waits).map(([k]) => k)
@@ -603,5 +667,7 @@ return {
   unresolvedReviewIssues: reviews.filter(r => !r.converged).flatMap(r => (r.open || []).map(i => `${r.target}: [${i.severity}] ${i.problem}`)),
   notUploaded: [...results.entries()].filter(([, r]) => r.uploadOk === false).map(([k]) => k),
   closureConflicts: (results.get('prototype-refresh') || {}).closureConflicts || [],
+  // the run's report on each document-fix row, and Elixa's answer (document_fixes_closed names the rows it closed)
+  documentFixes: DOC_FIX_VERDICTS, documentFixesAnswer: docFixReport,
   reports: `${REPORTS}/`,
 }

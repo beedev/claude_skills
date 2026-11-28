@@ -206,7 +206,12 @@ then approve the team: planning starts after that."
    newest run that is `approved`, or that was approved and then stopped part-way (`running`, `failed`, `stopped`), or
    the run key the person named. Then `codeloom_planner_get_run` with its id. If it was never approved, say who must
    approve it where, and stop. If `stop` is true, stop.
-2. Show the person's answers and issue decisions from Elixa; pass answers into `request.notes` so stages see them.
+2. Show the person's answers and issue decisions from Elixa. Pass `codeloom_planner_get_run`'s `answers` (the plan
+   questions people answered, and the ones the approval policy answered) as the workflow argument `answers`, exactly as
+   they are (step 3): the workflow gives them to every producer, reviewer and fixer, and they win over a redo reason
+   written before them. Do not rely on `request.notes` for them: a run's agents read request.notes from request.json,
+   written before the plan raised its questions (run 2026-11-28-3 of the CRM App: the "channels" question was
+   answered, the data model still raised it as Q-020; Elixa todo 5c item 21).
    **People's requirement decisions** (Elixa holds them; this run is the one bridge to the files):
    `codeloom_planner_get_decisions` (`project_id`). For every entry in `changes` (an edited criterion, an answered
    question, a test case accepted, edited or rejected, a requirement created), write it into
@@ -215,11 +220,16 @@ then approve the team: planning starts after that."
    `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
    the locked answers; record a conflict as a question. Then `codeloom_planner_mark_applied` (`run_key`, the
    `event_ids` you wrote, `reviewed_keys`). Never write a decision you did not get from this call.
-   `document_fixes` are done by redoing their deliverables (plan step 1, `redo`); saving every document a row names
-   (`codeloom_planner_save_outputs`, the same path) closes the row with this run as its evidence, and the answer
-   lists it in `document_fixes_closed`. Name the closed rows in the run's report; a row still open after the run
-   (a document not remade) is said there too.
-3. Run the workflow with `mode: "run"`, the same args as plan, `approvedBy` = the approver, and `catalogReviews` = the
+   `document_fixes` are done by redoing their deliverables (plan step 1, `redo`). Pass them to the workflow as
+   `documentFixes` = `[{key, docs}]` (step 3). Each deliverable whose redo reason names a row says per row whether it
+   fixed it; at the end the workflow reports one verdict per row to `codeloom_planner_save_outputs`
+   (`document_fixes`: `{key, fixed, why}`; fixed only when every deliverable it was handed to was made, says it fixed
+   it, and its review converged). Elixa closes a row only when the run reports it fixed and saved every document it
+   names (answer `document_fixes_closed`); a row reported not fixed stays open with the reason as its note. Saving the
+   documents alone closes nothing. Name in the run's report each row from the workflow's `documentFixes`: fixed, or
+   not fixed and why.
+3. Run the workflow with `mode: "run"`, the same args as plan, `approvedBy` = the approver, `answers` and
+   `documentFixes` (step 2), and `catalogReviews` = the
    catalog's review target of every deliverable, from `python3 -c "import json;print(json.dumps({d['id']: d.get('review') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
    (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review), and
    `catalogPhases` = each deliverable's phase, from `python3 -c "import json;print(json.dumps({d['id']: d.get('phase') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
@@ -251,7 +261,7 @@ then approve the team: planning starts after that."
      (operations, tables, prototype screen, document sections), so the builder fetches a row's context instead of
      searching. It changes no document.
 5. Tell the person (a notification, kind report) what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
-   from the same `results`.
+   from the same `results`, and each document-fix row from the workflow's `documentFixes` (fixed, or not fixed and why).
 
 ## /planner slice <SL-id>
 
