@@ -94,6 +94,13 @@ def main(argv: list) -> int:
     for r in results:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
     print(f"\nround {n} of at most {MAX_ROUNDS}: {'PASS' if not fails else 'FAIL: ' + ', '.join(out['failures_worst_first'])}")
+    # Elixa's Build tab shows the round (tasks/todo.md 5c item 1); sending never changes the round's result
+    try:
+        sys.path.insert(0, str(HERE))
+        from elixa_send import screens_of, send_check  # noqa: E402
+        send_check(code, sprint, f"round-{n}", out, screens_of(sdir, n))
+    except Exception as e:  # noqa: BLE001
+        print(f"Elixa: round-{n} not sent ({e}); it is kept in the code folder.")
     return 0 if not fails else 1
 
 

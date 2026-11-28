@@ -179,6 +179,13 @@ def main(argv: list) -> int:
         for p in c["problems"]:
             print(f"        - {p}")
     print(f"\nprocess check {phase} {sprint}: {'OK' if not failed else f'{len(failed)} FAILED'}")
+    # Elixa's Build tab shows the check (tasks/todo.md 5c item 1); sending never changes the check's result
+    try:
+        sys.path.insert(0, str(HERE))
+        from elixa_send import send_check  # noqa: E402
+        send_check(code, sprint, f"process-{phase}", out)
+    except Exception as e:  # noqa: BLE001
+        print(f"Elixa: process-{phase} not sent ({e}); it is kept in the code folder.")
     return 0 if not failed else 1
 
 

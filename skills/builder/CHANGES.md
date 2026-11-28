@@ -1,5 +1,21 @@
 # builder skill: changes
 
+## 2026-11-28: each sprint test round and process check is sent to Elixa
+- New `scripts/elixa_send.py`: after `sprint_test.py` writes `round-N.json` (with the round's
+  `screens/rN-results.json`, no images) and after `process_check.py` writes `process-start|end.json`, the file goes
+  to Elixa as written (MCP tool `codeloom_builder_check`, through the planner's `elixa_upload.py` client, the same
+  server lookup as before: ELIXA_MCP_CONFIG, .mcp.json, Claude Code's config; builder.json `mcpServer`, default
+  "codeloom"). Sending never changes a round's or a check's result or exit code: unreachable, refused or no answer
+  in 120 s prints one line and the run goes on. Send a file again by hand: `python3 elixa_send.py SL-01 round-2`.
+  `ELIXA_SEND=off` turns it off.
+- Why (Elixa tasks/todo.md 5c item 1, Bharath 2026-11-28): Elixa's Build tab drew the old slice model, which nothing
+  writes since 2026-11-24, so the CRM App showed "Nothing built yet" although SL-01 had 3 rounds and decisions. Elixa
+  may run on a server and never reads the code folder, so the builder pushes. Earlier sprints are sent once by Elixa's
+  `scripts/builder_backfill.py`.
+- Tested in a scratch code folder with a stand-in MCP server: rounds 1 to 3 sent (round 2 refused on purpose, round 3
+  with Elixa unreachable; each printed one line, exit codes 1, 1, 1 as before; round 4 still refused with exit 3), the
+  end process check sent, a hand resend, and `ELIXA_SEND=off`.
+
 ## 2026-11-20: an optional end-of-round command (afterRound)
 - `scripts/check.py`: a new optional `.elixa/builder.json` key `"afterRound": "<shell command>"`, run from the code
   folder at the end of every round (persistent mode too, after any teardown), next to `refreshData` at the start.
