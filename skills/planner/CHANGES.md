@@ -123,3 +123,21 @@
   `"<file>#<story>"`, the row's story design (a change row takes the changed story's); the feature design goes in
   `docs`. catalog: feature-designs comes after risks, acceptance tests and the delivery plan; the architecture
   overview comes after feature-designs and points each epic slide at its story-design file.
+
+## 2026-11-28: a document-fix row closes only when the run reports it fixed; answers reach a run's agents (Elixa todo 5c item 21)
+
+- Why. CRM App run 2026-11-28-3: Elixa closed RQ-015 ("define the directory channels filter") because DATA-MODEL.md
+  was saved, though the file still raised it as Q-020 and the run's own log said "RQ-015 not fixed (Q-020)". And the
+  plan's question "What does the directory 'channels' filter mean" had been answered (option 1, by the one-touch
+  approval policy) before the run: the session put the answer into args.request.notes, but `planner.js` never hands
+  request.notes to a run's agents (they read it from request.json, written before the plan raised the question), and
+  the plan-time redo reason said "raise it as a question".
+- `planner.js`: new args `answers` (codeloom_planner_get_run's `answers`) and `documentFixes` (get_decisions'
+  `document_fixes`, `[{key, docs}]`). Every producer, reviewer, fix checker and fixer prompt carries the answers,
+  which win over a redo reason or issue written before them. A deliverable whose redo reason names a row key is asked
+  for `documentFixes` (`{key, fixed, why}` per row; a fixer may change it). At the end the run reports one verdict
+  per row to `codeloom_planner_save_outputs` `document_fixes`: fixed only when every deliverable it was handed to was
+  made, says fixed, and its review converged; otherwise not fixed with the reasons. Returned as `documentFixes`.
+- SKILL.md `/planner run` steps 2, 3 and 5: pass `answers` and `documentFixes`; the closing rule; name each row's
+  verdict in the report.
+- Tested by the Elixa repo's codeloom/tests/test_planner_run_answers.py (runs planner.js under node with a fake agent).
