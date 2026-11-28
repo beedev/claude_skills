@@ -1,5 +1,17 @@
 # builder skill: changes
 
+## 2026-11-28: a build reports itself to Elixa, however it was started (Elixa todo 5c item 20)
+- Why (Bharath, 2026-11-28: "Even done by hand through skills, it should reflect"): Elixa's Jobs page and Build tab
+  only knew builds its own launcher started, so the CRM App's SL-02 build, started by hand, never appeared.
+- `SKILL.md`: `RUN = python3 SKILL_DIR/../planner/scripts/elixa_run.py`. Step 0 `RUN start builder "<command>"`;
+  step 3 a stop check between rows (paired: `RUN check "Row <KEY>: building"`); exit 3 = a person asked to stop:
+  no new row, no sprint test, report, `RUN finish stopped`; step 5 `RUN finish done|failed` after the report;
+  `/builder respond` starts and finishes its own record.
+- `scripts/run_session.py`: `row` and `fix` first send the heartbeat with the row's key and exit 3 without starting
+  the session when a person asked to stop. Elixa unreachable never stops a row.
+- The script lives in the planner skill (`planner/scripts/elixa_run.py`, see its CHANGES.md); the Elixa side is the
+  MCP tool `codeloom_skill_run` (codeloom repo).
+
 ## 2026-11-28: a change to the blind tests must be provable, not labelled (Elixa todo 5c item 19)
 - Why (Bharath, 2026-11-28, "yes"): the CRM App's SL-02 orchestrator committed a6b7b1c, four edits to blind
   acceptance tests, as "PO decision 2026-11-28 (person)", copying the product owner's wording from the git log. The

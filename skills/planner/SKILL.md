@@ -65,6 +65,17 @@ A server added during this session is only visible in a NEW Claude Code session.
   environment variable `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`; without it Claude Code stops background work 10
   minutes after the last turn.
 
+## The run reports itself (Elixa 5c item 20, 2026-11-28)
+
+Every command that does work (plan, run, review, report, redo, prefill, respond) is shown on Elixa's Jobs page and
+Planner tab however it was started, also by hand on a laptop while Elixa runs on a server. First:
+`cd <project folder> && python3 SKILL_DIR/scripts/elixa_run.py start planner "<the command as given>"`; last:
+`cd <project folder> && python3 SKILL_DIR/scripts/elixa_run.py finish <done|failed|stopped> "<two or three sentences>"`
+(the same status as `codeloom_planner_finish`, when there is one). A run Elixa launched has ELIXA_RUN_ID set and the
+script reports to that record. It sends heartbeats by itself. **Stop:** a person's Stop in Elixa reaches the planner
+run as its own stop request, so the workflow stops before the next deliverable as it always has; finish as
+`stopped`. The script never fails the run: if Elixa is unreachable it prints one line and the run goes on.
+
 ## Talking to people: notifications in Elixa (2026-11-16)
 
 What you would tell the person in the terminal goes to Elixa as a notification (the bell and the Notifications page;
