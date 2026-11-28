@@ -161,16 +161,24 @@ const report = (name, payload, label) => !PRID ? Promise.resolve(null) : ag(
   `${JSON.stringify({ planner_run_id: PRID, ...payload })}. Return ok = (the answer has no "error" field) and answer = the answer as JSON text.`,
   { label: `elixa:${name}${label ? ':' + label : ''}`, phase: MODE === 'plan' ? 'Plan' : 'Execute', schema: ACK, effort: 'low' })
 
-// ---------- the review -> fix -> review-again loop (unchanged rules) ----------
-// Each round: our reviewer + the EGM lenses review in parallel (fresh agents, never the producer or a previous
-// reviewer); a separate fixer fixes the merged blockers and majors; the next round confirms the fixes and looks for
-// regressions. Stops when no blocker/major is left, or after MAX_ROUNDS; whatever is left is reported, never dropped.
+// ---------- the review -> fix -> review-again loop ----------
+// Round 1, the full review: our reviewer + the handed-to roles + the EGM lenses review in parallel (fresh agents,
+// never the producer or a previous reviewer); a separate fixer fixes the merged blockers and majors.
+// Rounds 2 and 3, the fix check (todo 5c item 10, Bharath 2026-11-24: "I dont want it diluted"): ONE fresh reviewer,
+// the owner's senior peer, checks only the issues the fixer was given (fixed, disputed or not fixed) and what those
+// fixes changed, plus the target's scripted checks. Evidence from the v3 run: round 1 found 22 majors in 13 of 18
+// documents; rounds 2 and 3, each a full panel again, found 1 new major in total. The first review keeps its full
+// strength; only the re-review of fixes becomes a check. `fullRecheck: true` in the args brings back the full panel
+// in every round. Stops when no blocker/major is left, or after MAX_ROUNDS; whatever is left is reported, never dropped.
 const USE_EGM = A.egm !== false
+const FULL_RECHECK = A.fullRecheck === true
 function egmLenses(target) {
   if (target === 'prototype' || target === 'prototype-generated') return ['codebase-details', 'comprehension']
   if (target === 'data-model-generated') return ['design', 'codebase-details', 'comprehension']
   if (target === 'architecture-generated') return ['design', 'zoom-out', 'implementation-readiness']
   if (target === 'planner') return ['zoom-out', 'implementation-readiness']
+  // a presentation for people who were not in the room: the naive reader, the simplicity lens, the design critic
+  if (target === 'deliverable:architecture-overview') return ['comprehension', 'zoom-out', 'design']
   if (/architecture-review|api-contracts|threat-model|feature-designs|risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
   if (/delivery-plan|acceptance-tests|design-spec|nfr-baseline|demo-script/.test(target)) return ['implementation-readiness', 'comprehension', 'zoom-out']
   return ['comprehension', 'structural', 'style']
@@ -189,24 +197,35 @@ const redoIssues = (id) => (id && REDO[id]) ? [{ key: `redo:${id}`, severity: 'm
 
 async function reviewLoop(target, phaseTitle, id) {
   let previous = redoIssues(id)
+  let fixAnswer = ''
   const history = []
   const lenses = USE_EGM ? egmLenses(target) : []
   let result = null
+  // a diagram that does not parse shows "Syntax error" in Elixa, and reads fine as text (2026-11-27): a script checks
+  const diagramCheck = ` First run: cd ${ROOT} && python3 ${SKILL}/scripts/diagram_check.py <every Markdown file or folder of ${target}>. ` +
+    `Each FAIL line is a blocker issue, key "diagram:<file>:<line>", fix = the parser's message and the cause it names; ` +
+    `CANNOT CHECK is a major issue saying so (never treat it as a pass).` +
+    // Elixa reads a slice's stories only from its "- **Stories:**" line; a plan that said "Every story above"
+    // left all 30 board rows in no slice (CRM App, 2026-11-28): a script reads the plan the way Elixa does
+    (/delivery-plan/.test(target) ? ` Then run: cd ${ROOT} && python3 ${SKILL}/scripts/plan_check.py. ` +
+      `Each FAIL line is a blocker issue, key "plan-slices:<the story or slice it names>", fix = the line it ` +
+      `prints about the "- **Stories:**" line; CANNOT CHECK is a major issue saying so (never treat it as a pass).` : '')
   for (let round = 1; round <= MAX_ROUNDS && !result; round++) {
+    const check = round > 1 && !FULL_RECHECK
     const reviewPrompt = (role, as) => hat(role, as) +
       `Read and follow ${SKILL}/prompts/review.md exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
       `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS, PREVIOUS_ISSUES: JSON.stringify(previous) })}`
-    const reviewers = [
+    const checkPrompt = () => hat(id && OWNER[id], 'you are the senior peer checking a colleague\'s fixes; you did not write them') +
+      `Read and follow ${SKILL}/prompts/fix-check.md exactly. The project root is ${ROOT}: every relative path is relative to it. ` +
+      `Fill its placeholders with:\n${fill({ ...BASE, TARGET: target, ROUND: round, MAX_ROUNDS,
+        PREVIOUS_ISSUES: JSON.stringify(previous), FIX_ANSWER: JSON.stringify(fixAnswer || 'the fixer gave no answer') })}`
+    const reviewers = check
+      ? [() => ag(checkPrompt() + diagramCheck +
+          (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
+          { label: `check:${target}#${round}`, phase: phaseTitle, schema: REVIEW })]
+      : [
       () => ag(reviewPrompt(id && OWNER[id], 'you are the senior peer reviewing a colleague\'s work; you did not write it') +
-        // a diagram that does not parse shows "Syntax error" in Elixa, and reads fine as text (2026-11-27): a script checks
-        ` First run: cd ${ROOT} && python3 ${SKILL}/scripts/diagram_check.py <every Markdown file or folder of ${target}>. ` +
-        `Each FAIL line is a blocker issue, key "diagram:<file>:<line>", fix = the parser's message and the cause it names; ` +
-        `CANNOT CHECK is a major issue saying so (never treat it as a pass).` +
-        // Elixa reads a slice's stories only from its "- **Stories:**" line; a plan that said "Every story above"
-        // left all 30 board rows in no slice (CRM App, 2026-11-28): a script reads the plan the way Elixa does
-        (/delivery-plan/.test(target) ? ` Then run: cd ${ROOT} && python3 ${SKILL}/scripts/plan_check.py. ` +
-          `Each FAIL line is a blocker issue, key "plan-slices:<the story or slice it names>", fix = the line it ` +
-          `prints about the "- **Stories:**" line; CANNOT CHECK is a major issue saying so (never treat it as a pass).` : '') +
+        diagramCheck +
         (id ? progress(id, 'review') + ` Include "round": ${round} and your blocker/major/minor counts.` : ''),
         { label: `review:${target}#${round}`, phase: phaseTitle, schema: REVIEW }),
       ...((id && HANDOFF[id]) || []).filter(r => JDS[r]).map(r => () => ag(
@@ -220,9 +239,11 @@ async function reviewLoop(target, phaseTitle, id) {
     if (!reviews.length) { history.push({ round, error: 'all reviewers failed' }); result = { target, converged: false, rounds: round, history, open: [] }; break }
     const issues = reviews.flatMap(r => r.issues || [])
     const serious = issues.filter(i => i.severity !== 'minor')
-    history.push({ round, reviewers: reviews.length, blockers: serious.filter(i => i.severity === 'blocker').length,
+    history.push({ round, kind: check ? 'fix-check' : 'full', reviewers: reviews.length,
+      blockers: serious.filter(i => i.severity === 'blocker').length,
       majors: serious.filter(i => i.severity === 'major').length, minors: issues.length - serious.length })
-    log(`${target} review ${round} (${reviews.length} reviewers${lenses.length ? ': ours + EGM ' + lenses.join(', ') : ''}): ` +
+    log(`${target} ${check ? 'fix check' : 'review'} ${round} (${reviews.length} reviewer${reviews.length > 1 ? 's' : ''}` +
+      `${!check && lenses.length ? ': ours + EGM ' + lenses.join(', ') : ''}): ` +
       `${serious.length} blocker/major, ${issues.length - serious.length} minor`)
     if (serious.length === 0) { result = { target, converged: true, rounds: round, history, open: [] }; break }
     if (round === MAX_ROUNDS) {
@@ -230,8 +251,9 @@ async function reviewLoop(target, phaseTitle, id) {
       result = { target, converged: false, rounds: round, history, open: serious }
       break
     }
-    await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }, id, 'fix'),
+    const fixed = await ag(stage('fix.md', { TARGET: target, ROUND: round, ISSUES: JSON.stringify(serious) }, id, 'fix'),
       { label: `fix:${target}#${round}`, phase: phaseTitle, schema: SUMMARY })
+    fixAnswer = fixed ? [fixed.summary, ...(fixed.problems || [])].filter(Boolean).join(' | ') : ''
     previous = serious
   }
   result = result || { target, converged: false, rounds: 0, history, open: [] }
@@ -406,12 +428,38 @@ const builtin = {
   },
 }
 
-async function uploadOutputs(id) {
-  if (!PRID) return { ok: true, answer: 'no Elixa run' }
-  const r = await runCommands([`${UPLOAD} outputs --run ${PRID} --deliverable ${id} --catalog --run-key ${RUN}`],
-    `elixa:outputs:${id}`, 'Execute')
-  if (!r || !r.ok) log(`${id}: Elixa upload NOT complete: ${r ? r.answer : 'agent failed'}`)
-  return r || { ok: false, answer: 'agent failed' }
+// Saving to Elixa: one batch per stage of the work, never one agent per deliverable (todo 5c item 10, 2026-11-28).
+// A stage here is the catalog phase (inputs, analysis, design, architecture, planning, reports; args.catalogPhases,
+// from the catalog on disk like catalogReviews): when every deliverable of a phase in this run has finished, its
+// review loop included, one small agent runs ONE upload command for all of them, and the script sends their files in
+// as few calls as Elixa's limits allow (the batch form of codeloom_planner_save_outputs), verifying every checksum.
+// The documents still reach Elixa during the run, a phase at a time. Without catalogPhases everything is one batch
+// at the end. `pack` (and its `--all` upload) waits for these batches, so its final sweep is the last word.
+const CATALOG_PHASES = A.catalogPhases || {}
+const UPLOADS = []
+async function uploadBatch(phaseId, ids) {
+  const rs = await Promise.all(ids.map(run))
+  const send = ids.filter((id, i) => rs[i] && !rs[i].failed && !rs[i].waits && !rs[i].stopped)
+  if (!send.length) return
+  const mark = (id, ok) => { const res = results.get(id); if (res) res.uploadOk = ok }
+  if (!PRID) { send.forEach(id => mark(id, true)); return }
+  const r = await runCommands([`${UPLOAD} outputs --run ${PRID} --deliverables ${send.join(',')} --catalog --run-key ${RUN}`],
+    `elixa:outputs:${phaseId}`, 'Execute')
+  let per = {}
+  try { per = JSON.parse((r && r.answer) || '{}').per_deliverable || {} } catch (e) { per = {} }
+  for (const id of send) mark(id, per[id] !== undefined ? Boolean(per[id]) : Boolean(r && r.ok))
+  if (!r || !r.ok) log(`${phaseId}: Elixa upload NOT complete for ${send.filter(id => per[id] === false).join(', ') || send.join(', ')}: ${r ? r.answer : 'agent failed'}`)
+  else log(`${phaseId}: ${send.length} deliverable(s) saved to Elixa in one batch`)
+}
+function startUploads() {
+  const groups = new Map()
+  for (const id of nodes.keys()) {
+    if (builtin[id]) continue                      // register and pack upload in their own command
+    const ph = CATALOG_PHASES[id] || 'run'
+    if (!groups.has(ph)) groups.set(ph, [])
+    groups.get(ph).push(id)
+  }
+  for (const [ph, ids] of groups) UPLOADS.push(uploadBatch(ph, ids))
 }
 
 // A summary written before the review loop goes stale when the loop changes the document (lesson L4: a
@@ -469,9 +517,7 @@ function run(id) {
         review: node.review ? { target: node.review, converged: info.converged !== false, rounds: info.rounds || 0, history: [],
           open: Array.from({ length: info.open_issues || 0 }, () => ({ severity: 'major', problem: 'left open by the earlier attempt; see Elixa' })) } : null }
       log(`${id}: kept from an earlier attempt of this run` + (result.review && !result.review.converged ? ' (its review did NOT converge)' : ''))
-      const up = await uploadOutputs(id)
-      result.uploadOk = up.ok
-      results.set(id, result)
+      results.set(id, result)                      // uploaded again with its phase's batch
       return result
     })()
     running.set(id, kept)
@@ -502,7 +548,7 @@ function run(id) {
       return { summary: `skipped: ${why}`, failed: !depResults.some(r => r && r.stopped), stopped: depResults.some(r => r && r.stopped) }
     }
     let result
-    if (id === 'pack') { await finishRun(); phase('Finish') }
+    if (id === 'pack') { await Promise.all(UPLOADS); await finishRun(); phase('Finish') }
     if (node.prompt === 'builtin:prototype-refresh') {
       result = await prototypeRefresh(id)
     } else if (builtin[id]) {
@@ -524,7 +570,7 @@ function run(id) {
     }
     if (node.review && !result.failed) result.review = await reviewLoop(node.review, 'Execute', id)
     if (!result.failed && result.review) result.summary = await refreshSummary(id, result)
-    if (!result.failed && !builtin[id]) result.uploadOk = (await uploadOutputs(id)).ok
+    // the documents go to Elixa with the phase's batch (uploadBatch), after this "done"
     await report('event', { deliverable_id: id, event: result.failed ? 'failed' : 'done',
       payload: result.failed ? { error: result.summary } : { summary: (result.summary || '').slice(0, 500),
         converged: result.review ? result.review.converged : true, rounds: result.review ? result.review.rounds : 0 } }, id)
@@ -537,7 +583,9 @@ function run(id) {
   return p
 }
 
+startUploads()
 await Promise.all([...nodes.keys()].map(run))
+await Promise.all(UPLOADS)
 if (!nodes.has('pack')) { phase('Finish'); await finishRun() }
 
 const reviews = [...results.values()].map(r => r.review).filter(Boolean)

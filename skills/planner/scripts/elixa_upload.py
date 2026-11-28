@@ -9,6 +9,9 @@ using the same connection settings, so it works for a local Elixa (stdio) and a 
 
     elixa_upload.py outputs  --run <planner_run_id> [--deliverable <id>] <path> [<path> ...]
     elixa_upload.py outputs  --run <planner_run_id> --deliverable <id> --catalog --run-key <runKey>
+    elixa_upload.py outputs  --run <planner_run_id> --deliverables <id>,<id>,... --catalog --run-key <runKey>
+                             (the end of a stage: several deliverables in one upload, per_deliverable in the answer)
+    elixa_upload.py outputs  --run <planner_run_id> --all --run-key <runKey>
     elixa_upload.py register --run <planner_run_id> [<register.json>]
     elixa_upload.py start-run --run-key <runKey> [--request <request.json>]   (registers the run; catalog read from disk)
     elixa_upload.py architecture   (writes .elixa/architecture.json, docs/deliverables/architecture-decisions.md,
@@ -35,7 +38,7 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 TEXT_TYPES = {".md", ".markdown", ".csv", ".json", ".yaml", ".yml", ".txt", ".html", ".htm", ".xml", ".puml", ".mmd", ".sql"}
 MAX_BYTES = 1_000_000          # Elixa keeps larger documents in the project folder only
@@ -164,49 +167,111 @@ def expand(root: Path, paths: List[str]) -> List[Path]:
     return out
 
 
-def upload_outputs(client: Client, root: Path, run_id: str, deliverable: Optional[str], paths: List[str]) -> Dict[str, Any]:
-    report: Dict[str, Any] = {"sent": [], "kept_in_folder": [], "missing": [], "mismatch": [], "refused": []}
+def _empty_report() -> Dict[str, Any]:
+    return {"sent": [], "kept_in_folder": [], "missing": [], "mismatch": [], "refused": []}
+
+
+def upload_many(client: Client, root: Path, run_id: str,
+                groups: List[Tuple[Optional[str], List[str]]]) -> Dict[Optional[str], Dict[str, Any]]:
+    """Upload the files of one or more deliverables, in as few calls as the limits allow, and verify each checksum.
+
+    groups: [(deliverable id or None, paths)]. One deliverable uses the single form (the call's deliverable_id), so
+    it works with any Elixa. Several use the batch form (todo 5c item 10, 2026-11-28): each file carries its own
+    deliverable_id and one call holds up to MAX_FILES_PER_CALL files of any of them. An Elixa from before the batch
+    form ignores a file's own id; its answer then has no `deliverables`, so that call is sent again one deliverable
+    at a time (the same files, stored again under the right id) and the rest of the upload uses the single form.
+    Returns one report per deliverable id."""
+    reports: Dict[Optional[str], Dict[str, Any]] = {d: _empty_report() for d, _ in groups}
+    batch_form = len(groups) > 1
     batch: List[Dict[str, str]] = []
-    expected: Dict[str, str] = {}
+    owner: Dict[int, Optional[str]] = {}
+    expected: Dict[Tuple[Optional[str], str], str] = {}
     size = 0
 
+    def send(files: List[Dict[str, str]], owners: List[Optional[str]], single: Optional[str], per_file: bool) -> None:
+        nonlocal batch_form
+        payload = [{**f, "deliverable_id": o} if (per_file and o) else f for f, o in zip(files, owners)]
+        ans = client.call("codeloom_planner_save_outputs",
+                          {"planner_run_id": run_id, "files": payload, **({"deliverable_id": single} if single else {})})
+        if "error" in ans:
+            for f, o in zip(files, owners):
+                reports[o]["refused"].append({"path": f["path"], "reason": ans.get("detail")})
+            return
+        if per_file and not isinstance(ans.get("deliverables"), dict):
+            batch_form = False                        # an older Elixa: store this call again, one deliverable each
+            for d in dict.fromkeys(owners):
+                idx = [i for i, o in enumerate(owners) if o == d]
+                send([files[i] for i in idx], [d] * len(idx), d, False)
+            return
+        stored, where = ans.get("sha256") or {}, ans.get("deliverables") or {}
+        by_path = {f["path"]: o for f, o in zip(files, owners)}
+        for path in ans.get("saved") or []:
+            o = by_path.get(path)
+            ok = stored.get(path) == expected.get((o, path)) and (not per_file or not o or where.get(path) == o)
+            reports[o]["sent" if ok else "mismatch"].append(path)
+        for r in ans.get("refused") or []:
+            reports[by_path.get(r.get("path") if isinstance(r, dict) else r, owners[0])]["refused"].append(r)
+
     def flush() -> None:
-        nonlocal batch, size
+        nonlocal batch, size, owner
         if not batch:
             return
-        ans = client.call("codeloom_planner_save_outputs",
-                          {"planner_run_id": run_id, "files": batch, **({"deliverable_id": deliverable} if deliverable else {})})
-        if "error" in ans:
-            report["refused"] += [{"path": f["path"], "reason": ans.get("detail")} for f in batch]
+        owners = [owner[i] for i in range(len(batch))]
+        if batch_form:
+            send(batch, owners, None, True)
         else:
-            stored = ans.get("sha256") or {}
-            for path in ans.get("saved") or []:
-                (report["sent"] if stored.get(path) == expected[path] else report["mismatch"]).append(path)
-            report["refused"] += ans.get("refused") or []
-        batch, size = [], 0
+            for d in dict.fromkeys(owners):
+                idx = [i for i, o in enumerate(owners) if o == d]
+                send([batch[i] for i in idx], [d] * len(idx), d, False)
+        batch, size, owner = [], 0, {}
 
-    for f in expand(root, paths):
-        rel = str(f.relative_to(root.resolve())) if f.is_relative_to(root.resolve()) else str(f)
-        if not f.is_file():
-            report["missing"].append(rel)
-            continue
-        data = f.read_bytes()
-        if len(data) > MAX_BYTES:
-            report["kept_in_folder"].append({"path": rel, "bytes": len(data)})
-            continue
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            report["kept_in_folder"].append({"path": rel, "reason": "not text"})
-            continue
-        if len(batch) >= MAX_FILES_PER_CALL or size + len(data) > MAX_CALL_BYTES:
-            flush()
-        expected[rel] = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        batch.append({"path": rel, "content": text})
-        size += len(data)
+    for deliverable, paths in groups:
+        rep = reports[deliverable]
+        for f in expand(root, paths):
+            rel = str(f.relative_to(root.resolve())) if f.is_relative_to(root.resolve()) else str(f)
+            if not f.is_file():
+                rep["missing"].append(rel)
+                continue
+            data = f.read_bytes()
+            if len(data) > MAX_BYTES:
+                rep["kept_in_folder"].append({"path": rel, "bytes": len(data)})
+                continue
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                rep["kept_in_folder"].append({"path": rel, "reason": "not text"})
+                continue
+            if (len(batch) >= MAX_FILES_PER_CALL or size + len(data) > MAX_CALL_BYTES
+                    or any(b["path"] == rel for b in batch)):   # one path once per call; the later one wins, as before
+                flush()
+            expected[(deliverable, rel)] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            owner[len(batch)] = deliverable
+            batch.append({"path": rel, "content": text})
+            size += len(data)
     flush()
-    report["ok"] = not (report["missing"] or report["mismatch"] or report["refused"])
-    return report
+    for rep in reports.values():
+        rep["ok"] = not (rep["missing"] or rep["mismatch"] or rep["refused"])
+    return reports
+
+
+def upload_outputs(client: Client, root: Path, run_id: str, deliverable: Optional[str], paths: List[str]) -> Dict[str, Any]:
+    """One deliverable's files (or files with no deliverable), in the single form."""
+    return upload_many(client, root, run_id, [(deliverable, paths)])[deliverable]
+
+
+def upload_deliverables(client: Client, root: Path, run_id: str, deliverables: List[str],
+                        run_key: Optional[str]) -> Dict[str, Any]:
+    """The catalog outputs of several deliverables in one upload: what the planner sends at the end of a stage."""
+    reps = upload_many(client, root, run_id, [(d, catalog_outputs(d, run_key, root)) for d in deliverables])
+    out: Dict[str, Any] = {"deliverables": len(deliverables), "sent": 0, "missing": [], "mismatch": [], "refused": [],
+                           "kept_in_folder": [], "per_deliverable": {}}
+    for d, rep in reps.items():
+        out["sent"] += len(rep["sent"])
+        for k in ("missing", "mismatch", "refused", "kept_in_folder"):
+            out[k] += [f"{d}: {x if isinstance(x, str) else x.get('path')}" for x in rep[k]]
+        out["per_deliverable"][d] = rep["ok"]
+    out["ok"] = all(out["per_deliverable"].values())
+    return out
 
 
 def upload_register(client: Client, root: Path, run_id: str, path: str) -> Dict[str, Any]:
@@ -314,10 +379,10 @@ def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) 
     plan = json.loads((root / runs / run_key / "plan.json").read_text())
     total: Dict[str, Any] = {"deliverables": 0, "sent": 0, "missing": [], "mismatch": [], "refused": [],
                              "never_made": []}
-    for d in plan.get("deliverables") or []:
-        if d.get("decision") not in ("produce", "reuse"):
-            continue
-        rep = upload_outputs(client, root, run_id, d["id"], catalog_outputs(d["id"], run_key, root))
+    made = [d for d in plan.get("deliverables") or [] if d.get("decision") in ("produce", "reuse")]
+    reps = upload_many(client, root, run_id, [(d["id"], catalog_outputs(d["id"], run_key, root)) for d in made])
+    for d in made:
+        rep = reps[d["id"]]
         total["deliverables"] += 1
         total["sent"] += len(rep["sent"])
         for k in ("missing", "mismatch", "refused"):
@@ -345,6 +410,7 @@ def main() -> None:
     ap.add_argument("--run", help="the Elixa planner_run_id (outputs, register)")
     ap.add_argument("--request", help="start-run: a JSON file holding the run's request")
     ap.add_argument("--deliverable")
+    ap.add_argument("--deliverables", help="with --catalog: several deliverable ids, comma separated, in one upload")
     ap.add_argument("--server")
     ap.add_argument("--catalog", action="store_true", help="upload the deliverable's catalog outputs")
     ap.add_argument("--all", action="store_true",
@@ -373,6 +439,13 @@ def main() -> None:
             raise SystemExit(json.dumps({"ok": False, "error": "--run is required"}))
         if a.what == "outputs" and a.all:
             out = upload_all(client, root, a.run, a.run_key)
+            print(json.dumps(out))
+            sys.exit(0 if out.get("ok") else 1)
+        if a.what == "outputs" and a.deliverables:
+            if not a.catalog:
+                raise SystemExit(json.dumps({"ok": False, "error": "--deliverables needs --catalog"}))
+            wanted = [d for d in dict.fromkeys(x.strip() for x in a.deliverables.split(",")) if d]
+            out = upload_deliverables(client, root, a.run, wanted, a.run_key)
             print(json.dumps(out))
             sys.exit(0 if out.get("ok") else 1)
         if a.what == "outputs" and a.catalog:

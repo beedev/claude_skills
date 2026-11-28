@@ -64,3 +64,30 @@
   carries it); the builder's `process_check start` parks complex rows without it.
 - Why: the builder's rule "no design means the row is parked" had nothing to read; the architecture's layers were
   prose only (PromoEngine v3).
+
+## 2026-11-28: batch saves with the same review quality; the architecture overview (Elixa todo 5c items 10 and 16)
+
+- **Review loop** (`planner.js`, new `prompts/fix-check.md`, `prompts/review.md`): round 1 stays the full review (our
+  reviewer, the handed-to roles, the EGM lenses). Rounds 2 and 3 become a fix check by ONE fresh reviewer, the owner's
+  senior peer: each issue the fixer was given (fixed, disputed, not fixed), what the fixes changed, and the target's
+  scripted checks; no fresh review of the whole target. Evidence: in the v3 run round 1 found 22 majors in 13 of 18
+  documents, rounds 2 and 3 found 1 new major in total. The fixer's answer now reaches the checker. `fullRecheck: true`
+  brings back the full panel in every round. Round history records `kind` (full or fix-check).
+- **Saves to Elixa in one batch per phase**, not one agent per deliverable: `planner.js` groups the run's deliverables
+  by catalog phase (`catalogPhases` in the args, from the catalog on disk; SKILL.md run step 3) and, when a phase's last
+  deliverable is done, runs one command, `elixa_upload.py outputs --deliverables a,b,c --catalog`. The script sends
+  their files in as few calls as the limits allow, using Elixa's new batch form of `codeloom_planner_save_outputs`
+  (each file names its deliverable), and answers `per_deliverable`. An Elixa without the batch form is detected by its
+  answer and served one deliverable at a time. `--all` (the pack's final sweep) uses the same batching. `pack` waits
+  for the phase batches. No deliverable is dropped.
+- **New deliverable `architecture-overview`** (owner: the Architect; phase planning; after the delivery plan, risks,
+  threat model, NFR baseline, traceability, architecture, acceptance tests): a presentation, one slide per requirement
+  group (each epic, each main NFR area) with five parts (the need, how the architecture meets it, what it rests on, the
+  risks and how each is handled, how it is built and tested), opened by what the system is and the big picture, closed
+  by what was rejected and what is still open; made only from the planner's own documents.
+  Prompt `prompts/architecture-overview.md`; review target `deliverable:architecture-overview` (EGM lenses
+  comprehension, zoom-out, design). New `scripts/overview_check.py` (every epic and NFR area covered, every requirement
+  cited, the five parts present, every cited ADR, RK, TM, NFR, EP, SL, B, story and flow id exists; FAIL lines are
+  review blockers) and `scripts/overview_deck.py` (the Markdown as one self-contained HTML deck: arrow keys, slide list,
+  print one slide per page, light and dark, no network, the same bytes for the same Markdown).
+- SKILL.md: the honest counts (13 input types, 8 phases, 32 deliverables) and the new scripts.

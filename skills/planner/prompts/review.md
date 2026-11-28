@@ -6,7 +6,8 @@ Target: {{TARGET}}. What to check is in the target's section of {{PROMPTS}}/revi
 Round {{ROUND}} of at most {{MAX_ROUNDS}}.
 Issues reported in the previous round: {{PREVIOUS_ISSUES}} (in round 1 these are empty, unless the deliverable is being REDONE: then they are the points the redo must fix (key "redo:<id>"). Check each one in the files, and report it again, unchanged in substance, if it is not fixed. A redo point you cannot confirm fixed is not fixed.)
 - For each previous issue, state whether it is now fixed (verify it yourself in the files; don't trust the fixer's word).
-- Then review the WHOLE target again, including anything the fix may have broken (regressions).
+- Then review the WHOLE target. (This prompt is the full review: round 1, and every round when the run asks for
+  `fullRecheck`. Rounds 2 and 3 are otherwise a fix check, prompts/fix-check.md, by one reviewer.)
 
 Severity:
 - **blocker**: wrong facts or numbers, a broken link or script, a missing required section, invented content, a deleted or renumbered id, a non-functional or persona area silently missing.
