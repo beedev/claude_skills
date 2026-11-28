@@ -1,5 +1,16 @@
 # builder skill: changes
 
+## 2026-11-28: the process check writes board.json itself (follow-up to 5c item 22)
+- Why: the CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17
+  rows, though Elixa's answer (codeloom_board_get) had them (RQ-018 changes DR-008, RQ-019 changes DN-005). A check
+  must not rest on a file the model retypes.
+- `scripts/process_check.py` (start and end): `fetch_board` reads codeloom_board_get sprint SPRINT and writes
+  `.elixa/sprints/<S>/board.json` exactly as returned; the checks use that answer. Elixa unreachable: the board-rows
+  check fails with the reason, nothing is written, and an old board.json is not used.
+- `SKILL.md` steps 0 and 5: the script writes board.json; the model never writes or edits it.
+- Tested: a hand-written board.json on disk is replaced by Elixa's answer (equal, with "changes" and "kind") and a
+  change row passes on its story's refs; with Elixa down the check fails and the file is left untouched.
+
 ## 2026-11-28: a change row uses its story's refs; unmapped screens are checked against the design tokens (Elixa todo 5c items 22 and 23)
 - Why, item 22 (Bharath, "yes"): the CRM App's SL-03 start check parked 14 scope-check rows (RQ-018 to RQ-030,
   RQ-032) for "no pack refs" and "no prototype screen", although each changes a story that has them; the product owner

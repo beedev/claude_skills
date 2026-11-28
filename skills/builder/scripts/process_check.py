@@ -9,8 +9,9 @@ it costs the agents no reading. Each check names the decision (item number) it g
     python3 process_check.py start S-n      before any row is built
     python3 process_check.py end S-n        after the sprint test, before approval
 
-Run from the code folder. Reads `.elixa/builder.json`, the planning folder's `.elixa/stack.json`, and the files the
-sprint writes under `.elixa/sprints/<S-n>/` (board.json saved from codeloom_board_get, expected.json from the blind
+Run from the code folder. Reads `.elixa/builder.json`, the planning folder's `.elixa/stack.json`, the sprint's board
+from Elixa (codeloom_board_get; this script writes it to `.elixa/sprints/<S-n>/board.json`, the model never does), and
+the files the sprint writes there (expected.json from the blind
 tester, round-N.json from sprint_test.py), the planner's design index (a design per story) and, at the end, the layer list
 (layer_check.py), the blind tester's commits (blind.json, written by run_session.py blind) and, over MCP, the test
 changes a person recorded in Elixa (codeloom_builder_test_changes). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
@@ -140,6 +141,23 @@ def effective_refs(r: dict, stories: dict) -> tuple:
             where.append(key)
         key = stories[key]["changes"]
     return refs, where
+
+
+def fetch_board(sdir: Path, sprint: str, read) -> tuple:
+    """(board, error). The script, not the model, saves the sprint's board (5c item 22 follow-up, 2026-11-28): the
+    CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17 rows, though
+    Elixa's answer had them. A check must not rest on a file the model retypes. So codeloom_board_get sprint SPRINT is
+    read here and written to board.json exactly as returned (run_session.py and later steps read that file). When Elixa
+    cannot answer, nothing is written, any old board.json is not used, and the error is returned."""
+    try:
+        board = read("codeloom_board_get", {"sprint": sprint})
+        if not isinstance(board, dict):
+            raise RuntimeError(f"the answer is not a board: {str(board)[:120]}")
+    except Exception as e:  # noqa: BLE001 - the check fails with the reason
+        return {}, str(e) or type(e).__name__
+    sdir.mkdir(parents=True, exist_ok=True)
+    (sdir / "board.json").write_text(json.dumps(board, indent=2) + "\n")
+    return board, ""
 
 
 def rows_problems(board: dict, profile: dict, phase: str, stories: dict = None) -> list:
@@ -309,14 +327,19 @@ def main(argv: list) -> int:
         mem = code / ".elixa" / "memory.md"
         check("9", "project memory file", [] if mem.is_file() and mem.stat().st_size > 200 else
               [".elixa/memory.md is missing or empty (project facts, platform layer, critical flows)"])
-    board = load(sdir / "board.json", {})
     sys.path.insert(0, str(HERE))
     from elixa_send import read_tool  # noqa: E402
-    stories, unread = changed_refs(board.get("rows") or [], lambda tool, args: read_tool(code, tool, args))
-    probs = rows_problems(board, profile, phase, stories)
-    check("9/14", "board rows", probs + ([f"the board could not be read from Elixa ({unread}), so the refs of a "
-                                          "changed story outside this sprint are unknown; such a row fails until "
-                                          "they can be read"] if probs and unread else []))
+    board, fetch_error = fetch_board(sdir, sprint, lambda tool, args: read_tool(code, tool, args))
+    if fetch_error:
+        check("9/14", "board rows", [f"the sprint's board could not be read from Elixa ({fetch_error}); nothing is "
+                                     "checked against a board.json written by hand: make Elixa answer, then run the "
+                                     "check again"])
+    else:
+        stories, unread = changed_refs(board.get("rows") or [], lambda tool, args: read_tool(code, tool, args))
+        probs = rows_problems(board, profile, phase, stories)
+        check("9/14", "board rows", probs + ([f"the board could not be read from Elixa ({unread}), so the refs of a "
+                                              "changed story outside this sprint are unknown; such a row fails until "
+                                              "they can be read"] if probs and unread else []))
     if phase == "start":
         check("18/20", "every ready row has its design", design_problems(planning, board))
     if phase == "end":

@@ -47,10 +47,11 @@ recommendation), **action** for the approval, **report** at the end. In the term
 `/builder slice <SL-id> …` is the same with the slice as a one-slice sprint. Default: paired for the first sprint,
 then what the person chose. `SPRINT` below is the key given.
 
-0. **Start.** `codeloom_board_get` sprint SPRINT; save the answer as `.elixa/sprints/SPRINT/board.json`.
-   `codeloom_get_responses` (source "builder") and apply them. Run
-   `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: fix what you can (configuration, memory file), ask
-   for the rest. **Every row is built from a written design** (5c item 18): the planner's story design
+0. **Start.** `codeloom_get_responses` (source "builder") and apply them. Run
+   `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: it reads `codeloom_board_get` sprint SPRINT itself and
+   writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
+   if Elixa cannot be read the check fails). Fix what you can (configuration, memory file), ask for the rest.
+   **Every row is built from a written design** (5c item 18): the planner's story design
    (`<planning>/docs/deliverables/feature-designs/index.json` "stories"; board refs `design`), and for a complex
    feature (an outside dependency, AI, money, background work, security) also its feature design (refs `docs`).
    The check fails while a ready row has no design: park it with that question, or have the planner make the
@@ -98,7 +99,8 @@ then what the person chose. `SPRINT` below is the key given.
    `codeloom_board_update` with `carry_over` {…, found_by "sprint-test", evidence: the round file}; mark the row
    failed. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
-5. **End.** Save `codeloom_board_get` again as board.json; run `process_check.py end SPRINT`. Then the approval:
+5. **End.** Run `process_check.py end SPRINT` (it reads the board from Elixa again and rewrites board.json; never
+   write it yourself). Then the approval:
    - Default: an **action** notification with the board counts, the round results, the screen images, carried rows
      and the process check. The person approves in reply; record their decision on each row
      (`codeloom_board_update` decision accepted|changes|rejected, by_name the person).
