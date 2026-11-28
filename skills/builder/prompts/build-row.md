@@ -3,8 +3,10 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
 
 1. `codeloom_board_update` key {KEY}, status building, owner "agent".
 2. Read `.elixa/memory.md` (the project's facts: stack, platform layer, patterns, how to run one test). Then
-   `codeloom_builder_story_pack` story {KEY}: the requirement, its WHEN/THEN criteria, the exact operations, tables,
-   decisions and the prototype screen. Work from these. Open a planning document only for a detail the pack names.
+   `codeloom_builder_story_pack` story {KEY}: the requirement, its WHEN/THEN criteria, **its story design** (the
+   parts, the accepted decisions it rests on, operations and tables, threats, layers, where it goes in the code, the
+   test per criterion), the exact operations, tables, decisions and the prototype screen. Work from these. Open a
+   planning document only for a detail the pack names.
    Mode fix: also read the last `.elixa/sprints/{SPRINT}/round-*.json` and the failure that names {KEY}.
 3. Build it.
    - A screen starts from its prototype screen in the pack: copy its structure, styles and words, then wire it to
@@ -13,8 +15,12 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
      client, the AI gateway, audit; the list is builder.json `layers`). Never write your own version of one, and
      never go around one: the architecture tests fail the sprint if you do. A row that needs a layer that is not
      there is parked with that question; a row does not add a layer.
-   - A row of a complex feature follows its feature design (refs "design" in the pack): its call order, prompts and
-     schemas, failure behaviour and the layers it uses.
+   - Build to the story design: put the code where it says, rest on the decisions it quotes (an accepted decision
+     binds: never build around it), carry the mitigations of its threats, write the tests it names. A row of a
+     complex feature also follows its feature design (in the pack): its call order, prompts and schemas, failure
+     behaviour and the layers it uses. Where the design cannot be followed (it is wrong, or the code shows
+     something it did not know), do the smallest right thing, record it as a departure (step 6) and, when the
+     design itself must change, a carry-over (step 7).
    - Tables, API types and stubs come from the planner's `schema.sql` and OpenAPI files; never retype them.
    - Not sure of a library API? Look it up with Context7 at the version in the planning folder's `.elixa/stack.json`.
    - Document the code as `{SKILL_DIR}/prompts/doc-standard.md` says.
@@ -22,8 +28,15 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    not rebuild the stack, do not run the whole suite. Fix until it passes.
 5. Commit: `git add` the files you changed, `git commit -m "{KEY}: <title>"`.
 6. Write `.elixa/rows/{KEY}.json` = {"key", "status", "evidence": [{"kind", "ref", "note"}], "quickCheck":
-   {"command", "exit"}, "commit", "reason"} and send the same to `codeloom_board_update` (status, evidence, note).
-   - done: evidence names the commit, the test file and its result.
+   {"command", "exit"}, "commit", "reason", "asBuilt"} and send the same to `codeloom_board_update` (status,
+   evidence, note).
+   - done: evidence names the commit, the test file and its result, and the **as-built note**: `asBuilt` =
+     {"design": the refs "design" you followed, "criteria": [{"criterion": the WHEN/THEN text, "files": [the code
+     files that implement it, paths from the code folder], "tests": [the tests that prove it, `path::name`]}],
+     "departures": [{"what": where the code differs from the design, "why"}] ([] when it does not)}, one entry
+     per criterion of the row; and one evidence item {"kind": "as-built", "ref": ".elixa/rows/{KEY}.json", "note":
+     one line per criterion, "<criterion> -> <files> -> <tests>", then the departures}. This closes the chain
+     requirement -> design -> code -> test; the session cannot end without it (the Stop hook checks every file).
    - parked: a question only a person can answer. Write the question as the reason and stop; never wait.
    - failed: what you tried and why it did not work.
 7. A planning document turns out wrong or unclear: still finish what you can, then `codeloom_board_update` with
@@ -36,4 +49,5 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    reason to mark the row failed and say why; a person decides.
 
 Before you end, check: the row's test ran and passed (or the row is parked/failed with a reason) · a screen matches
-its prototype screen · no layer was rewritten or gone around · committed · row file written · board updated.
+its prototype screen · no layer was rewritten or gone around · built to the story design, departures written ·
+committed · row file with its as-built note written · board updated.

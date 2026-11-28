@@ -89,7 +89,14 @@ def main(argv: list) -> int:
                                             "Edit(./.elixa/sprints/*/expected.json)",
                                             "Write(./.elixa/sprints/*/expected.json)"]}
         state = code / ".elixa" / "row.json"
-        state.write_text(json.dumps({"key": key, "sprint": sprint, "mode": mode,
+        # the row's criteria count, from the sprint's saved board, so the Stop hook can ask for one as-built entry per
+        # criterion (5c item 18); unknown (no board.json) leaves the count out and the hook asks for at least one
+        try:
+            rows = json.loads((code / ".elixa" / "sprints" / sprint / "board.json").read_text()).get("rows") or []
+            criteria = next((len(r.get("criteria") or []) for r in rows if r.get("key") == key), None)
+        except (OSError, ValueError):
+            criteria = None
+        state.write_text(json.dumps({"key": key, "sprint": sprint, "mode": mode, "criteria": criteria,
                                      "started": datetime.now().timestamp()}) + "\n")
         settings["hooks"] = {"Stop": [{"hooks": [{"type": "command",
                                                   "command": f"python3 {SKILL / 'hooks' / 'row_guard.py'}"}]}]}

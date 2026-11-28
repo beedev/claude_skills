@@ -48,9 +48,12 @@ then what the person chose. `SPRINT` below is the key given.
 0. **Start.** `codeloom_board_get` sprint SPRINT; save the answer as `.elixa/sprints/SPRINT/board.json`.
    `codeloom_get_responses` (source "builder") and apply them. Run
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: fix what you can (configuration, memory file), ask
-   for the rest. A row of a complex feature (an outside dependency, AI, money, background work, security) is
-   built from the planner's feature design (`<planning>/docs/deliverables/feature-designs/index.json`); the check
-   fails while such a row's refs do not name its design: park it with that question. **Questions up front:** every row not ready (an open blocking question), every row with no refs,
+   for the rest. **Every row is built from a written design** (5c item 18): the planner's story design
+   (`<planning>/docs/deliverables/feature-designs/index.json` "stories"; board refs `design`), and for a complex
+   feature (an outside dependency, AI, money, background work, security) also its feature design (refs `docs`).
+   The check fails while a ready row has no design: park it with that question, or have the planner make the
+   designs and board refs first. Each done row ends with its as-built note (files and tests per criterion,
+   departures from the design), which the Stop hook requires. **Questions up front:** every row not ready (an open blocking question), every row with no refs,
    anything unclear: one **ask** notification with all of them. Those rows are parked
    (`codeloom_board_update` status parked, the question as note); the others go ahead. Nothing waits for an answer.
 1. **Sprint zero** (the project's first sprint; no platform layer yet). Build the walking skeleton and the platform

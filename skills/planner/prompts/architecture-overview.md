@@ -28,6 +28,9 @@ you need; most of these files are large):
 - docs/deliverables/delivery-plan.md: epics (EP-…), slices (SL-…), build steps (B-…), the critical path, what is later;
 - docs/analysis/traceability-and-gaps.md: gaps and conflicts, for the "still open" slide;
 - docs/deliverables/acceptance-tests.md and test-plan.md, if made: how each story is tested.
+- docs/deliverables/feature-designs/index.json and its files, if made: each story's design (the parts, decisions,
+  operations, tables, threats and layers that serve it, where it goes in the code). The epic's story-design file is
+  where the group's slide points a developer for the detail.
 Every fact on a slide comes from one of these and carries its id. If a document is missing (not made in this run or an
 earlier one), say so on the slide where it would be used ("no threat model yet") and never fill the gap yourself.
 Nothing here is new design: a gap you find is reported on the "still open" slide, never solved in the deck.
@@ -64,7 +67,8 @@ standard lines of every deliverable ("Written by …" and "Inputs used …"), th
      wrong, how likely and how bad (from the register), the mitigation and its owner, its status. If none touches it,
      write "None recorded" and say why that is believable.
    - `### How it is built and tested` — the slice and sprint, the build steps (B-…) in order and what each proves, the
-     tests that prove the need (acceptance tests, the NFR's verification), and what it waits for.
+     tests that prove the need (acceptance tests, the NFR's verification), what it waits for, and the epic's
+     story-design file (`docs/deliverables/feature-designs/SD-<epic>-…md`) when it exists.
 7. One slide per main non-functional area: `## Quality: <area> (NFR-…)`, with the same five parts (the need is the
    measurable target and whether it is supplied or assumed).
 8. `## How it is built: the implementation process` — the slices and sprints in order, the critical path and what blocks

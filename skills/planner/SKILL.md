@@ -23,7 +23,7 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 | `CONTRACT.md` | the JSON shapes of the run files (request, inputs, plan, progress, run) |
 | `planner.js` | the workflow: `mode` plan, run or review |
 | `prompts/` | one prompt per stage, plus `_shared.md`, `review.md` (the full review, round 1), `fix-check.md` (rounds 2 and 3), `fix.md`, `review-targets.md` |
-| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck) (they work on the folder given in `PLANNER_ROOT`) |
+| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck), `design_check.py` (the story and feature designs' check; `--brief <story>` prints a story's design beside the accepted decisions that bind it) (they work on the folder given in `PLANNER_ROOT`) |
 
 ## Before anything: the project profile and the connection
 

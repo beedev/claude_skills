@@ -1,5 +1,22 @@
 # builder skill: changes
 
+## 2026-11-28: every row is built from a written design and ends with an as-built note (Elixa todo 5c item 18)
+- Why (Bharath, 2026-11-28): requirement to design to code to test, all written. SL-01 of the CRM App shipped smart
+  search without vectors; nothing written tied the row to ADR-043, and nothing written said what the row built.
+- `process_check.py start`: the check "every ready row has its design" (item 18/20) replaces "feature designs reach
+  their rows". A ready row (to do or building, ready on the board) fails without refs `design` ("<file>#<story>",
+  the planner's story design) whose section exists in the planning folder; a change row may use the design of the
+  story it changes; a row of a complex feature also needs the feature design in refs `docs`. Parked, done, failed
+  and not-ready rows are not checked.
+- `prompts/build-row.md`: the pack's story design is what the row builds to (place, decisions, threats, tests); a
+  done row writes `asBuilt` {design, criteria: [{criterion, files, tests}], departures: [{what, why}]} into
+  `.elixa/rows/<KEY>.json` and an evidence item of kind "as-built" to the board.
+- `hooks/row_guard.py`: a done row may not end without the as-built note: one entry per criterion (the count
+  `run_session.py` now reads from the sprint's board.json into `.elixa/row.json`), files and tests that exist in the
+  code folder, departures present (empty when none), and the as-built evidence item. Failed and parked rows need no
+  note.
+- SKILL.md step 0 says so. Tested in a scratch folder: 10 start-check cases and 11 Stop-hook cases, all as expected.
+
 ## 2026-11-28: each sprint test round and process check is sent to Elixa
 - New `scripts/elixa_send.py`: after `sprint_test.py` writes `round-N.json` (with the round's
   `screens/rN-results.json`, no images) and after `process_check.py` writes `process-start|end.json`, the file goes
