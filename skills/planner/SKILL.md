@@ -1,6 +1,6 @@
 ---
 name: planner
-description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 26 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner status" or "/planner review <target>" in a project folder.
+description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 32 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner status" or "/planner review <target>" in a project folder.
 ---
 
 # /planner — the AI SDLC Planner
@@ -19,11 +19,11 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 
 | File | What it is |
 |---|---|
-| `catalog.json` | the 9 input types, 7 phases and 26 deliverables |
+| `catalog.json` | the 13 input types, 8 phases and 32 deliverables |
 | `CONTRACT.md` | the JSON shapes of the run files (request, inputs, plan, progress, run) |
 | `planner.js` | the workflow: `mode` plan, run or review |
-| `prompts/` | one prompt per stage, plus `_shared.md`, `review.md`, `fix.md`, `review-targets.md` |
-| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor) (they work on the folder given in `PLANNER_ROOT`) |
+| `prompts/` | one prompt per stage, plus `_shared.md`, `review.md` (the full review, round 1), `fix-check.md` (rounds 2 and 3), `fix.md`, `review-targets.md` |
+| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck) (they work on the folder given in `PLANNER_ROOT`) |
 
 ## Before anything: the project profile and the connection
 
@@ -186,7 +186,7 @@ deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only)
 6b. Upload the documents of every **reuse** deliverable, so the team can read them in Elixa now: for each, run
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --deliverable <id> --catalog --run-key <run_key>`
    and keep its one-line JSON answer (`ok`, `sent`, `missing`). Never paste file text into a tool call yourself.
-   Spreadsheets, images and prototype code stay in the folder. Produced deliverables upload their own as they finish.
+   Spreadsheets, images and prototype code stay in the folder. Produced deliverables are uploaded by the run, one batch per phase.
 7. Tell the person (a notification, kind action with done_when run_approved, see "Talking to people"): the counts (produce / reuse / skip / blocked), the questions, and
    `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
 
@@ -211,7 +211,11 @@ then approve the team: planning starts after that."
    `event_ids` you wrote, `reviewed_keys`). Never write a decision you did not get from this call.
 3. Run the workflow with `mode: "run"`, the same args as plan, `approvedBy` = the approver, and `catalogReviews` = the
    catalog's review target of every deliverable, from `python3 -c "import json;print(json.dumps({d['id']: d.get('review') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
-   (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review). If this run stopped
+   (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review), and
+   `catalogPhases` = each deliverable's phase, from `python3 -c "import json;print(json.dumps({d['id']: d.get('phase') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
+   (documents are saved to Elixa in one batch per phase, when the phase's last deliverable is done; without it, in one
+   batch at the end). Rounds 2 and 3 of every review loop are a short fix check of the issues the fixer was given;
+   pass `fullRecheck: true` only when the person asks for a full review in every round. If this run stopped
    part-way before (status still `running`, or `failed`/`stopped` by a limit), pass `alreadyDone` = the ids of the
    deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again. Also pass
    `alreadyDoneInfo` = `{<id>: {converged, rounds, open_issues}}` from the same deliverables, so a kept deliverable

@@ -863,6 +863,45 @@
    "buildUse": "the slice: its stories, what it proves, needs, done-when, who may do what"
   },
   {
+   "id": "architecture-overview",
+   "title": "Architecture overview (presentation)",
+   "purpose": "One slide per requirement group (each epic, then each main non-functional area): the need in plain words with its story ids, how the architecture meets it (parts, data, flows), the constraints and decisions it rests on (ADR ids), the risks and threats and how each is handled (RK, TM ids), and how it is built and tested (slice, build steps, tests); opened by what the system is, for whom and the big picture, closed by what was rejected and what is still open. Made only from the planner's own documents, as Markdown slides and a self-contained HTML deck made from them by a script.",
+   "prompt": "architecture-overview.md",
+   "needs": [],
+   "needsAny": [
+    "architecture",
+    "arch-constraints"
+   ],
+   "after": [
+    "delivery-plan",
+    "risks",
+    "threat-model",
+    "nfr-baseline",
+    "traceability-register",
+    "architecture-review",
+    "architecture-generate",
+    "acceptance-tests"
+   ],
+   "review": "deliverable:architecture-overview",
+   "outputs": [
+    "docs/deliverables/architecture-overview.md",
+    "docs/deliverables/architecture-overview.html"
+   ],
+   "readers": [
+    "Architect",
+    "BA",
+    "Client"
+   ],
+   "default": true,
+   "phase": "planning",
+   "shortTitle": "Architecture overview",
+   "reads": [
+    "architecture"
+   ],
+   "build": "context",
+   "buildUse": "orientation only: which parts, decisions, risks and build steps serve a story; the documents it cites bind, the overview does not"
+  },
+  {
    "id": "report-architect",
    "title": "Architect report and architecture document",
    "purpose": "One comprehensive architecture.md + draw.io under the constraints, with a cover note.",
