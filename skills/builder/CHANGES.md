@@ -1,5 +1,11 @@
 # builder skill: changes
 
+## 2026-11-28 — a change row inherits its story's feature design
+
+`scripts/process_check.py` (design check): a change row whose own refs name no feature design passes when the story it
+changes belongs to the complex feature; Elixa's story pack gives the row that story's refs "docs". SL-04 parked RQ-039
+and RQ-040 on this although DN-005 and DN-001 name FD-02 and FD-01.
+
 ## 2026-11-28: the process check writes board.json itself (follow-up to 5c item 22)
 - Why: the CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17
   rows, though Elixa's answer (codeloom_board_get) had them (RQ-018 changes DR-008, RQ-019 changes DN-005). A check

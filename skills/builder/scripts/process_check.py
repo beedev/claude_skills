@@ -236,7 +236,10 @@ def design_problems(planning: Path, board: dict) -> list:
             out.append(f"{key}: its design {ref!r} does not exist in the planning folder (no file, or no heading "
                        f"naming {head or story})")
         d = of_story.get(key) or of_story.get(target)
-        if d and d.get("file") not in (refs.get("docs") or []) and d.get("file") != rel:
+        # a change row with no feature design of its own inherits the one of the story it changes: Elixa's story pack
+        # gives it that story's refs "docs" (5c item 22; SL-04 parked RQ-039 and RQ-040 on this, 2026-11-28)
+        inherited = of_story.get(key) is None and target is not None and not refs.get("docs")
+        if d and not inherited and d.get("file") not in (refs.get("docs") or []) and d.get("file") != rel:
             out.append(f"{key} belongs to complex feature {d.get('id')} ({d.get('title')}) but its refs \"docs\" do not "
                        f"name the feature design {d.get('file')} (planner board-refs), so it is parked until they do")
     return out
