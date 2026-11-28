@@ -5,9 +5,11 @@ Why (Elixa tasks/todo.md 5a items 3, 5, 9, 12): v3 spawned 361 agents and its lo
 history on every call. One fresh session per row, built from the project memory file and the row's pack, keeps each
 context small; the board, not a long chat, carries memory from row to row.
 
-    python3 run_session.py row  <KEY> <S-n>     build one row (prompts/build-row.md), Stop hook: row_guard.py
-    python3 run_session.py fix  <KEY> <S-n>     fix one failing row after a sprint test round (same prompt and hook)
-    python3 run_session.py blind <S-n>          the blind tester (prompts/blind-tester.md); it may not read the code
+    python3 run_session.py row  <KEY> <S-n> [i/n]   build one row (prompts/build-row.md), Stop hook: row_guard.py
+    python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row after a sprint test round (same prompt and hook)
+    python3 run_session.py blind <S-n>              the blind tester (prompts/blind-tester.md); it may not read the code
+
+`i/n` is the row's place in the sprint (3/5): Elixa's Build tab then shows "Now: building RQ-038 (3 of 5)".
 
 Run from the code folder. Model: "rowModel" in builder.json (default sonnet). The blind tester runs with Read, Grep
 and Glob denied on the project's "sourceDirs", by the harness, so it cannot look at the code even by mistake. Row and
@@ -15,9 +17,10 @@ fix sessions run with Edit/Write denied on tests/acceptance, expected.json and b
 after a blind session this script records the commits it made in `.elixa/sprints/<S-n>/blind.json`, the end check's
 proof that the blind tester made them.
 
-Before a row or fix session it sends Elixa a heartbeat for the run (`../planner/scripts/elixa_run.py check`, Elixa 5c
-item 20): when a person asked in Elixa to stop, it starts no session and exits 3. Elixa being unreachable never stops
-a row.
+Before every session it sends Elixa a heartbeat for the run (`../planner/scripts/elixa_run.py check`, Elixa 5c
+item 20) whose note names the step: "building RQ-038 (3 of 5)", "fixing RQ-038 (1 of 2)", "writing the blind tests"
+(Elixa's Now line, 5c item 25). When a person asked in Elixa to stop, it starts no session and exits 3. Elixa being
+unreachable never stops a row.
 """
 from __future__ import annotations
 
@@ -115,14 +118,25 @@ def stop_asked(code: Path, note: str) -> bool:
         return False
 
 
+def now_note(mode: str, key: str, place: str = "") -> str:
+    """The step as Elixa's Now line shows it: "building RQ-038 (3 of 5)", "writing the blind tests"."""
+    if mode == "blind":
+        return "writing the blind tests"
+    i, _, n = place.partition("/")
+    where = f" ({i} of {n})" if i.isdigit() and n.isdigit() else ""
+    return f"{'building' if mode == 'row' else 'fixing'} {key}{where}"
+
+
 def main(argv: list) -> int:
-    if not argv or argv[0] not in ("row", "fix", "blind") or len(argv) != (2 if argv[0] == "blind" else 3):
+    base = 2 if argv[:1] == ["blind"] else 3
+    if not argv or argv[0] not in ("row", "fix", "blind") or len(argv) not in (base, base + (argv[0] != "blind")):
         print(__doc__)
         return 2
     mode = argv[0]
     code = Path.cwd()
-    if mode in ("row", "fix") and stop_asked(code, f"Row {argv[1].upper()}: {'building' if mode == 'row' else 'fixing'}"):
-        print(f"{mode} {argv[1].upper()}: not started; a person asked this run to stop in Elixa")
+    if stop_asked(code, now_note(mode, argv[1].upper(), argv[3] if len(argv) > 3 else "")):
+        print(f"{mode} {argv[1] if mode == 'blind' else argv[1].upper()}: not started; a person asked this run to stop "
+              "in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
     key, sprint = (None, argv[1]) if mode == "blind" else (argv[1].upper(), argv[2])

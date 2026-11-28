@@ -76,6 +76,14 @@ script reports to that record. It sends heartbeats by itself. **Stop:** a person
 run as its own stop request, so the workflow stops before the next deliverable as it always has; finish as
 `stopped`. The script never fails the run: if Elixa is unreachable it prints one line and the run goes on.
 
+**Say each step** (Elixa 5c item 25): Elixa's Planner tab shows the run's "Now: ..." line. Inside the workflow, each
+deliverable's own events (`codeloom_planner_event` started, review, fix) become that line by themselves ("making
+the data model (3 of 12)", "reviewing the data model, round 2"); send nothing more per deliverable. Outside it, at
+each step change, send `cd <project folder> && python3 SKILL_DIR/scripts/elixa_run.py check "<the step, short>"`:
+"taking stock of the inputs", "planning the deliverables", "reviewing the plan", "waiting for the plan's approval",
+"uploading the documents", "writing the report". Exit 3 from `check` means a person asked the run to stop: start
+nothing new and finish as `stopped`. Stop in Elixa always means "finish this step, then stop".
+
 ## Talking to people: notifications in Elixa (2026-11-16)
 
 What you would tell the person in the terminal goes to Elixa as a notification (the bell and the Notifications page;

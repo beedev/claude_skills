@@ -23,7 +23,13 @@ recommendation), **action** for the approval, **report** at the end. In the term
 **The run reports itself** (Elixa 5c item 20): `RUN = python3 SKILL_DIR/../planner/scripts/elixa_run.py`, from the code
 folder. It shows the run on Elixa's Jobs page and Build tab however it was started ("started by hand on <machine>"),
 keeps it alive with heartbeats, and carries a person's Stop. It never fails the build: if Elixa is unreachable it
-prints one line and the build goes on.
+prints one line and the build goes on. **Say each step** (Elixa 5c item 25): at every step change send
+`RUN check "<the step, short>"`; the note is the Build tab's "Now: ..." line. The scripts send their own
+(`run_session.py`: "writing the blind tests", "building RQ-038 (3 of 5)", "fixing RQ-038 (1 of 2)";
+`sprint_test.py`: "sprint test, round 1"); you send the others named in the steps below. **Stop** in Elixa always
+means "finish this step, then stop": any `RUN check` (or a script) exiting 3 (sprint_test.py: 4) means start nothing
+new, save the board, send the report notification (rows done, rows left) and `RUN finish stopped "<rows done, rows
+left>"`.
 
 ## /builder init
 
@@ -51,7 +57,7 @@ prints one line and the build goes on.
 `/builder slice <SL-id> …` is the same with the slice as a one-slice sprint. Default: paired for the first sprint,
 then what the person chose. `SPRINT` below is the key given.
 
-0. **Start.** `RUN start builder "<the command as given, e.g. /builder sprint S-3 autonomous>"`. `codeloom_get_responses` (source "builder") and apply them. Run
+0. **Start.** `RUN start builder "<the command as given, e.g. /builder sprint S-3 autonomous>"`. `codeloom_get_responses` (source "builder") and apply them. `RUN check "start check"`, then run
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
    if Elixa cannot be read the check fails). Fix what you can (configuration, memory file), ask for the rest.
@@ -83,13 +89,14 @@ then what the person chose. `SPRINT` below is the key given.
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
    rows `codeloom_blast_radius` says this sprint's changes reach.
-3. **Rows**, ready rows in board order. **Stop between rows:** paired, run `RUN check "Row <KEY>: building"` before
-   each row; autonomous, `run_session.py row|fix` makes that check itself. Exit 3 means a person asked in Elixa to
-   stop: start no new row, skip the sprint test, save the board, send the report notification (rows done, rows left)
-   and `RUN finish stopped "<rows done, rows left>"`. **Paired:** build the row here yourself, following
+3. **Rows**, ready rows in board order, numbered i of n (n = the ready rows). **Stop between rows:** paired, run
+   `RUN check "building <KEY> (i of n)"` before each row; autonomous, `run_session.py row <KEY> SPRINT i/n` makes
+   that check itself. Exit 3 means a person asked in Elixa to stop: start no new row, skip the sprint test, save the
+   board, send the report notification (rows done, rows left) and `RUN finish stopped "<rows done, rows left>"`.
+   **Paired:** build the row here yourself, following
    `SKILL_DIR/prompts/build-row.md`; show the person the first finished row (the screen beside its prototype) before
-   starting the second. **Autonomous:** `python3 SKILL_DIR/scripts/run_session.py row <KEY> SPRINT` per row; read
-   `.elixa/rows/<KEY>.json` after each.
+   starting the second. **Autonomous:** `python3 SKILL_DIR/scripts/run_session.py row <KEY> SPRINT <i>/<n>` per row;
+   read `.elixa/rows/<KEY>.json` after each.
    **A test that looks wrong is never yours to fix.** Nobody in a build (you, a row or fix session, a subagent)
    edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
    with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in
@@ -100,14 +107,16 @@ then what the person chose. `SPRINT` below is the key given.
    Build tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
    only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
    and is not read.
-4. **Sprint test**, once the sprint's rows are in: `python3 SKILL_DIR/scripts/sprint_test.py SPRINT`. On failures,
-   fix by row (`run_session.py fix <KEY> SPRINT`, or here when paired) and run the next round. **At most 3 rounds**
+4. **Sprint test**, once the sprint's rows are in: `python3 SKILL_DIR/scripts/sprint_test.py SPRINT` (it sends
+   "sprint test, round N" itself). On failures, fix by row (`run_session.py fix <KEY> SPRINT <i>/<n>` over the failing
+   rows, or here when paired after `RUN check "fixing <KEY> (i of n), round N"`) and run the next round. **At most 3 rounds**
    (the script refuses a fourth). What still fails becomes a row at the top of the next sprint:
    `codeloom_board_update` with `carry_over` {…, found_by "sprint-test", evidence: the round file}; mark the row
    failed. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
-5. **End.** Run `process_check.py end SPRINT` (it reads the board from Elixa again and rewrites board.json; never
-   write it yourself). Then the approval:
+5. **End.** `RUN check "end check"`, then run `process_check.py end SPRINT` (it reads the board from Elixa again and
+   rewrites board.json; never write it yourself). Then the approval, after `RUN check "waiting for the approval"`
+   (or `"PO agent approving"` when it decides):
    - Default: an **action** notification with the board counts, the round results, the screen images, carried rows
      and the process check. The person approves in reply; record their decision on each row
      (`codeloom_board_update` decision accepted|changes|rejected, by_name the person).

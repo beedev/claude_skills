@@ -1,5 +1,16 @@
 # builder skill: changes
 
+## 2026-11-28: the run says each step; Stop means "finish this step" (Elixa todo 5c item 25, fixes 1 and 2)
+- Why (Bharath, "today's Elixa screens ... minor modifications"): the Build tab showed a spinner and the launch's
+  command, never which row or round a build was on, and its Stop killed the process while a hand run's Stop waited
+  for the row.
+- `scripts/run_session.py`: an optional `i/n` (row's place); the heartbeat note is the step ("building RQ-038 (3 of
+  5)", "fixing RQ-038 (1 of 2)", "writing the blind tests"); the blind tester now checks for a Stop too (exit 3).
+- `scripts/sprint_test.py`: sends "sprint test, round N" before the round; exit 4 (no round run) when a person asked
+  to stop.
+- `SKILL.md`: say each step with `RUN check "<step>"` (start check, rows i of n, fixes, end check, approval); any
+  check exiting 3 (sprint_test 4) stops after the current step.
+
 ## 2026-11-28: the process check writes board.json itself (follow-up to 5c item 22)
 - Why: the CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17
   rows, though Elixa's answer (codeloom_board_get) had them (RQ-018 changes DR-008, RQ-019 changes DN-005). A check

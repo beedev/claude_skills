@@ -157,3 +157,11 @@
 - `SKILL.md`: new section "The run reports itself": `start` first and `finish` last in every working command. A
   person's Stop reaches the planner run as its own stop request, which the workflow already checks before each
   deliverable, so `planner.js` is unchanged.
+
+## 2026-11-28: the run says each step (Elixa todo 5c item 25, fix 1)
+- Why: Elixa's Planner launch line showed the launch's command and a spinner, never which deliverable a run was on.
+- Elixa now turns each deliverable's own events (started, review, fix) into the run's "Now: ..." line ("making the
+  data model (3 of 12)"), so `planner.js` is unchanged.
+- `SKILL.md`, "The run reports itself": outside the workflow, `elixa_run.py check "<step>"` at each step change
+  (taking stock of the inputs, planning, reviewing the plan, waiting for approval, uploading, writing the report);
+  exit 3 means stop after this step.

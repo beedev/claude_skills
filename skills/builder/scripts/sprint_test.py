@@ -17,7 +17,8 @@ and, with "screens" in builder.json, the prototype comparison (screen_check.py).
 Nothing is rebuilt from zero here. Each result keeps its exit code, seconds and the last 60 lines of its log; the
 failures are listed worst harm first (start, architecture, acceptance, regression, screens, unit).
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
-3 the round limit is reached.
+3 the round limit is reached, 4 a person asked in Elixa to stop (no round is run). Before the round it sends Elixa a
+heartbeat whose note is the step ("sprint test, round 2"): the Build tab's Now line (Elixa 5c items 20 and 25).
 """
 from __future__ import annotations
 
@@ -48,6 +49,16 @@ def run(kind: str, cmd: str, sdir: Path, n: int, env: dict, timeout: int) -> dic
             "seconds": round(time.time() - t0, 1), "log": str(log), "tail": "\n".join(out.splitlines()[-60:])}
 
 
+def stop_asked(code: Path, note: str) -> bool:
+    """Heartbeat with the step it is on; True when a person asked the run to stop (never when Elixa is unreachable)."""
+    try:
+        sys.path.insert(0, str(HERE.parent.parent / "planner" / "scripts"))
+        import elixa_run
+        return elixa_run.check(code, note) == elixa_run.STOP
+    except Exception:  # noqa: BLE001 - reporting never stops a round
+        return False
+
+
 def main(argv: list) -> int:
     if len(argv) != 1:
         print(__doc__)
@@ -64,6 +75,9 @@ def main(argv: list) -> int:
               f"(codeloom_board_update carry_over, with the evidence of round-{MAX_ROUNDS}.json); a blocker means the "
               f"sprint is not approved.")
         return 3
+    if stop_asked(code, f"sprint test, round {n}"):
+        print(f"Round {n} not run: a person asked this run to stop in Elixa. Finish as stopped.")
+        return 4
     env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir)}
     reg = sdir / "regression.txt"
     if reg.is_file():
