@@ -1,5 +1,23 @@
 # builder skill: changes
 
+## 2026-11-28: `/builder check scope` and `/builder check tests` (Elixa todo 5c item 25 fix 11)
+- Why (Bharath, "ok" to today's screens with targeted fixes): on 2026-11-28 the CRM App's scope check (code against
+  the built rows) and its full test run were both done by hand outside Elixa, so nothing recorded them. Elixa's Build
+  tab now has "Check the code against the plan" and "Run every test", which start these two commands.
+- `SKILL.md`: new sections. Scope: Elixa has read the code into the linked code project (the command names it,
+  `code <id>`, kept as builder.json `codeProjectId`); by hand, a code folder newer than the last reading stops with an
+  ask. Wait for the deep analysis (`codeloom_get_project_intel` `analysis_job`, `last_synced_at`), compare every built
+  row's criteria with the code (BRD, search, source units, decision records), write
+  `.elixa/sprints/<S>/scope-check-N.md`, carry partly / missing / harmful unplanned as rows (found_by "scope-check"),
+  send `scope-check-N.json` with elixa_send.py, report notification. Tests: `full_test.py`, report notification.
+  Step 5's "scope check is due" line points at the button.
+- `scripts/full_test.py` (new): refreshData, start (a failure stops it as a blocker), every tests/acceptance folder
+  with SPRINT set, then sprintTest.regression (the "regression" folder is not run twice); or builder.json
+  `fullTest.suites`. Writes `.elixa/sprints/<latest>/full-run-N.json` with pytest counts per suite and sends it.
+- Tested in scratch with ELIXA_SEND=off: 3 suites, one failing, gives ok false, "3 passed, 1 failed in 3 suites;
+  not passing: SL-02", exit 1; a failing start stops before the tests (blocker true); a bad sprint key exits 2.
+  The record shape is accepted by Elixa's `checks.record` (Elixa test_builder_checks.py).
+
 ## 2026-11-28: the process check writes board.json itself (follow-up to 5c item 22)
 - Why: the CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17
   rows, though Elixa's answer (codeloom_board_get) had them (RQ-018 changes DR-008, RQ-019 changes DN-005). A check
