@@ -51,8 +51,12 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    acceptance, found_by "build", changes_key, evidence: the code's copy}. It gets no build sprint (leave slice_id
    out). Title it after the project's document, e.g. "Bring the CRM App's API definition up to date with RQ-003",
    never "the planner's files": the person reads it as their project's document.
-8. Never change `tests/acceptance/` or `expected.json`: they are the blind tester's. A test you think is wrong is a
-   reason to mark the row failed and say why; a person decides.
+8. Never change `tests/acceptance/`, `expected.json` or `blind.json`: they are the blind tester's (the harness denies
+   you Edit and Write there; going round it with Bash is the same breach, and the end check fails every test commit
+   that neither the blind tester nor a person's record in Elixa accounts for, whatever its message says). A test you
+   think is wrong: mark the row **failed**, and in the reason name the test (`path::name`), what it expects, what
+   the requirement or contract says instead, and your recommendation (change the test, or change the requirement).
+   Stop there. A person decides, and only a person (or the blind tester) changes the test.
 
 Before you end, check: the row's test ran and passed (or the row is parked/failed with a reason) · a screen matches
 its prototype screen · no layer was rewritten or gone around · built to the story design, departures written ·

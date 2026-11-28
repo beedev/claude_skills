@@ -15,5 +15,8 @@ write every expected result from the requirements BEFORE anything is run.
 4. Run them once to prove they run (failures are expected: nothing may be built yet). A test that cannot run is your
    bug: fix it. Never change an expected value to make a test pass.
 5. Commit: `git add tests/acceptance .elixa/sprints/{SPRINT}/expected.json` and `git commit -m "{SPRINT}: acceptance tests (blind)"`.
+   Commit inside this session: the script that started you records the commits made during it in
+   `.elixa/sprints/{SPRINT}/blind.json`, and that record, not the "(blind)" in the message, is what proves they are
+   yours. Do not write blind.json yourself.
 
 End with one line per row: the key, the number of tests, and any "unspecified" criteria (these go to the person).

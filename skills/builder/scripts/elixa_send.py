@@ -38,13 +38,13 @@ def _commit(code: Path) -> Optional[str]:
         return None
 
 
-def _call(code: Path, server: str, args: dict, answer: dict) -> None:
+def _call(code: Path, server: str, args: dict, answer: dict, tool: str = "codeloom_builder_check") -> None:
     try:
         sys.path.insert(0, str(HERE.parent.parent / "planner" / "scripts"))
         from elixa_upload import Client, server_config  # the planner skill's MCP client
         client = Client(server_config(code, server), code)
         try:
-            answer["out"] = client.call("codeloom_builder_check", args)
+            answer["out"] = client.call(tool, args)
         finally:
             client.close()
     except BaseException as e:  # noqa: BLE001 - server_config exits with SystemExit when nothing is configured
@@ -89,6 +89,31 @@ def send_check(code: Path, sprint: str, name: str, data: Any, screens: Any = Non
         return False
     print(f"Elixa: {sprint} {name} sent" + (" (replaced the earlier copy)" if out.get("replaced") else ""))
     return True
+
+
+def read_tool(code: Path, tool: str, args: dict) -> Any:
+    """Call one Elixa read tool for the code folder's project (builder.json elixaProjectId is added to `args`).
+
+    Used by process_check.py to read what a person recorded in Elixa (5c item 19). Unlike send_check this one raises
+    when Elixa cannot answer (RuntimeError, with the reason): a check that needs the answer must fail, not pass.
+    ELIXA_SEND=off does not apply: reading changes nothing.
+    """
+    profile = json.loads((code / ".elixa" / "builder.json").read_text())
+    if not profile.get("elixaProjectId"):
+        raise RuntimeError("builder.json names no elixaProjectId")
+    answer: dict = {}
+    t = threading.Thread(target=_call, args=(code, profile.get("mcpServer") or "codeloom",
+                                             {"project_id": profile["elixaProjectId"], **args}, answer, tool),
+                         daemon=True)
+    t.start()
+    t.join(TIMEOUT_SEC)
+    if t.is_alive():
+        raise RuntimeError(f"no answer in {TIMEOUT_SEC} s")
+    out = answer.get("out")
+    if out is None or (isinstance(out, dict) and "error" in out):
+        why = answer.get("error") or (out or {}).get("detail") or (out or {}).get("error") or "no answer"
+        raise RuntimeError(str(why)[:300])
+    return out
 
 
 def screens_of(sdir: Path, n: int) -> Optional[list]:

@@ -10,7 +10,10 @@ context small; the board, not a long chat, carries memory from row to row.
     python3 run_session.py blind <S-n>          the blind tester (prompts/blind-tester.md); it may not read the code
 
 Run from the code folder. Model: "rowModel" in builder.json (default sonnet). The blind tester runs with Read, Grep
-and Glob denied on the project's "sourceDirs", by the harness, so it cannot look at the code even by mistake.
+and Glob denied on the project's "sourceDirs", by the harness, so it cannot look at the code even by mistake. Row and
+fix sessions run with Edit/Write denied on tests/acceptance, expected.json and blind.json (5c item 19, 2026-11-28);
+after a blind session this script records the commits it made in `.elixa/sprints/<S-n>/blind.json`, the end check's
+proof that the blind tester made them.
 """
 from __future__ import annotations
 
@@ -62,6 +65,42 @@ def lean_args(code: Path) -> tuple:
              "--mcp-config", fh.name], Path(fh.name))
 
 
+PROTECTED = ("tests/acceptance/**", ".elixa/sprints/*/expected.json", ".elixa/sprints/*/blind.json")
+
+
+def protected_denies(code: Path) -> list:
+    """Edit denies, anchored at the code folder by absolute path, for what only the blind tester writes. Elixa's
+    launcher gives the orchestrator the same list (codeloom/core/skills/launcher.py BUILDER_PROTECTED)."""
+    root = str(code.resolve()).rstrip("/")
+    return [f"Edit(/{root}/{p})" for p in PROTECTED]
+
+
+def _git(code: Path, *args: str) -> str:
+    r = subprocess.run(["git", *args], cwd=code, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def record_blind(code: Path, sprint: str, head_before: str, started: datetime, log: Path) -> list:
+    """After a blind session: write the commits it made (git, from the HEAD before it to the HEAD after) into
+    `.elixa/sprints/<S>/blind.json`. This script writes it, not the model; builder sessions are denied Edit/Write on
+    it. process_check.py end accepts a test-changing commit as the blind tester's only when a file like this names
+    it, whatever its message says (5c item 19)."""
+    rng = f"{head_before}..HEAD" if head_before else "HEAD"
+    commits = [c for c in _git(code, "rev-list", rng).splitlines() if c]
+    f = code / ".elixa" / "sprints" / sprint / "blind.json"
+    try:
+        data = json.loads(f.read_text())
+    except (OSError, ValueError):
+        data = {"sprint": sprint, "sessions": []}
+    data.setdefault("sessions", []).append({"started": started.isoformat(timespec="seconds"),
+                                            "ended": datetime.now().isoformat(timespec="seconds"),
+                                            "headBefore": head_before or None, "commits": commits,
+                                            "log": str(log.relative_to(code))})
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, indent=2) + "\n")
+    return commits
+
+
 def main(argv: list) -> int:
     if not argv or argv[0] not in ("row", "fix", "blind") or len(argv) != (2 if argv[0] == "blind" else 3):
         print(__doc__)
@@ -84,10 +123,11 @@ def main(argv: list) -> int:
             deny += [f"Read(./{d}/**)", f"Grep(./{d}/**)", f"Glob(./{d}/**)"]
         settings["permissions"] = {"deny": deny}
     else:
-        # the blind tester's tests and expected results are not the row's to change (fixed only by a person)
-        settings["permissions"] = {"deny": ["Edit(./tests/acceptance/**)", "Write(./tests/acceptance/**)",
-                                            "Edit(./.elixa/sprints/*/expected.json)",
-                                            "Write(./.elixa/sprints/*/expected.json)"]}
+        # the blind tester's tests, expected results and record of its commits are not the row's to change (5c item
+        # 19). `Edit(...)` covers Edit, Write and NotebookEdit; a `Write(path)` rule never matches (Claude Code
+        # permissions docs), and the path is absolute (`//...`): in a --settings file `/path` would mean the temp
+        # file's own folder
+        settings["permissions"] = {"deny": protected_denies(code)}
         state = code / ".elixa" / "row.json"
         # the row's criteria count, from the sprint's saved board, so the Stop hook can ask for one as-built entry per
         # criterion (5c item 18); unknown (no board.json) leaves the count out and the hook asks for at least one
@@ -105,10 +145,14 @@ def main(argv: list) -> int:
     cmd += ["--settings", fh.name]
     log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{key or 'blind'}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
+    head_before, started = _git(code, "rev-parse", "HEAD"), datetime.now()
     with open(log, "w") as out:
         r = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=code)
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
+    if mode == "blind":
+        made = record_blind(code, sprint, head_before, started, log)
+        print(f"blind {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
     tail = log.read_text().strip().splitlines()[-5:]
     print(f"{mode} {key or sprint}: exit {r.returncode}; log {log}")
     print("\n".join(tail))

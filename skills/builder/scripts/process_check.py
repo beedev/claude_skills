@@ -12,7 +12,8 @@ it costs the agents no reading. Each check names the decision (item number) it g
 Run from the code folder. Reads `.elixa/builder.json`, the planning folder's `.elixa/stack.json`, and the files the
 sprint writes under `.elixa/sprints/<S-n>/` (board.json saved from codeloom_board_get, expected.json from the blind
 tester, round-N.json from sprint_test.py), the planner's design index (a design per story) and, at the end, the layer list
-(layer_check.py). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
+(layer_check.py), the blind tester's commits (blind.json, written by run_session.py blind) and, over MCP, the test
+changes a person recorded in Elixa (codeloom_builder_test_changes). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
 """
 from __future__ import annotations
 
@@ -167,6 +168,59 @@ def design_problems(planning: Path, board: dict) -> list:
     return out
 
 
+# what only the blind tester or a person changes; Python's compiled caches under tests/ are not tests (the CRM App's
+# a0121ab only removed them)
+GUARDED = ["tests/acceptance", ".elixa/sprints/*/expected.json",
+           ":(exclude,glob)**/__pycache__/**", ":(exclude,glob)**/*.pyc"]
+
+
+def blind_commits(code: Path) -> set:
+    """The commits the blind tester's sessions made, as run_session.py blind recorded them from git after each session
+    (`.elixa/sprints/<S>/blind.json` "sessions"[].commits, full hashes). Every sprint's file counts: the history check
+    looks at every commit that ever changed the tests."""
+    out = set()
+    for f in (code / ".elixa" / "sprints").glob("*/blind.json"):
+        for s in (load(f, {}) or {}).get("sessions") or []:
+            out.update(str(c).lower() for c in s.get("commits") or [] if isinstance(c, str))
+    return out
+
+
+def person_changes(code: Path) -> list:
+    """The test changes a person recorded in Elixa, signed in (Build tab; HTTP only, there is no MCP tool that writes
+    one), read over MCP from the server builder.json names. Raises RuntimeError when Elixa cannot answer. (No test
+    switch to feed it a file: it would be one more thing a session could set.)"""
+    sys.path.insert(0, str(HERE))
+    from elixa_send import read_tool  # noqa: E402
+    out = read_tool(code, "codeloom_builder_test_changes", {})
+    return [c for c in (out or {}).get("changes") or [] if isinstance(c, dict) and c.get("commit")]
+
+
+def test_change_problems(code: Path) -> list:
+    """Item 9 and 5c item 19 (2026-11-28): only the blind tester or a person changes the acceptance tests, and that
+    must be provable. A commit that changed tests/acceptance (or an expected.json) passes when the blind tester's
+    sessions made it (blind.json) or a person's record in Elixa names it (full or short hash). The commit message is
+    not read: "(blind)" or "(person)" is text any session can write (a6b7b1c of the CRM App did)."""
+    log = subprocess.run(["git", "log", "--format=%H %s", "--", *GUARDED], capture_output=True, text=True,
+                         cwd=code).stdout.splitlines()
+    blind = blind_commits(code)
+    todo = [ln.split(" ", 1) + [""] for ln in log if ln.strip() and ln.split(" ", 1)[0].lower() not in blind]
+    if not todo:
+        return []
+    try:
+        recorded = [str(c["commit"]).lower() for c in person_changes(code)]
+    except Exception as e:  # noqa: BLE001 - no answer means nothing is proved
+        return [f"{len(todo)} commit(s) changed the acceptance tests outside the blind tester's sessions, and Elixa's "
+                f"record of a person's test changes could not be read ({e}); nothing is proved: "
+                + ", ".join(h[:7] for h, *_ in todo)]
+    out = []
+    for h, subject, *_ in todo:
+        if not any(len(r) >= 7 and h.lower().startswith(r) for r in recorded):
+            out.append(f"commit {h[:7]} {subject} changed the acceptance tests, and neither the blind tester's record "
+                       "(.elixa/sprints/*/blind.json) nor a person's record in Elixa names it (only the blind tester "
+                       "or a person may; a person who made or adopted it records it, signed in, in the Build tab)")
+    return out
+
+
 def main(argv: list) -> int:
     if len(argv) != 2 or argv[0] not in ("start", "end"):
         print(__doc__)
@@ -222,11 +276,7 @@ def main(argv: list) -> int:
         probs = [] if exp.is_file() else ["the blind tester wrote no expected.json"]
         if exp.is_file() and r1.is_file() and exp.stat().st_mtime > r1.stat().st_mtime:
             probs.append("expected.json was written after round 1 (expected results come before looking)")
-        # only the blind tester (or a person, by saying so) changes the acceptance tests
-        log = subprocess.run(["git", "log", "--format=%h %s", "--", "tests/acceptance"], capture_output=True,
-                             text=True, cwd=code).stdout.splitlines()
-        probs += [f"commit {line} changed tests/acceptance (only the blind tester or a person may)" for line in log
-                  if "(blind)" not in line and "(person)" not in line]
+        probs += test_change_problems(code)
         check("9", "blind acceptance tester", probs)
         sys.path.insert(0, str(HERE))
         import layer_check  # noqa: E402

@@ -1,5 +1,28 @@
 # builder skill: changes
 
+## 2026-11-28: a change to the blind tests must be provable, not labelled (Elixa todo 5c item 19)
+- Why (Bharath, 2026-11-28, "yes"): the CRM App's SL-02 orchestrator committed a6b7b1c, four edits to blind
+  acceptance tests, as "PO decision 2026-11-28 (person)", copying the product owner's wording from the git log. The
+  end check believed the words. Any session can write any words.
+- `scripts/run_session.py`: row and fix sessions get `Edit(//<code folder>/...)` denies on `tests/acceptance/**`,
+  `.elixa/sprints/*/expected.json` and `.elixa/sprints/*/blind.json` (absolute paths: in a `--settings` file `/path`
+  means the temp file's own folder; `Edit` covers Write and NotebookEdit, a `Write(path)` rule never matches, so
+  the old Write rules did nothing). After a blind session the script itself writes the commits made during it
+  (git rev-list from the HEAD before to the HEAD after) into `.elixa/sprints/<S>/blind.json`.
+- `scripts/process_check.py end`, item 9: a commit that changed `tests/acceptance` or an `expected.json` passes only
+  when a blind.json names it (full hash) or a person's record in Elixa names it (full or short hash), read over
+  MCP with the new read-only tool `codeloom_builder_test_changes`. The message ("(blind)", "(person)") is no longer
+  read. Elixa unreachable means nothing is proved: the check fails and says so.
+- `scripts/elixa_send.py`: `read_tool(code, tool, args)`, an Elixa read that raises when Elixa cannot answer.
+- `prompts/build-row.md` step 8, `SKILL.md` step 3, `prompts/blind-tester.md` step 5: a test the builder thinks is
+  wrong fails the row with the test, the reason and a recommendation; the orchestrator sends the sprint's such tests
+  in one ask notification and never edits them; a person records their test change in Elixa's Build tab.
+- Elixa side (codeloom repo): `POST/GET /api/projects/{id}/build/test-changes` (signed-in session only, no MCP
+  write), the launcher's same denies for the orchestrator (`BUILDER_PROTECTED`).
+- What stays forgeable: Bash can still write the files and the builder could log in to Elixa over HTTP with a
+  password it knows. The denies stop the file tools; the record stops a label; neither stops a session determined
+  to go round both with Bash.
+
 ## 2026-11-28: rows that fix a planning document go to the planner, not to a build sprint (Elixa todo 5c item 17)
 - `prompts/build-row.md` step 7 and `SKILL.md` (sprint end): when the fix is to a planning document itself (an
   OpenAPI file, the data model, a design), the builder raises the row with `carry_over` {for "planner", docs: [the

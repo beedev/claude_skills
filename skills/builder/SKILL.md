@@ -80,6 +80,16 @@ then what the person chose. `SPRINT` below is the key given.
    `SKILL_DIR/prompts/build-row.md`; show the person the first finished row (the screen beside its prototype) before
    starting the second. **Autonomous:** `python3 SKILL_DIR/scripts/run_session.py row <KEY> SPRINT` per row; read
    `.elixa/rows/<KEY>.json` after each.
+   **A test that looks wrong is never yours to fix.** Nobody in a build (you, a row or fix session, a subagent)
+   edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
+   with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in
+   blind.json) or a person changes them. A row that fails on a test it thinks is wrong is marked failed with the
+   test, the reason and a recommendation (build-row.md step 8). Collect every such test of the sprint into **one ask
+   notification** to the person: per test the row, `path::name`, what it expects, what the requirement or contract
+   says, and your recommendation. A person who changes a test (or adopts a commit that did) records it in Elixa's
+   Build tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
+   only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
+   and is not read.
 4. **Sprint test**, once the sprint's rows are in: `python3 SKILL_DIR/scripts/sprint_test.py SPRINT`. On failures,
    fix by row (`run_session.py fix <KEY> SPRINT`, or here when paired) and run the next round. **At most 3 rounds**
    (the script refuses a fourth). What still fails becomes a row at the top of the next sprint:
