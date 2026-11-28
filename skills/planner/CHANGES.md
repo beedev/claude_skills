@@ -141,3 +141,19 @@
 - SKILL.md `/planner run` steps 2, 3 and 5: pass `answers` and `documentFixes`; the closing rule; name each row's
   verdict in the report.
 - Tested by the Elixa repo's codeloom/tests/test_planner_run_answers.py (runs planner.js under node with a fake agent).
+
+## 2026-11-28: every run reports itself to Elixa, however it was started (Elixa todo 5c item 20)
+- Why (Bharath, 2026-11-28: "Attached to Elixa on server but running locally will be that scenario only"): runs
+  started by hand (two planner runs, a review and a scope check that day) never appeared on Elixa's Jobs page or the
+  Planner tab, which only knew runs Elixa's launcher started.
+- New `scripts/elixa_run.py` (standard library; MCP client of elixa_upload.py), used by the planner and the builder:
+  `start <planner|builder> "<command>"` registers the run with the MCP tool `codeloom_skill_run` (machine, folder,
+  the person's git name) and keeps its id in `.elixa/skill-run.json`; `check ["<note>"]` sends a heartbeat and exits
+  3 when a person asked the run to stop; `finish <done|failed|stopped> "<summary>"`. With ELIXA_RUN_ID set (a run
+  Elixa launched) it reports to the launch's own record, so there is one. A run started by hand gets a watcher
+  process (`watch`, detached) that beats every 2 minutes while the Claude Code session lives, and finishes the record
+  as failed, saying why, if the session ends without `finish`. Never fails a run: Elixa unreachable is one line and
+  exit 0. ELIXA_SEND=off turns it off.
+- `SKILL.md`: new section "The run reports itself": `start` first and `finish` last in every working command. A
+  person's Stop reaches the planner run as its own stop request, which the workflow already checks before each
+  deliverable, so `planner.js` is unchanged.

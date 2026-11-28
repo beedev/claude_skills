@@ -14,6 +14,10 @@ and Glob denied on the project's "sourceDirs", by the harness, so it cannot look
 fix sessions run with Edit/Write denied on tests/acceptance, expected.json and blind.json (5c item 19, 2026-11-28);
 after a blind session this script records the commits it made in `.elixa/sprints/<S-n>/blind.json`, the end check's
 proof that the blind tester made them.
+
+Before a row or fix session it sends Elixa a heartbeat for the run (`../planner/scripts/elixa_run.py check`, Elixa 5c
+item 20): when a person asked in Elixa to stop, it starts no session and exits 3. Elixa being unreachable never stops
+a row.
 """
 from __future__ import annotations
 
@@ -101,12 +105,25 @@ def record_blind(code: Path, sprint: str, head_before: str, started: datetime, l
     return commits
 
 
+def stop_asked(code: Path, note: str) -> bool:
+    """Heartbeat for this run in Elixa; True when a person asked it to stop (never True when Elixa is unreachable)."""
+    try:
+        sys.path.insert(0, str(SKILL.parent / "planner" / "scripts"))
+        import elixa_run
+        return elixa_run.check(code, note) == elixa_run.STOP
+    except Exception:  # noqa: BLE001 - reporting never stops a row
+        return False
+
+
 def main(argv: list) -> int:
     if not argv or argv[0] not in ("row", "fix", "blind") or len(argv) != (2 if argv[0] == "blind" else 3):
         print(__doc__)
         return 2
     mode = argv[0]
     code = Path.cwd()
+    if mode in ("row", "fix") and stop_asked(code, f"Row {argv[1].upper()}: {'building' if mode == 'row' else 'fixing'}"):
+        print(f"{mode} {argv[1].upper()}: not started; a person asked this run to stop in Elixa")
+        return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
     key, sprint = (None, argv[1]) if mode == "blind" else (argv[1].upper(), argv[2])
     prompt_file = SKILL / "prompts" / ("blind-tester.md" if mode == "blind" else "build-row.md")

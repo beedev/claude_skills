@@ -20,6 +20,10 @@ one version of each requirement. `sprint_test.py` and `process_check.py` send ea
 Elixa's Build tab themselves (`scripts/elixa_send.py`); never send them by hand. **Talking to people** goes through Elixa notifications (`codeloom_notify`, source
 "builder", `resume_skill` "builder", the code folder absolute): kind **ask** for questions (all at once, with your
 recommendation), **action** for the approval, **report** at the end. In the terminal, one line and the link.
+**The run reports itself** (Elixa 5c item 20): `RUN = python3 SKILL_DIR/../planner/scripts/elixa_run.py`, from the code
+folder. It shows the run on Elixa's Jobs page and Build tab however it was started ("started by hand on <machine>"),
+keeps it alive with heartbeats, and carries a person's Stop. It never fails the build: if Elixa is unreachable it
+prints one line and the build goes on.
 
 ## /builder init
 
@@ -47,7 +51,7 @@ recommendation), **action** for the approval, **report** at the end. In the term
 `/builder slice <SL-id> …` is the same with the slice as a one-slice sprint. Default: paired for the first sprint,
 then what the person chose. `SPRINT` below is the key given.
 
-0. **Start.** `codeloom_get_responses` (source "builder") and apply them. Run
+0. **Start.** `RUN start builder "<the command as given, e.g. /builder sprint S-3 autonomous>"`. `codeloom_get_responses` (source "builder") and apply them. Run
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
    if Elixa cannot be read the check fails). Fix what you can (configuration, memory file), ask for the rest.
@@ -79,7 +83,10 @@ then what the person chose. `SPRINT` below is the key given.
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
    rows `codeloom_blast_radius` says this sprint's changes reach.
-3. **Rows**, ready rows in board order. **Paired:** build the row here yourself, following
+3. **Rows**, ready rows in board order. **Stop between rows:** paired, run `RUN check "Row <KEY>: building"` before
+   each row; autonomous, `run_session.py row|fix` makes that check itself. Exit 3 means a person asked in Elixa to
+   stop: start no new row, skip the sprint test, save the board, send the report notification (rows done, rows left)
+   and `RUN finish stopped "<rows done, rows left>"`. **Paired:** build the row here yourself, following
    `SKILL_DIR/prompts/build-row.md`; show the person the first finished row (the screen beside its prototype) before
    starting the second. **Autonomous:** `python3 SKILL_DIR/scripts/run_session.py row <KEY> SPRINT` per row; read
    `.elixa/rows/<KEY>.json` after each.
@@ -118,7 +125,8 @@ then what the person chose. `SPRINT` below is the key given.
      docs: [its paths], …} (prompts/build-row.md step 7), titled after the project's document ("Bring the CRM App's
      API definition up to date with RQ-003"). It is in no sprint and never ready; Elixa shows it under "For the
      next planner run" and the next planner run closes it. Never put such a row in a sprint.
-   - A **report** notification closes the sprint.
+   - A **report** notification closes the sprint. Then `RUN finish done "<two or three sentences: rows done, carried,
+     the approval>"`; `RUN finish failed "<why>"` when the sprint ended on a blocker or an error.
 
 ## /builder status
 
@@ -127,6 +135,7 @@ the current sprint from `.elixa/sprints/`.
 
 ## /builder respond <notification id>
 
-Started by Elixa when a person replies. `codeloom_get_responses` (`project_id`, `notification_id`); do what it asks
+Started by Elixa when a person replies. `RUN start builder "/builder respond <id>"` first and `RUN finish …` last;
+rows it builds get `RUN check` first, as in a sprint. `codeloom_get_responses` (`project_id`, `notification_id`); do what it asks
 (answer → un-park the row and build it; an approval → record the decisions); then `codeloom_mark_responses_applied`
 and a short report notification.
