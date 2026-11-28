@@ -171,7 +171,7 @@ function egmLenses(target) {
   if (target === 'data-model-generated') return ['design', 'codebase-details', 'comprehension']
   if (target === 'architecture-generated') return ['design', 'zoom-out', 'implementation-readiness']
   if (target === 'planner') return ['zoom-out', 'implementation-readiness']
-  if (/architecture-review|api-contracts|threat-model|risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
+  if (/architecture-review|api-contracts|threat-model|feature-designs|risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
   if (/delivery-plan|acceptance-tests|design-spec|nfr-baseline|demo-script/.test(target)) return ['implementation-readiness', 'comprehension', 'zoom-out']
   return ['comprehension', 'structural', 'style']
 }

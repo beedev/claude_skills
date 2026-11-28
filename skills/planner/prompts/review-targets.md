@@ -80,11 +80,11 @@ Checks:
 - analysis:architecture-review and report:architect: every constraint AC-… appears in the Constraints table of architecture.md with how it is honoured; for a SUPPLIED architecture, the "Architecture compliance" section judges every binding constraint against the document itself (check 9 of architecture-generated, applied to the supplied document), and a wrong Compliant is a blocker `compliance-<id>`; nothing in architecture.md or its .drawio contradicts a constraint (e.g. with "no Istio", grep both for Istio); every quality a constraint costs has a recovery; architecture.md has every section of the default structure; the .drawio is well-formed and its edges point to existing cells.
 
 ## deliverable:<id>
-<id> is one of: nfr-baseline, design-spec, acceptance-tests, api-contracts, threat-model, risks, delivery-plan, demo-script. Files: those named in the deliverable's prompt ({{PROMPTS}}/<prompt>.md).
+<id> is one of: nfr-baseline, design-spec, acceptance-tests, api-contracts, threat-model, risks, delivery-plan, demo-script, feature-designs. Files: those named in the deliverable's prompt ({{PROMPTS}}/<prompt>.md).
 Checks:
 1. Every section the prompt requires is present, with stable ids (compare with the baseline copy in {{RUNS}}/<runId>/before/).
 2. Sample 10 items: each cites a story, finding, model section, route or constraint that exists, and says what that source says.
-3. Type-specific: api-contracts: every YAML parses and every $ref resolves; the examples use real values. acceptance-tests: every story has at least one case and one negative case, and the money expectations are recomputed. threat-model: every flow and trust boundary is covered. demo-script: every route exists. risks: no RK id from the previous register is missing or changed in meaning (a closed one is kept, with why); every decision the register says is needed is proposed to Elixa (an ADR id is listed), never written as a file. delivery-plan: every Must story is in a slice. nfr-baseline: every NFR area has a measurable criterion, its source (supplied or assumed, with the rationale), verification and options.
+3. Type-specific: api-contracts: every YAML parses and every $ref resolves; the examples use real values. acceptance-tests: every story has at least one case and one negative case, and the money expectations are recomputed. threat-model: every flow and trust boundary is covered. demo-script: every route exists. risks: no RK id from the previous register is missing or changed in meaning (a closed one is kept, with why); every decision the register says is needed is proposed to Elixa (an ADR id is listed), never written as a file. delivery-plan: every Must story is in a slice. nfr-baseline: every NFR area has a measurable criterion, its source (supplied or assumed, with the rationale), verification and options. feature-designs: every story of a complex kind (an outside dependency, AI, money, background work, security; prompts/feature-design.md) is in a design or named in index.json "notComplex" with why; index.json parses and every file exists; each design has every section the prompt requires, and its call order uses only operations in docs/deliverables/api/ and layers in the architecture's section 13; a design a developer could not build from without asking is a blocker (the implementation-readiness lens).
 4. Follows the inputs in effect (inputs.json), and nothing contradicts a constraint.
 5. SEDFP: could the reader act on it without having been in the room?
 
@@ -128,6 +128,12 @@ Checks:
    say it. The fix is to REDESIGN the architecture until it complies (the parts, flows or components), then correct
    the row; never weaken the constraint or the row. A row marked Conflict with a real question raised is not a
    finding. The loop goes on until no compliance blocker is left.
+10. **Cross-cutting layers** (section 13 and `layers` in architecture.json; the builder's scripts read the JSON).
+   Blockers, key `layers-<id>`: one of the six common layers (auth, errors, logging, config, cache, http-client) is
+   not decided; a "not needed" has no why, or the design uses it anyway (a part keeps a cache, calls an outside
+   service, holds a key); the design has a layer section 13 does not list (an AI gateway, an audit record, a
+   scheduler lock, file storage); a needed layer has no rule, or a rule a test cannot check ("use the shared
+   client" instead of "no class outside http calls an outside HTTP client"); section 13 and the JSON disagree.
 
 ## data-model-generated
 Files: data-model-generated/ (DATA-MODEL.md, schema.sql, TRACE.md, model.json).

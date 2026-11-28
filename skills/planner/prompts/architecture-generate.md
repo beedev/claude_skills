@@ -68,6 +68,19 @@ copy another project's architecture; build this one from this project's sources.
    contradiction: the row says "Conflict" with the question you raise (section 10), never a quiet deviation.
    Optional defaults are not rows; they stay in the appendix "Defaults in use".
 12. **Glossary.**
+13. **Cross-cutting layers** (Bharath, 2026-11-24: the layers "like caching auth" must be taken care of; Elixa
+   tasks/todo.md 5a item 20). The shared plumbing every feature uses and no feature writes again. In PromoEngine v3
+   the architecture described these in prose and the code did not follow, so this section ends in a list the
+   builder's scripts read. One row per layer: id, name, needed (yes or no), the part that holds it, its job in one
+   sentence, and **its rule**: the one sentence a test can check that stops a feature going around it (for
+   example "only the ai-gateway module calls a model or holds its key", "no controller calls an outside HTTP client
+   directly", "no feature reads the environment; settings come from the configuration class", "no controller builds
+   an error body", "only the access module reads the session"). Always decide these six, needed or not, with why
+   when not needed: `auth` (sign-in and authorisation), `errors` (one error format), `logging` (logs and traces),
+   `config` (configuration and secrets), `cache`, `http-client` (outside calls with time-outs and retries). Add
+   `ai-gateway` when N1 is not "no", `audit` when the answers or stories ask for an audit trail, and any other the
+   design has (scheduled jobs and their lock, file storage, idempotency, rate limits). Use these ids; a new layer gets
+   a short lowercase id. A layer says where a section of this document already describes it, never a second design.
 
 **Diagrams** are Mermaid code blocks (```mermaid): `flowchart` for components, `sequenceDiagram` for flows. Elixa draws
 them in Documents. Keep each one readable: at most about 15 boxes; split a bigger one.
@@ -79,13 +92,17 @@ them in Documents. Keep each one readable: at most about 15 boxes; split a bigge
 - architecture-generated/architecture.json: `{parts: [{id, name, job, owns: [tables], operations, calls}], components:
   [{name, purpose, rejected}], flows: [{id, name, stories, steps}], decisions: [{id, decision, because, sources}],
   assumed: [...], open: [...], compliance: [{id, constraint, status: "compliant" | "not_compliant" | "conflict",
-  where, how}]}` for the stages that read it by program.
+  where, how}], layers: [{id, name, needed: true | false, part, job, rule, why, sources}]}` for the stages that
+  read it by program. `layers` is section 13 exactly (same ids, same rules); the builder's `layer_check.py` reads it
+  and fails a sprint while a needed layer has no code, no test or no rule test.
 
 ## Verify before you return
 Every Must story is in TRACE.md; every part owns tables that exist in the data model (or says it owns none); every
 answer marked answered is respected (list any you could not respect, as questions); every row of section 11 is
 Compliant or a Conflict with its question, and its "where" really says it; each Mermaid block is syntactically
-valid (balanced, one diagram type per block).
+valid (balanced, one diagram type per block); section 13 and `layers` in architecture.json agree, the six common
+layers are each decided (a "no" has its why), and every needed layer has a rule a test can check (not "follow the
+pattern", but who may call or import what).
 
-Return: the parts and why that split, the flows drawn, the decisions with their sources, the ASSUMED items, the
+Return: the parts and why that split, the cross-cutting layers (needed and not), the flows drawn, the decisions with their sources, the ASSUMED items, the
 questions, and the compliance count (compliant, conflicts).

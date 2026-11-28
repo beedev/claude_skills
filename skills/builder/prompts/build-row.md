@@ -9,8 +9,12 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
 3. Build it.
    - A screen starts from its prototype screen in the pack: copy its structure, styles and words, then wire it to
      the API. Do not redesign it; the sprint test compares the two screens pixel by pixel.
-   - Use the platform layer named in the memory file (sign-in, errors, logging, configuration, cache, the HTTP
-     client, the AI gateway). Never write your own version of one of them.
+   - Use the cross-cutting layers named in the memory file (sign-in, errors, logging, configuration, cache, the HTTP
+     client, the AI gateway, audit; the list is builder.json `layers`). Never write your own version of one, and
+     never go around one: the architecture tests fail the sprint if you do. A row that needs a layer that is not
+     there is parked with that question; a row does not add a layer.
+   - A row of a complex feature follows its feature design (refs "design" in the pack): its call order, prompts and
+     schemas, failure behaviour and the layers it uses.
    - Tables, API types and stubs come from the planner's `schema.sql` and OpenAPI files; never retype them.
    - Not sure of a library API? Look it up with Context7 at the version in the planning folder's `.elixa/stack.json`.
    - Document the code as `{SKILL_DIR}/prompts/doc-standard.md` says.
@@ -29,4 +33,4 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    reason to mark the row failed and say why; a person decides.
 
 Before you end, check: the row's test ran and passed (or the row is parked/failed with a reason) · a screen matches
-its prototype screen · nothing in the platform layer was rewritten · committed · row file written · board updated.
+its prototype screen · no layer was rewritten or gone around · committed · row file written · board updated.

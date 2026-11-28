@@ -9,7 +9,8 @@ Design: Elixa `tasks/todo.md` section 5a items 1-23 (2026-11-24). The planner ma
 read only); the builder writes code in a separate code folder. `SKILL_DIR` = the real folder of this file.
 
 **What keeps this honest is not this text.** Rules live where they cannot be skipped: scripts that fail
-(`scripts/process_check.py`, `sprint_test.py`, `screen_check.py`, `stack_check.py`, `doc_check.py`), a Stop hook
+(`scripts/process_check.py`, `sprint_test.py`, `screen_check.py`, `stack_check.py`, `layer_check.py`, `doc_check.py`),
+a Stop hook
 (`hooks/row_guard.py`), harness permissions (`run_session.py`) and Elixa's board rules (done needs evidence; a
 decision needs a person). This file is the order of work. A new rule replaces a line here, or becomes a check.
 
@@ -31,10 +32,11 @@ recommendation), **action** for the approval, **report** at the end. In the term
    `SKILL_DIR/scripts/doc_check.py` to `scripts/`, and write `.elixa/builder.json`:
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
    rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit}, criticalFlows: [..],
-   screens: [{name, prototype, app, maxDiff, mask}], refreshData?}` (commands are filled in sprint zero).
+   screens: [{name, prototype, app, maxDiff, mask}], refreshData?, layers: [], layersSource?}` (commands and
+   layers are filled in sprint zero).
 4. Write `.elixa/memory.md`, at most about 150 lines, facts only: what the system is and for whom; the stack and
-   versions; where the platform layer lives (sign-in, errors, logging, configuration, cache, HTTP client, AI gateway)
-   and how a feature uses each; conventions; how to start the stack and run one test; test users; the critical
+   versions; where each cross-cutting layer lives (by the class or file name builder.json `layers` gives) and how a
+   feature uses it; conventions; how to start the stack and run one test; test users; the critical
    flows; where the prototype is and how it is served. Sessions read it first; keep it current. Commit.
 
 ## /builder sprint <S-n> [paired|autonomous] [auto-approve by "<name>"] [po-decides]
@@ -45,17 +47,27 @@ then what the person chose. `SPRINT` below is the key given.
 0. **Start.** `codeloom_board_get` sprint SPRINT; save the answer as `.elixa/sprints/SPRINT/board.json`.
    `codeloom_get_responses` (source "builder") and apply them. Run
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: fix what you can (configuration, memory file), ask
-   for the rest. **Questions up front:** every row not ready (an open blocking question), every row with no refs,
+   for the rest. A row of a complex feature (an outside dependency, AI, money, background work, security) is
+   built from the planner's feature design (`<planning>/docs/deliverables/feature-designs/index.json`); the check
+   fails while such a row's refs do not name its design: park it with that question. **Questions up front:** every row not ready (an open blocking question), every row with no refs,
    anything unclear: one **ask** notification with all of them. Those rows are parked
    (`codeloom_board_update` status parked, the question as note); the others go ahead. Nothing waits for an answer.
 1. **Sprint zero** (the project's first sprint; no platform layer yet). Build the walking skeleton and the platform
    layer before any feature: generate the starter from the chosen versions (e.g. Spring Initializr, `npm create`),
    never from memory; tables from `schema.sql`; API types and stubs generated from the OpenAPI files; the frontend
-   shell from the prototype's code; the platform pieces the architecture names, each with a test; one screen that
-   calls one API that writes one table, end to end; the architecture's compliance rules as tests (ArchUnit,
-   dependency-cruiser or the stack's equivalent); the stack up and staying up. Fill in builder.json's commands and
-   the memory file. A complex feature (an outside dependency, AI, money, background work, security) needs the
-   planner's feature design before its rows: no design means the row is parked with that question.
+   shell from the prototype's code; one screen that calls one API that writes one table, end to end; the stack up
+   and staying up. **The cross-cutting layers** (sign-in and grants, errors, logging, configuration, cache, HTTP
+   client, AI gateway, audit, whatever else the architecture lists): the list is the planner's, `layers` in
+   `<planning>/architecture-generated/architecture.json`, each needed or not needed with why. (A supplied
+   architecture has no such list: write each layer's id, name and needed into builder.json yourself, from that
+   document, name it in `layersSource`, and ask the person about any layer it does not decide.) For every needed
+   layer build the code, at least one test that exercises it, and the architecture's rule for it as an architecture
+   test (ArchUnit, dependency-cruiser or the stack's equivalent, run by `sprintTest.architecture`), e.g. no
+   controller calls an outside HTTP client, only the AI gateway calls a model, no feature reads the environment.
+   Record each in builder.json `layers`: `{id, where: [paths], tests: [paths], rules: [{file, name}]}`; a rule
+   that cannot be written is `{none: "<why>", decidedBy: "<person>"}`, only after asking. Name each in the memory
+   file. `layer_check.py` (run by `process_check end`) fails the sprint while any of this is missing. The rest of
+   the compliance section's rules become architecture tests too. Fill in builder.json's commands.
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
