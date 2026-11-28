@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one short session per row from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p per row). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>" or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one short session per row from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p per row). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -127,8 +127,8 @@ then what the person chose. `SPRINT` below is the key given.
      by_name the approver. Elixa folds each accepted change row into its requirement (its delta) and records it, so
      the board holds one current version. A refusal names the rows still undecided or sent back: those go back to
      the person; never record a decision to get past it.
-   - Then tell the person the scope check is due: re-ingest the code in Elixa and compare it with the sprint's rows
-     (implemented / partly / missing / unplanned); gaps become carried-over rows (found_by "scope-check").
+   - Then tell the person the scope check is due: "Check the code against the plan" on Elixa's Build tab
+     (`/builder check scope`, below); a full run of every test is "Run every test" (`/builder check tests`).
    - A planning document the build found out of date (the code's copy of an OpenAPI file, the data model or a design
      says more than the planning folder's) is the planner's work, never a sprint's: `carry_over` {for "planner",
      docs: [its paths], …} (prompts/build-row.md step 7), titled after the project's document ("Bring the CRM App's
@@ -136,6 +136,59 @@ then what the person chose. `SPRINT` below is the key given.
      next planner run" and the next planner run closes it. Never put such a row in a sprint.
    - A **report** notification closes the sprint. Then `RUN finish done "<two or three sentences: rows done, carried,
      the approval>"`; `RUN finish failed "<why>"` when the sprint ended on a blocker or an error.
+
+## /builder check scope [code <code project id>]
+
+The scope check (Elixa todo 5a item 8, 5c item 25 fix 11): read the **code**, not the agents' reports, and ask of
+every built row: does any code actually do this? First done by hand on the CRM App on 2026-11-28 (Elixa
+`docs/planner/SCOPE-CHECK-CRM-APP-2026-11-28.md`: the model for the report). Nothing is built or changed in the code.
+`SPRINT` = the latest sprint with rows done (`codeloom_board_get`, no sprint).
+
+0. `RUN start builder "/builder check scope …"` as given.
+1. **The code project.** Started from the Build tab, Elixa has just read the code folder into the linked code
+   project (made and linked when there was none) and started its deep analysis; the command names it
+   (`code <id>`): write it to builder.json `codeProjectId`. Started by hand, use builder.json `codeProjectId`.
+   `codeloom_get_project_intel` on it gives `last_synced_at` (when the code was last read). When there is no code
+   project, or the code folder's last commit (`git log -1 --format=%cI`) is newer than `last_synced_at`, the check
+   would read old code: send one **ask** notification ("press Check the code against the plan on the Build tab"),
+   `RUN finish failed "<why>"` and stop.
+2. **Wait for the analysis.** Every 60 s, `codeloom_get_project_intel`: wait while `analysis_job.status` is pending
+   or running, at most 90 minutes (then say so and go on with what is there, marking it in the report). A job that
+   completed before `last_synced_at` is the old code's.
+3. **Compare.** The rows: every row of the sprints built so far with status done or failed, without
+   `for_planner` rows. Per acceptance criterion, find the code that does it: `codeloom_get_brd` (the recovered
+   business rules; its RED gaps are code no rule explains), `codeloom_search_codebase`, `codeloom_get_source_unit`;
+   read the file when in doubt and give file and line. Never trust a row's status, decision, evidence or note.
+   Verdict per row: **implemented** (every criterion has code), **partly** (name the criterion that has none),
+   **missing**, **not checked** (only a running app, a browser or a load test can tell; say which), and separately
+   **unplanned**: behaviour the code has that no row asks for (U-1, U-2 …; data kept that nothing asks to keep
+   counts here: read the schema and every write path, the BRD alone misses it). Check the decision records
+   (`codeloom_get_decision_log`) the rows rest on: code that breaks one is a gap even when the criterion passes.
+4. **Write the report** `.elixa/sprints/SPRINT/scope-check-N.md` (N counts the project's scope checks,
+   `.elixa/sprints/*/scope-check-*.json`), SEDFP: the verdict first, the table of counts, the gaps worst harm first
+   (what the plan says, what the code does, with file and line, why it matters), then how it was done. Commit it.
+5. **Carry the gaps.** Each partly or missing row, and each unplanned behaviour that breaks a rule or keeps data,
+   becomes a row: `codeloom_board_update` `carry_over` {title, story, acceptance (the missing criteria as WHEN/THEN),
+   slice_id: the sprint after SPRINT, found_by "scope-check", changes_key: the row it fixes, evidence: [{kind "report", ref: the
+   report path}]}. Elixa puts it in the next sprint that has no rounds. Unplanned behaviour that may be wanted is a
+   question in the report, not a row.
+6. **Send the record**, then the report. Write `.elixa/sprints/SPRINT/scope-check-N.json`: {kind "scope", sprint,
+   at, ok (no partly, missing or harmful unplanned), summary (one sentence), report (its path), counts
+   {implemented, partly, missing, not_checked, unplanned}, carried: [the new row keys]}, then
+   `python3 SKILL_DIR/scripts/elixa_send.py SPRINT scope-check-N`. It shows in the Build tab's Checks list. Then one
+   **report** notification with the verdict, the counts and the carried rows, and `RUN finish done "<the verdict>"`.
+
+## /builder check tests
+
+Every acceptance and regression test against the running app (5c item 25 fix 11), done by hand on 2026-11-28
+before this existed. `RUN start builder "/builder check tests"`, then `python3 SKILL_DIR/scripts/full_test.py`
+from the code folder: it resets the test data (builder.json `refreshData`), checks the stack is up, runs every
+sprint's acceptance tests and the regression, writes `.elixa/sprints/<latest sprint>/full-run-N.json` and sends it
+to Elixa (the Build tab's Checks list). The stack must be up: when the start check fails, start it the project's
+way (memory file) once and run again; never change a test or the code to make it pass. Then one **report**
+notification (passed and failed per suite, the failing tests by name from the logs) and `RUN finish done
+"<summary>"`, or `RUN finish failed "<summary>"` when it did not pass. A failure found here is a question for the
+person in that report, not a carried row: they decide whether it is a regression.
 
 ## /builder status
 
