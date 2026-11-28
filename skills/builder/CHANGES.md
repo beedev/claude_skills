@@ -1,5 +1,32 @@
 # builder skill: changes
 
+## 2026-11-28: a change row uses its story's refs; unmapped screens are checked against the design tokens (Elixa todo 5c items 22 and 23)
+- Why, item 22 (Bharath, "yes"): the CRM App's SL-03 start check parked 14 scope-check rows (RQ-018 to RQ-030,
+  RQ-032) for "no pack refs" and "no prototype screen", although each changes a story that has them; the product owner
+  copied the refs by hand. The design check already fell back to the changed story's design.
+- `scripts/process_check.py`, board rows (both phases): a change row ("changes" in codeloom_board_get, or
+  "changes_key") takes the operations, tables and screen it does not name from the story it changes, down a chain
+  (RQ-013 changes RQ-001, which changes DR-011). The sprint's own rows answer first; otherwise the whole board is read
+  once from Elixa (`codeloom_board_get` with no sprint). Elixa unreachable: the row fails as before, and the check says
+  why. A row's own refs always win. board.json must be saved as codeloom_board_get gave it (with "changes").
+- Why, item 23 (product owner decision, board row RQ-017): all 20 CRM App screens were compared with the prototype's
+  landing page, because the staff side of the prototype is behind a sign-in and not mapped; "maxDiff 0.95" made
+  those checks a colour-area test that a decorative block could pass.
+- `scripts/screen_check.py`: per screen `"check": "pixels"` (default, unchanged) or `"tokens"`. A tokens screen is
+  opened in the app only (signed in with its storageState; a named state file that does not exist fails) and its
+  computed styles must keep to `prototype/tokens.json` in the planning folder (or `designTokens`): every colour
+  (text, background, border, outline, shadow, SVG, gradient) from the palette, every text size from the type scale and
+  the design font, every corner radius from the tokens' radii, buttons and inputs with the tokens' padding
+  (`tokenRoles` narrows or adds role selectors, e.g. a card). It fails on an error page, a sign-in form while signed
+  in, a script error, a 401/403/5xx answer while loading, or an empty page. A screen with no "prototype" must say
+  "tokens". Area plays no part. Results carry `"check"`.
+- `SKILL.md` step 3: the builder.json description names `check`, `storageState`, `designTokens`, `tokenRoles`.
+- Tested on static pages in scratch with the CRM App's real tokens.json: tokens pass; a red text fails (#d92d20);
+  "Something went wrong / Error 500" fails; 40 px h1, 4 px radius and 6x20 button padding fail; a missing state file,
+  a sign-in form while signed in and a script error fail; a screen with no prototype and no check fails; pixel
+  screens give the same result as before (0.0 percent pass, 5.4 percent recoloured fail). Refs: the 14 SL-03 rows with
+  their refs removed fail 14 of 14 without the fallback and pass with it (changes and refs from Elixa's database).
+
 ## 2026-11-28: a change to the blind tests must be provable, not labelled (Elixa todo 5c item 19)
 - Why (Bharath, 2026-11-28, "yes"): the CRM App's SL-02 orchestrator committed a6b7b1c, four edits to blind
   acceptance tests, as "PO decision 2026-11-28 (person)", copying the product owner's wording from the git log. The

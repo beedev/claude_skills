@@ -90,19 +90,75 @@ def stack_versions(planning: Path, code: Path) -> list:
     return problems
 
 
-def rows_problems(board: dict, profile: dict, phase: str) -> list:
+PACK_REFS = ("operations", "tables", "screen")
+
+
+def _changed(r: dict) -> str:
+    """The story a change row changes ("changes" in codeloom_board_get; "changes_key" in other Elixa answers)."""
+    return r.get("changes") or r.get("changes_key") or ""
+
+
+def changed_refs(rows: list, read=None) -> tuple:
+    """{story key: its refs} for the stories the sprint's change rows change, followed down a chain (a change of a
+    change: RQ-013 changes RQ-001, which changes DR-011). The sprint's own rows answer first; only when a changed
+    story is not among them is the whole board read from Elixa, once (`read` is elixa_send.read_tool bound to the
+    code folder; it raises when Elixa cannot answer). Returns (stories, error): error is the reason the board could
+    not be read, or "" (the sprint's own rows are still used then)."""
+    by_key = {r.get("key"): r for r in rows}
+    need = [r for r in rows if _changed(r) and not all((r.get("refs") or {}).get(k) for k in PACK_REFS)]
+    if not need:
+        return {}, ""
+    error = ""
+    if any(_changed(r) not in by_key for r in need) and read is not None:
+        try:
+            whole = read("codeloom_board_get", {})
+            for r in (whole or {}).get("rows") or []:
+                by_key.setdefault(r.get("key"), r)
+        except Exception as e:  # noqa: BLE001 - the rows that needed it fail as before; the caller names the reason
+            error = str(e) or type(e).__name__
+    out = {}
+    for r in need:
+        seen, key = set(), _changed(r)
+        while key and key in by_key and key not in seen and len(seen) < 6:
+            seen.add(key)
+            out.setdefault(key, by_key[key].get("refs") or {})
+            key = _changed(by_key[key])
+    return {k: {"refs": v, "changes": _changed(by_key[k])} for k, v in out.items()}, error
+
+
+def effective_refs(r: dict, stories: dict) -> tuple:
+    """(refs, where): the row's own refs, with operations, tables and screen the row does not name taken from the
+    story it changes (5c item 22, 2026-11-28), down the chain. `where` names the stories that supplied a value."""
+    refs, where, key, seen = dict(r.get("refs") or {}), [], _changed(r), set()
+    while key and key in stories and key not in seen:
+        seen.add(key)
+        theirs = stories[key]["refs"]
+        took = [k for k in PACK_REFS if not refs.get(k) and theirs.get(k)]
+        for k in took:
+            refs[k] = theirs[k]
+        if took:
+            where.append(key)
+        key = stories[key]["changes"]
+    return refs, where
+
+
+def rows_problems(board: dict, profile: dict, phase: str, stories: dict = None) -> list:
     """Items 4, 9, 13, 14: every row has exact refs; with a frontend every row names its prototype screen (or
-    "none" for a row with no screen); at the end no row is still todo or building."""
+    "none" for a row with no screen); at the end no row is still todo or building. A change row may rely on the
+    refs of the story it changes (`stories`, from changed_refs), the way design_problems relies on its design, and
+    Elixa's story pack gives the row those refs the same way."""
     out = []
     rows = board.get("rows") or []
     if not rows:
         return ["the sprint has no rows (codeloom_board_get returned none)"]
     for r in rows:
-        refs = r.get("refs") or {}
+        refs, _ = effective_refs(r, stories or {})
+        also = f", nor does the story it changes ({_changed(r)})" if _changed(r) in (stories or {}) else (
+            f", and the story it changes ({_changed(r)}) could not be read" if _changed(r) else "")
         if not refs:
-            out.append(f"{r['key']} has no pack refs (the planner names operations, tables, screen)")
+            out.append(f"{r['key']} has no pack refs (the planner names operations, tables, screen){also}")
         if profile.get("frontend") and not refs.get("screen"):
-            out.append(f"{r['key']} names no prototype screen (a path, or \"none\" when it has no screen)")
+            out.append(f"{r['key']} names no prototype screen (a path, or \"none\" when it has no screen){also}")
         if phase == "end" and r.get("status") in ("todo", "building"):
             out.append(f"{r['key']} is still {r.get('status')} at sprint end (build it, park it or carry it over)")
         if phase == "end" and r.get("status") == "done" and not r.get("evidence"):
@@ -254,7 +310,13 @@ def main(argv: list) -> int:
         check("9", "project memory file", [] if mem.is_file() and mem.stat().st_size > 200 else
               [".elixa/memory.md is missing or empty (project facts, platform layer, critical flows)"])
     board = load(sdir / "board.json", {})
-    check("9/14", "board rows", rows_problems(board, profile, phase))
+    sys.path.insert(0, str(HERE))
+    from elixa_send import read_tool  # noqa: E402
+    stories, unread = changed_refs(board.get("rows") or [], lambda tool, args: read_tool(code, tool, args))
+    probs = rows_problems(board, profile, phase, stories)
+    check("9/14", "board rows", probs + ([f"the board could not be read from Elixa ({unread}), so the refs of a "
+                                          "changed story outside this sprint are unknown; such a row fails until "
+                                          "they can be read"] if probs and unread else []))
     if phase == "start":
         check("18/20", "every ready row has its design", design_problems(planning, board))
     if phase == "end":

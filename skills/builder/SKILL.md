@@ -33,7 +33,9 @@ recommendation), **action** for the approval, **report** at the end. In the term
    `SKILL_DIR/scripts/doc_check.py` to `scripts/`, and write `.elixa/builder.json`:
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
    rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit}, criticalFlows: [..],
-   screens: [{name, prototype, app, maxDiff, mask}], refreshData?, layers: [], layersSource?}` (commands and
+   screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
+   refreshData?, layers: [], layersSource?}` (a screen the prototype has: "pixels", the default; one it has not mapped:
+   "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
    layers are filled in sprint zero).
 4. Write `.elixa/memory.md`, at most about 150 lines, facts only: what the system is and for whom; the stack and
    versions; where each cross-cutting layer lives (by the class or file name builder.json `layers` gives) and how a
