@@ -165,3 +165,15 @@
 - `SKILL.md`, "The run reports itself": outside the workflow, `elixa_run.py check "<step>"` at each step change
   (taking stock of the inputs, planning, reviewing the plan, waiting for approval, uploading, writing the report);
   exit 3 means stop after this step.
+
+## 2026-11-29: the deliverable kit (/planner kit)
+- New `scripts/office_kit.py`: Word copies of the planning documents in one house template (cover, header, footer with
+  page numbers, contents, heading/table/code styles), Excel from the JSON (register, NFRs, scope and personas, an API
+  endpoint list from the OpenAPI files) and one workbook per table-heavy document, the architecture deck (5 to 10
+  slides, PowerPoint shapes for the diagram) from `docs/deliverables/architecture-deck.json`, the data model, a README
+  and a zip. Brand from `.elixa/kit.json`. Every file passes `officecli validate`.
+- SKILL.md: `/planner kit` (the Architect writes the deck outline from the documents, with sources per slide; the
+  script renders it), and a step at the end of `/planner run`. Elixa todo 5a item 18 and 5c item 16 (Bharath:
+  "a complete arch kit, 5-10 slides: brief scope, constraints used, arch diagram, risks and how they are addressed,
+  login, scalability, extensibility, deployment").
+- First use: CRM App (HCRM), 30 Word documents, 18 workbooks, a 10-slide deck.

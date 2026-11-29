@@ -1,6 +1,6 @@
 ---
 name: planner
-description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 32 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner status" or "/planner review <target>" in a project folder.
+description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 32 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner status", "/planner review <target>" or "/planner kit" (Word, Excel and architecture-deck copies for customers) in a project folder.
 ---
 
 # /planner — the AI SDLC Planner
@@ -23,7 +23,7 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 | `CONTRACT.md` | the JSON shapes of the run files (request, inputs, plan, progress, run) |
 | `planner.js` | the workflow: `mode` plan, run or review |
 | `prompts/` | one prompt per stage, plus `_shared.md`, `review.md` (the full review, round 1), `fix-check.md` (rounds 2 and 3), `fix.md`, `review-targets.md` |
-| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck), `design_check.py` (the story and feature designs' check; `--brief <story>` prints a story's design beside the accepted decisions that bind it) (they work on the folder given in `PLANNER_ROOT`) |
+| `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck), `design_check.py` (the story and feature designs' check; `--brief <story>` prints a story's design beside the accepted decisions that bind it), `office_kit.py` (the deliverable kit: Word, Excel and the architecture deck; `/planner kit`) (they work on the folder given in `PLANNER_ROOT`) |
 
 ## Before anything: the project profile and the connection
 
@@ -279,8 +279,32 @@ then approve the team: planning starts after that."
      `SKILL_DIR/prompts/board-refs.md` (fill {PROJECT_ID} and {RUN_KEY}) gives every board row its exact references
      (operations, tables, prototype screen, document sections), so the builder fetches a row's context instead of
      searching. It changes no document.
+   - **Deliverable kit** (Bharath 2026-11-29; Elixa todo 5a item 18 and 5c item 16), when the run ended `done`: run
+     `/planner kit` below, so every run leaves customer-ready Word, Excel and PowerPoint copies beside its sources.
 5. Tell the person (a notification, kind report) what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
    from the same `results`, and each document-fix row from the workflow's `documentFixes` (fixed, or not fixed and why).
+
+## /planner kit
+
+The deliverable kit: Office copies of the planning documents for customers (Markdown and JSON stay the source that
+Elixa, the builder and the planner read; the copies are made fresh each time and never edited, a customer's change
+comes back as feedback and changes the source).
+1. **The architecture deck outline.** When `docs/deliverables/architecture-deck.json` is missing or older than the
+   documents it names, the Architect writes it: 5 to 10 slides, in plain words (SEDFP), covering a brief scope and
+   size, the constraints used, the architecture diagram, login and access, scalability and performance, extensibility,
+   deployment and operations, the main risks with how each is handled, and status and next steps. Every fact comes
+   from the planning documents (architecture, architecture-overview.md, scope, personas, NFR baseline, risks, threat
+   model, delivery plan, decisions) and every slide names its sources; nothing new is designed in the deck. The shape
+   (slide kinds title, points, diagram with nodes, groups and edges, table) is in the header of
+   `scripts/office_kit.py`. It is reviewed like any document (comprehension, zoom-out and design lenses).
+2. **Brand.** `.elixa/kit.json` (product, client, vendor, brand colours, a PNG logo, confidentiality line); ask the
+   person once when it is missing, else the script uses neutral defaults.
+3. **Make it:** `cd <project> && python3 SKILL_DIR/scripts/office_kit.py` → `docs/kit/<date>/` (word/, excel/,
+   `<Product>-Architecture.pptx`, data-model/, README.md) and `docs/kit/<Product>-Deliverable-Kit-<date>.zip`.
+4. **Check it:** `officecli validate` passes for every .docx, .xlsx and .pptx; look at the deck with
+   `officecli view <deck> screenshot --page 1-10 --grid 2` (a stale view is officecli's cache: `officecli close <file>`
+   first) and fix the outline, not the file, when a slide is wrong.
+5. Commit with the run (`git add docs .elixa/kit.json`), and tell the person where the zip is.
 
 ## /planner slice <SL-id>
 
