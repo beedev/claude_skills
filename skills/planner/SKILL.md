@@ -237,7 +237,11 @@ then approve the team: planning starts after that."
    `docs/requirements/register.json` and `docs/deliverables/acceptance-tests.md` exactly as decided (an edited case
    replaces its text; a rejected one is removed and listed under "Rejected cases" with its reason; an answer marked
    `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
-   the locked answers; record a conflict as a question. Then `codeloom_planner_mark_applied` (`run_key`, the
+   the locked answers; record a conflict as a question. Write the entries you reviewed to
+   `docs/requirements/board-requirements.json` as `{"items": [{id, title, story, acceptance, changes}]}` (replace the
+   file each run): the acceptance-tests deliverable writes their cases and `scripts/acceptance_check.py` fails a run
+   that leaves one out (Elixa gives a Board requirement only one "Criterion" case per criterion until then; CRM App
+   2026-11-30: 83 Board changes had no case at all). Then `codeloom_planner_mark_applied` (`run_key`, the
    `event_ids` you wrote, `reviewed_keys`). Never write a decision you did not get from this call.
    `document_fixes` are done by redoing their deliverables (plan step 1, `redo`). Pass them to the workflow as
    `documentFixes` = `[{key, docs}]` (step 3). Each deliverable whose redo reason names a row says per row whether it

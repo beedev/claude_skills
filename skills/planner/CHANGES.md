@@ -186,3 +186,10 @@
   story heading; Withdrawn rows kept; cross-cutting matrices and vague stories under their own `## ` headings.
 - New `scripts/acceptance_check.py` (copies Elixa's `parse_acceptance`; Elixa's test_plan_contract.py runs both);
   `planner.js` runs it in the acceptance-tests review, each FAIL a blocker issue `acceptance-cases:<id>`.
+
+## 2026-11-30: Board requirements get planner test cases
+
+- SKILL.md step 2 writes the reviewed `new_requirements` to `docs/requirements/board-requirements.json`;
+  `prompts/acceptance-tests.md` gives each a `### RQ-nnn` table (criteria, plus Negative and Boundary);
+  `acceptance_check.py` reads that file and fails a run that leaves one out. Elixa holds one "Criterion" case per
+  criterion until then (codeloom/core/db/criteria_cases.py). Why: the CRM App's 83 Board changes had no case.

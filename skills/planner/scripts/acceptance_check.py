@@ -8,10 +8,11 @@ the CRM App a table. Elixa's reader had been written from bp_promo's file, so th
 with no warning; the CRM App's 249 cases never reached the board. Every reviewer read the document fine; only
 reading it the way Elixa does finds it.
 
-    python3 acceptance_check.py [acceptance] [register]
+    python3 acceptance_check.py [acceptance] [register] [board]
 
 acceptance: default docs/deliverables/acceptance-tests.md. register: default docs/requirements/register.json (its
-`items`, each with an `id`). Both relative to the current folder (the project root). Prints one FAIL line per
+`items`, each with an `id`). board: default docs/requirements/board-requirements.json, the Board requirements the
+run reviewed (SKILL.md step 2), same shape; when it exists their ids need cases too. Both relative to the current folder (the project root). Prints one FAIL line per
 problem: a register story with no readable case (unless the "Stories too vague to test" section names it), a case
 under the wrong story, a case id used twice, a case row with an empty Given, When or Then, a case table outside a
 story section. Exit 0 all good, 1 one or more FAIL, 2 the check could not run (say so; never count it as a pass).
@@ -33,6 +34,7 @@ from pathlib import Path
 
 ACCEPTANCE = "docs/deliverables/acceptance-tests.md"
 REGISTER = "docs/requirements/register.json"
+BOARD = "docs/requirements/board-requirements.json"   # the Board requirements this run reviewed (SKILL.md step 2)
 CASE_ID = re.compile(r"\bAT-[A-Z]{2,3}-\d+-\d+\b")
 CONTRACT = ("Elixa reads a story's cases only from the table under its heading `### DR-001 Title`, whose header row "
             "is `| Id | Kind | Given | When | Then | Test data | Source |`, one case per row "
@@ -118,7 +120,7 @@ def check(md: str, keys: list) -> list:
     vague = _too_vague(md)
     none = [k for k in dict.fromkeys(keys) if not found.get(k) and k not in vague]
     if none:
-        fails.append(f"{len(none)} register stories with no readable case: {', '.join(none)}")
+        fails.append(f"{len(none)} requirements with no readable case: {', '.join(none)}")
     seen = {}
     for story, rows in found.items():
         for c in rows:
@@ -140,9 +142,12 @@ def check(md: str, keys: list) -> list:
 def main(argv: list) -> int:
     doc = Path(argv[0] if argv else ACCEPTANCE)
     reg = Path(argv[1] if len(argv) > 1 else REGISTER)
+    board = Path(argv[2] if len(argv) > 2 else BOARD)
     try:
         md = doc.read_text(errors="replace")
         keys = register_ids(json.loads(reg.read_text()))
+        if board.is_file():   # the Board's requirements need cases too (CRM App 2026-11-30: 83 had none)
+            keys += [k for k in register_ids(json.loads(board.read_text())) if k not in keys]
     except (OSError, ValueError) as e:
         print(f"CANNOT CHECK: {e}")
         return 2
@@ -157,7 +162,7 @@ def main(argv: list) -> int:
         return 1
     found = cases(md)
     print(f"OK   {doc}: {sum(len(v) for v in found.values())} cases Elixa reads, covering "
-          f"{sum(1 for k in keys if found.get(k))} of {len(keys)} register stories")
+          f"{sum(1 for k in keys if found.get(k))} of {len(keys)} register stories and Board requirements")
     return 0
 
 
