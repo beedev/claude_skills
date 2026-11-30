@@ -193,3 +193,11 @@
   `prompts/acceptance-tests.md` gives each a `### RQ-nnn` table (criteria, plus Negative and Boundary);
   `acceptance_check.py` reads that file and fails a run that leaves one out. Elixa holds one "Criterion" case per
   criterion until then (codeloom/core/db/criteria_cases.py). Why: the CRM App's 83 Board changes had no case.
+
+## 2026-11-30: test cases in plain words (SEDFP)
+
+- `prompts/acceptance-tests.md`: a case is written for a tester who never saw the planning documents: one check per
+  case, whole sentences, real test accounts, numbered steps, an exact result; new Title and Why columns; ids only in
+  Source. The table is `| Id | Kind | Title | Why | Given | When | Then | Test data | Source |`.
+- `scripts/acceptance_check.py` fails a case with no Title or Why, an id or persona code (N1) in its words, or
+  "as expected"-style results. Why: the CRM App's cases read "person N1 ... holds no submit grant ... 403".

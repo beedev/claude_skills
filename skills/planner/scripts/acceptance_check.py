@@ -37,7 +37,8 @@ REGISTER = "docs/requirements/register.json"
 BOARD = "docs/requirements/board-requirements.json"   # the Board requirements this run reviewed (SKILL.md step 2)
 CASE_ID = re.compile(r"\bAT-[A-Z]{2,3}-\d+-\d+\b")
 CONTRACT = ("Elixa reads a story's cases only from the table under its heading `### DR-001 Title`, whose header row "
-            "is `| Id | Kind | Given | When | Then | Test data | Source |`, one case per row "
+            "is `| Id | Kind | Title | Why | Given | When | Then | Test data | Source |`, one case per row, in plain "
+            "words a tester who never saw the planning documents can run "
             "(prompts/acceptance-tests.md). Every register story gets at least one case, or is named under "
             "`## Stories too vague to test`.")
 
@@ -70,13 +71,45 @@ def cases(md: str) -> dict:
                 continue
             out[current].append({"key": cells[0], "kind": row.get("kind", ""), "given": row.get("given", ""),
                                  "when": row.get("when", ""), "then": row.get("then", ""),
-                                 "source": row.get("source", "")})
+                                 "source": row.get("source", ""), "title": row.get("title"),
+                                 "why": row.get("why")})
             continue
         columns = None
         m = re.match(r"^- \*\*(AT-[A-Z]{2,3}-\d+-\d+)\*\*\s*\(([^)]*)\)\s*(.*)$", line)
         if m and current:
             out[current].append({"key": m.group(1), "kind": m.group(2).strip(), "given": m.group(3).strip(),
                                  "when": "-", "then": "-", "source": ""})
+    return out
+
+
+# the wording rules of prompts/acceptance-tests.md a script can check (a reviewer judges the rest: one check per case,
+# a result a tester can see). Why (2026-11-30, CRM App): cases read "Given person N1 ... holds no submit grant ...
+# the lead-save endpoint answers 403" and "Then listContacts accepts a category parameter (... DM-009)": right, and
+# unusable by a tester who never saw the planning documents.
+INTERNAL_ID = re.compile(r"\b(?:AT|AC|ADR|DM|DR|DN|NFR|NFS|NG|XR|RQ|SL|Q)-\d+\b")
+PERSONA_CODE = re.compile(r"\b[A-Z]\d\b")
+VAGUE = re.compile(r"\b(?:as expected|works correctly|the expected set|is correct)\b", re.I)
+
+
+def wording(c: dict) -> list:
+    """FAIL lines for one table case against the plain-words rules (bullet cases, the old layout, are not judged)."""
+    if c.get("title") is None:      # a row of the older 7-column table, or a bullet: no title or why column
+        return [f"{c['key']} has no Title and Why columns (the table is | Id | Kind | Title | Why | Given | When | "
+                f"Then | Test data | Source |)"] if c["when"] != "-" else []
+    out = []
+    for f in ("title", "why"):
+        if not (c.get(f) or "").strip():
+            out.append(f"{c['key']} has an empty {f.title()}")
+    for f in ("title", "why", "given", "when", "then"):
+        v = c.get(f) or ""
+        ids = sorted(set(INTERNAL_ID.findall(v)))
+        if ids:
+            out.append(f"{c['key']}: {f.title()} names {', '.join(ids)}; ids go only in Source")
+        codes = sorted(set(PERSONA_CODE.findall(v)))
+        if codes:
+            out.append(f"{c['key']}: {f.title()} uses the code(s) {', '.join(codes)}; name the test account or data")
+        if VAGUE.search(v):
+            out.append(f"{c['key']}: {f.title()} says \"{VAGUE.search(v).group(0)}\"; say the exact result")
     return out
 
 
@@ -130,6 +163,7 @@ def check(md: str, keys: list) -> list:
             empty = [w for w in ("given", "when", "then") if not c[w].strip()]
             if empty:
                 fails.append(f"{c['key']} has an empty {', '.join(empty)}")
+            fails += wording(c)
     for k, v in seen.items():
         if len(v) > 1:
             fails.append(f"{k} is used {len(v)} times")
