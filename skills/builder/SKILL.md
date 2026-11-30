@@ -83,7 +83,10 @@ then what the person chose. `SPRINT` below is the key given.
    controller calls an outside HTTP client, only the AI gateway calls a model, no feature reads the environment.
    Record each in builder.json `layers`: `{id, where: [paths], tests: [paths], rules: [{file, name}]}`; a rule
    that cannot be written is `{none: "<why>", decidedBy: "<person>"}`, only after asking. Name each in the memory
-   file. `layer_check.py` (run by `process_check end`) fails the sprint while any of this is missing. The rest of
+   file. **The approved version's deployment** (local Docker): an env file (`.env.approved`) with a second set of
+   ports and its own compose project name, and builder.json `deploy` `{command, health, url, timeoutSec}`, e.g.
+   `docker compose -p <app>-approved --env-file .env.approved up -d --build`; prove it once with
+   `scripts/deploy_local.py SPRINT` before the sprint ends (scripts/deploy_local.py says what it does). `layer_check.py` (run by `process_check end`) fails the sprint while any of this is missing. The rest of
    the compliance section's rules become architecture tests too. Fill in builder.json's commands.
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
@@ -127,6 +130,11 @@ then what the person chose. `SPRINT` below is the key given.
      by_name the approver. Elixa folds each accepted change row into its requirement (its delta) and records it, so
      the board holds one current version. A refusal names the rows still undecided or sent back: those go back to
      the person; never record a decision to get past it.
+   - Then start the approved version on this computer: `python3 SKILL_DIR/scripts/deploy_local.py SPRINT` from the
+     code folder. It runs builder.json `deploy` (its own compose project and ports, beside the test stack, with data
+     no test round resets), waits for it to answer and sends `deploy-N` to Elixa (the Build tab shows "Approved
+     version running" and its address). A failure is reported to the person with its last lines; it does not undo
+     the approval.
    - Then tell the person the scope check is due: "Check the code against the plan" on Elixa's Build tab
      (`/builder check scope`, below); a full run of every test is "Run every test" (`/builder check tests`).
    - A planning document the build found out of date (the code's copy of an OpenAPI file, the data model or a design

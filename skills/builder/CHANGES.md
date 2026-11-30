@@ -369,3 +369,10 @@ wizard's later steps; `prototypeState` for a signed-in prototype. Why: the CRM A
 Bharath: "Ensure that prototype is leveraged and a pwa that is mobile ready") found the 390x844 entries and the stepped
 prototype screens could not pass. Tested on the live prototype: the card step at 390x844 against itself 0.0 percent
 (pass), against the previous step 14.1 percent (fail).
+
+## 2026-11-30: the approved version runs on this computer (local Docker)
+- New `scripts/deploy_local.py`: after a sprint's approval it runs builder.json `deploy` (`{command, health, url,
+  timeoutSec}`: the approved version as its own compose project and ports, beside the test stack, data no round
+  resets), waits for it to answer, writes `.elixa/sprints/<sprint>/deploy-N.json` and sends it to Elixa (check
+  deploy-N; the Build tab shows "Approved version running"). SKILL.md: sprint zero writes the entry and proves it;
+  the approval step runs it. Why: Bharath, "local Docker deployment only"; the test stack is reset every round.
