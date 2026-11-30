@@ -177,3 +177,12 @@
   "a complete arch kit, 5-10 slides: brief scope, constraints used, arch diagram, risks and how they are addressed,
   login, scalability, extensibility, deployment").
 - First use: CRM App (HCRM), 30 Word documents, 18 workbooks, a 10-slide deck.
+
+## 2026-11-30: acceptance cases have one layout, checked the way Elixa reads it
+
+- Why: the prompt named no layout, so four projects wrote four; Elixa read only bp_promo's bullets and the CRM App's
+  249 table cases imported as 0, silently.
+- `prompts/acceptance-tests.md`: the `| Id | Kind | Given | When | Then | Test data | Source |` table under each
+  story heading; Withdrawn rows kept; cross-cutting matrices and vague stories under their own `## ` headings.
+- New `scripts/acceptance_check.py` (copies Elixa's `parse_acceptance`; Elixa's test_plan_contract.py runs both);
+  `planner.js` runs it in the acceptance-tests review, each FAIL a blocker issue `acceptance-cases:<id>`.

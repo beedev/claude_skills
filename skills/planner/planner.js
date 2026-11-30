@@ -238,7 +238,12 @@ async function reviewLoop(target, phaseTitle, id) {
     // left all 30 board rows in no slice (CRM App, 2026-11-28): a script reads the plan the way Elixa does
     (/delivery-plan/.test(target) ? ` Then run: cd ${ROOT} && python3 ${SKILL}/scripts/plan_check.py. ` +
       `Each FAIL line is a blocker issue, key "plan-slices:<the story or slice it names>", fix = the line it ` +
-      `prints about the "- **Stories:**" line; CANNOT CHECK is a major issue saying so (never treat it as a pass).` : '')
+      `prints about the "- **Stories:**" line; CANNOT CHECK is a major issue saying so (never treat it as a pass).` : '') +
+    // the prompt named no layout for the cases until 2026-11-30: four projects wrote four, and Elixa read only
+    // bp_promo's, so the CRM App's 249 cases imported as 0 with no warning: a script reads them the way Elixa does
+    (/acceptance-tests/.test(target) ? ` Then run: cd ${ROOT} && python3 ${SKILL}/scripts/acceptance_check.py. ` +
+      `Each FAIL line is a blocker issue, key "acceptance-cases:<the story or case it names>", fix = the layout ` +
+      `line it prints; CANNOT CHECK is a major issue saying so (never treat it as a pass).` : '')
   for (let round = 1; round <= MAX_ROUNDS && !result; round++) {
     const check = round > 1 && !FULL_RECHECK
     const reviewPrompt = (role, as) => hat(role, as) +
