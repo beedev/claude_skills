@@ -14,7 +14,8 @@ from Elixa (codeloom_board_get; this script writes it to `.elixa/sprints/<S-n>/b
 the files the sprint writes there (expected.json from the blind
 tester, round-N.json from sprint_test.py), the planner's design index (a design per story) and, at the end, the layer list
 (layer_check.py), the blind tester's commits (blind.json, written by run_session.py blind) and, over MCP, the test
-changes a person recorded in Elixa (codeloom_builder_test_changes). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
+changes a person recorded in Elixa (codeloom_builder_test_changes); and the approved version (builder.json `deploy` at the end; at the start,
+the last finished sprint's deploy-N.json from deploy_local.py). Writes `process-<phase>.json` there. Exit 0 all pass, 1 a check failed.
 """
 from __future__ import annotations
 
@@ -298,6 +299,47 @@ def test_change_problems(code: Path) -> list:
     return out
 
 
+def deploy_problems(code: Path, profile: dict, sprint: str, phase: str) -> list:
+    """The approved version runs (Elixa docs/planner/WORKSTATION-AND-RUNNER-DESIGN.md, "The app's deployment step";
+    Bharath 2026-12-01: make it a check, not a line the builder may skip). The deploy happens after approval, which is
+    after this script's `end`, so the two phases check different things:
+
+      end:   builder.json `deploy` names a command and an address to wait for (sprint zero writes it);
+      start: the last sprint that finished before this one (its process-end.json passed) has its approved version
+             running: its newest `deploy-N.json` (scripts/deploy_local.py) is ok and newer than that process-end.
+    """
+    cfg = profile.get("deploy") or {}
+    if phase == "end":
+        probs = []
+        if not cfg.get("command"):
+            probs.append("builder.json has no \"deploy\" command (the approved version's own compose project and "
+                         "ports, beside the test stack; sprint zero writes it, see the skill's step for it)")
+        if not (cfg.get("health") or cfg.get("url")):
+            probs.append("builder.json \"deploy\" names no \"health\" or \"url\" to wait for")
+        return probs
+    sprints = code / ".elixa" / "sprints"
+    done = []
+    for f in sprints.glob("*/process-end.json"):
+        if f.parent.name != sprint and (load(f, {}) or {}).get("ok"):
+            done.append((f.stat().st_mtime, f.parent.name, f))
+    if not done:
+        return []                       # the first sprint: nothing approved yet
+    _, last, end_file = max(done)
+    deploys = [p for p in (sprints / last).glob("deploy-*.json") if p.stem.split("-")[-1].isdigit()]
+    if not deploys:
+        return [f"sprint {last} finished, and its approved version was never started: after its approval run "
+                f"`python3 SKILL_DIR/scripts/deploy_local.py {last}` from the code folder"]
+    newest = max(deploys, key=lambda p: int(p.stem.split("-")[-1]))
+    data = load(newest, {}) or {}
+    if not data.get("ok"):
+        return [f"sprint {last}: the last start of the approved version ({newest.name}) failed: "
+                f"{data.get('summary') or 'no reason recorded'}"]
+    if newest.stat().st_mtime < end_file.stat().st_mtime:
+        return [f"sprint {last}: {newest.name} is older than the sprint's end check, so it is not the approved "
+                f"version: run deploy_local.py {last} again"]
+    return []
+
+
 def main(argv: list) -> int:
     if len(argv) != 2 or argv[0] not in ("start", "end"):
         print(__doc__)
@@ -345,6 +387,8 @@ def main(argv: list) -> int:
                                               "they can be read"] if probs and unread else []))
     if phase == "start":
         check("18/20", "every ready row has its design", design_problems(planning, board))
+    check("deploy", "the approved version runs" if phase == "start" else "the approved version can be started",
+          deploy_problems(code, profile, sprint, phase))
     if phase == "end":
         rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]

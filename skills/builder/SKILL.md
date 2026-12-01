@@ -86,7 +86,10 @@ then what the person chose. `SPRINT` below is the key given.
    file. **The approved version's deployment** (local Docker): an env file (`.env.approved`) with a second set of
    ports and its own compose project name, and builder.json `deploy` `{command, health, url, timeoutSec}`, e.g.
    `docker compose -p <app>-approved --env-file .env.approved up -d --build`; prove it once with
-   `scripts/deploy_local.py SPRINT` before the sprint ends (scripts/deploy_local.py says what it does). `layer_check.py` (run by `process_check end`) fails the sprint while any of this is missing. The rest of
+   `scripts/deploy_local.py SPRINT` before the sprint ends (scripts/deploy_local.py says what it does). `process_check end`
+   fails a sprint whose builder.json has no `deploy`, and `process_check start` fails while the last finished sprint's
+   approved version is not running. `layer_check.py` (run by `process_check end`) fails the sprint while any layer is
+   missing. The rest of
    the compliance section's rules become architecture tests too. Fill in builder.json's commands.
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the

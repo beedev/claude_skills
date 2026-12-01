@@ -1,5 +1,18 @@
 # builder skill: changes
 
+## 2026-12-01: the approved version is a check, not a line the builder may skip
+- Why: Bharath asked to finish the deployment step. The skill said "`layer_check.py` fails the sprint while any of this
+  is missing" right after the `deploy` sentence, but layer_check never looked at `deploy`; nothing made a builder
+  write it or run deploy_local.py, and the CRM App, past sprint zero, never had one.
+- `scripts/process_check.py`: new check "deploy". `end`: builder.json `deploy` names a command and a health or url.
+  `start`: the last sprint that finished before this one (process-end.json ok) has a newest deploy-N.json that is ok
+  and newer than its end check. The deploy comes after approval, which is after `end`, so the gate for "the approved
+  version runs" sits at the next sprint's start. The first sprint has nothing to run.
+- `SKILL.md`: says which check enforces what; layer_check's sentence is about layers only.
+- Tested: Elixa codeloom/tests/test_deploy_check.py (missing entry, never started, failed start, started before the
+  end check, the sprint being started and a failed end check not counted); on the CRM App, deploy_local.py SL-11
+  started the approved version and the start check for SL-12 passes.
+
 ## 2026-11-28: the run log follows the sub-sessions (Elixa todo 5c item 25 fix 1, sub-session activity)
 - Why: on the CRM App's SL-05 the Build tab's log was silent for 15 minutes while the blind tester wrote 10 test files
   and ran them; a sub-session sent one note when it started and nothing until it ended.
