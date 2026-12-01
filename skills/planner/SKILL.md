@@ -43,6 +43,12 @@ The project folder (the current directory) holds `.elixa/planner.json`:
 `claude mcp add --transport http elixa <elixa address>/mcp --header "Authorization: Bearer <Elixa API key from Settings>"`.
 A server added during this session is only visible in a NEW Claude Code session.
 
+Then, before any work, check that these skills and this Elixa fit (they come from different places and meet here):
+`cd <project folder> && python3 SKILL_DIR/scripts/elixa_compat.py check`. Exit 1: they do not fit; tell the person the
+printed reasons word for word (they say what to update) and stop. Exit 2: Elixa could not be asked; the connection
+advice above applies. `elixa-requires.json` in this skill is generated (`elixa_compat.py generate`): never edit it by
+hand, and run `generate` after adding a call to a new Elixa tool.
+
 ## Running the workflow: three rules
 
 - **Sonnet only.** Every workflow agent runs on Sonnet; `planner.js` forces it and nothing overrides it. The session

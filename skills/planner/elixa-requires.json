@@ -1,0 +1,33 @@
+{
+  "generatedBy": "planner/scripts/elixa_compat.py generate",
+  "contract": 1,
+  "tools": [
+    "codeloom_board_get",
+    "codeloom_board_update",
+    "codeloom_contract",
+    "codeloom_get_decision_log",
+    "codeloom_get_responses",
+    "codeloom_list_projects",
+    "codeloom_mark_responses_applied",
+    "codeloom_notify",
+    "codeloom_planner_event",
+    "codeloom_planner_finish",
+    "codeloom_planner_get_architecture",
+    "codeloom_planner_get_decisions",
+    "codeloom_planner_get_feedback",
+    "codeloom_planner_get_input_locations",
+    "codeloom_planner_get_run",
+    "codeloom_planner_get_team",
+    "codeloom_planner_list_runs",
+    "codeloom_planner_mark_applied",
+    "codeloom_planner_propose_architecture",
+    "codeloom_planner_save_issues",
+    "codeloom_planner_save_outputs",
+    "codeloom_planner_save_plan",
+    "codeloom_planner_save_register",
+    "codeloom_planner_start_run",
+    "codeloom_planner_submit_slice_plan",
+    "codeloom_propose_decision",
+    "codeloom_skill_run"
+  ]
+}

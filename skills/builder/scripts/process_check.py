@@ -357,6 +357,13 @@ def main(argv: list) -> int:
         check("init", "builder.json", ["no .elixa/builder.json: run /builder init"])
     planning = Path(profile.get("planningRoot") or ".").expanduser()
     if phase == "start":
+        sys.path.insert(0, str(HERE.parent.parent / "planner" / "scripts"))
+        import elixa_compat  # noqa: E402 - the skills/Elixa check (Elixa design: checked when they connect)
+        try:
+            misfit = elixa_compat.problems(code)
+        except RuntimeError as e:
+            misfit = [f"Elixa could not be asked whether these skills fit it ({e})"]
+        check("compat", "the skills and this Elixa fit", misfit)
         ok, said = context7_answers()
         check("22", "Context7 answers in a headless session", [] if ok else [f"Context7 did not answer: {said}"])
         check("21", "versions from the stack decision", stack_versions(planning, code))

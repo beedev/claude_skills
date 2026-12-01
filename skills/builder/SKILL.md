@@ -58,7 +58,8 @@ left>"`.
 then what the person chose. `SPRINT` below is the key given.
 
 0. **Start.** `RUN start builder "<the command as given, e.g. /builder sprint S-3 autonomous>"`. `codeloom_get_responses` (source "builder") and apply them. `RUN check "start check"`, then run
-   `python3 SKILL_DIR/scripts/process_check.py start SPRINT`: it reads `codeloom_board_get` sprint SPRINT itself and
+   `python3 SKILL_DIR/scripts/process_check.py start SPRINT` (its first check: the skills and this Elixa fit, see
+   the planner's `elixa_compat.py`; on a misfit say its words and stop): it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
    if Elixa cannot be read the check fails). Fix what you can (configuration, memory file), ask for the rest.
    **Every row is built from a written design** (5c item 18): the planner's story design
