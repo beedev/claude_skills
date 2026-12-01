@@ -1,21 +1,5 @@
 # planner skill: changes
 
-## 2026-12-01: the skills and Elixa are checked when they connect
-- Why: Bharath decided the Elixa image and the skills stay separate (image from Elixa's repository, skills downloaded
-  from this one) and meet at run time; a mismatched pair must stop in the first second, in plain words, not fail an
-  hour in with "tool not found". Design: Elixa's docs/planner/WORKSTATION-AND-RUNNER-DESIGN.md, "Skills and Elixa:
-  separate, checked when they connect".
-- `scripts/elixa_compat.py` (new): `generate` writes `planner/elixa-requires.json` and `builder/elixa-requires.json`
-  from the tools each skill's text names (the `mcp__<server>__` prefix dropped, names a skill defines itself left
-  out); `stale` fails while a file is out of date; `check [folder]` asks the folder's Elixa (`tools/list`,
-  `codeloom_contract`) and prints what does not fit and which side to update (exit 1), or that Elixa could not be
-  asked (exit 2). `CONTRACT = 1`: raised together with Elixa's on a breaking change.
-- `SKILL.md`: the check is the first thing after the connection; `elixa-requires.json` is generated, never edited.
-- Tested: Elixa's codeloom/tests/test_skills_contract.py (generated and not stale, every tool offered, same contract,
-  the plain-words messages, the generator's own-name and prefix rules; it found the `mcp__codeloom__` form was missed
-  at first) and test_workstation_runner.py (the runner refuses a misfit); `check` against this Mac's Elixa: fit
-  (contract 1, 87 tools); against an Elixa that cannot start: exit 2.
-
 ## 2026-11-14: first version, ported from bp_promo
 
 - Moved from bp_promo (`tools/pipeline/` and `.claude/workflows/promo-refresh.js`) into this skill: catalog, contract,
@@ -217,3 +201,19 @@
   Source. The table is `| Id | Kind | Title | Why | Given | When | Then | Test data | Source |`.
 - `scripts/acceptance_check.py` fails a case with no Title or Why, an id or persona code (N1) in its words, or
   "as expected"-style results. Why: the CRM App's cases read "person N1 ... holds no submit grant ... 403".
+
+## 2026-12-01: the skills and Elixa are checked when they connect
+- Why: Bharath decided the Elixa image and the skills stay separate (image from Elixa's repository, skills downloaded
+  from this one) and meet at run time; a mismatched pair must stop in the first second, in plain words, not fail an
+  hour in with "tool not found". Design: Elixa's docs/planner/WORKSTATION-AND-RUNNER-DESIGN.md, "Skills and Elixa:
+  separate, checked when they connect".
+- `scripts/elixa_compat.py` (new): `generate` writes `planner/elixa-requires.json` and `builder/elixa-requires.json`
+  from the tools each skill's text names (the `mcp__<server>__` prefix dropped, names a skill defines itself left
+  out); `stale` fails while a file is out of date; `check [folder]` asks the folder's Elixa (`tools/list`,
+  `codeloom_contract`) and prints what does not fit and which side to update (exit 1), or that Elixa could not be
+  asked (exit 2). `CONTRACT = 1`: raised together with Elixa's on a breaking change.
+- `SKILL.md`: the check is the first thing after the connection; `elixa-requires.json` is generated, never edited.
+- Tested: Elixa's codeloom/tests/test_skills_contract.py (generated and not stale, every tool offered, same contract,
+  the plain-words messages, the generator's own-name and prefix rules; it found the `mcp__codeloom__` form was missed
+  at first) and test_workstation_runner.py (the runner refuses a misfit); `check` against this Mac's Elixa: fit
+  (contract 1, 87 tools); against an Elixa that cannot start: exit 2.
