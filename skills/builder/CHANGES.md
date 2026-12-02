@@ -1,5 +1,16 @@
 # builder skill: changes
 
+## 2026-12-02: code quality by script; one security scan after the last slice (Elixa todo 5e items 18 to 22)
+- New `scripts/quality_check.py`: `slice` (coverage per part, any of JaCoCo, Cobertura, coverage.py, Istanbul;
+  reported, never a threshold; static analysis, the gate), `scan` (Trivy 0.76.2 in Docker, repository and images;
+  upgrade, no fix, report; secrets by file, line and rule, never the value), `report` (`docs/quality-report.md`).
+  Records quality-N and scan-N are sent to Elixa.
+- `scripts/process_check.py end`: check "18/19" (a quality check after the last round, every part measured, static
+  analysis clean). Stack files: `practice.quality` (builder.json's shape) and `practice.wire`. `SKILL.md`: sprint
+  zero wires the tools; quality after each sprint test; `/builder check quality` (upgrade, secrets to
+  configuration, re-scan at most 3 times, report, rotate the secret).
+- Tested: Elixa `codeloom/tests/test_builder_quality.py`; a real Trivy scan of a synthetic folder.
+
 ## 2026-12-02: Java with Gradle, Python and .NET (Razor Pages, Blazor) as stacks (Elixa todo 5e items 12 to 17)
 - New `stacks/java-gradle.json`, `python-fastapi-react.json`, `dotnet-razor.json`, `dotnet-blazor.json`. Each stack
   file now carries `rules.pins` (where the code states a component's version) and `practice` (test, coverage and

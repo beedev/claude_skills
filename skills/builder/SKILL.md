@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one short session per row from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p per row). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test) or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one short session per row from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p per row). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality" (the security scan and the quality report, after the last slice) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -9,7 +9,7 @@ Design: Elixa `tasks/todo.md` section 5a items 1-23 (2026-11-24). The planner ma
 read only); the builder writes code in a separate code folder. `SKILL_DIR` = the real folder of this file.
 
 **What keeps this honest is not this text.** Rules live where they cannot be skipped: scripts that fail
-(`scripts/process_check.py`, `sprint_test.py`, `screen_check.py`, `stack_check.py`, `layer_check.py`, `doc_check.py`),
+(`scripts/process_check.py`, `sprint_test.py`, `screen_check.py`, `stack_check.py`, `layer_check.py`, `doc_check.py`, `quality_check.py`),
 a Stop hook
 (`hooks/row_guard.py`), harness permissions (`run_session.py`) and Elixa's board rules (done needs evidence; a
 decision needs a person). This file is the order of work. A new rule replaces a line here, or becomes a check.
@@ -56,7 +56,7 @@ left>"`.
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
    rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit}, criticalFlows: [..],
    screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
-   refreshData?, layers: [], layersSource?}` (a screen the prototype has: "pixels", the default; one it has not mapped:
+   refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}}` (a screen the prototype has: "pixels", the default; one it has not mapped:
    "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
    layers are filled in sprint zero).
 4. Write `.elixa/memory.md`, at most about 150 lines, facts only: what the system is and for whom; the stack and
@@ -107,7 +107,12 @@ then what the person chose. `SPRINT` below is the key given.
    fails a sprint whose builder.json has no `deploy`, and `process_check start` fails while the last finished sprint's
    approved version is not running. `layer_check.py` (run by `process_check end`) fails the sprint while any layer is
    missing. The rest of
-   the compliance section's rules become architecture tests too. Fill in builder.json's commands.
+   the compliance section's rules become architecture tests too. Fill in builder.json's commands. **Code quality**
+   (5e items 18 and 19): wire coverage and static analysis into the project's own build, as the stack file's
+   `practice.wire` says, so the developers who receive the code run the same checks with the same commands; copy
+   `practice.quality` into builder.json `quality` (`coverage: [{part, command, report}]`, `static: [{name,
+   command}]`, `images` when the app builds images), adjusted to the folders you made; prove it once with
+   `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
@@ -137,6 +142,11 @@ then what the person chose. `SPRINT` below is the key given.
    `codeloom_board_update` with `carry_over` {…, found_by "sprint-test", evidence: the round file}; mark the row
    failed. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
+   **Then code quality:** `RUN check "code quality"`, `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT`.
+   Coverage is reported, never a target: do not write tests to raise the number. A static analysis finding is a
+   defect: fix it (in the row it belongs to, or here) and run the slice check again; when the fix changed code, the
+   sprint test runs again first (it counts as a round). Turning a rule off needs the person's yes, asked once in the
+   ask notification, with the rule and why.
 5. **End.** `RUN check "end check"`, then run `process_check.py end SPRINT` (it reads the board from Elixa again and
    rewrites board.json; never write it yourself). Then the approval, after `RUN check "waiting for the approval"`
    (or `"PO agent approving"` when it decides):
@@ -205,6 +215,27 @@ every built row: does any code actually do this? First done by hand on the CRM A
    {implemented, partly, missing, not_checked, unplanned}, carried: [the new row keys]}, then
    `python3 SKILL_DIR/scripts/elixa_send.py SPRINT scope-check-N`. It shows in the Build tab's Checks list. Then one
    **report** notification with the verdict, the counts and the carried rows, and `RUN finish done "<the verdict>"`.
+
+## /builder check quality
+
+Once, after the last slice is approved (5e items 20 to 22; Bharath 2026-12-02: the vulnerability and secret scan
+"at the end of all slices built"). `RUN start builder "/builder check quality"`, then from the code folder:
+
+1. `python3 SKILL_DIR/scripts/quality_check.py scan` (Trivy in Docker over the repository and every image the app
+   builds; build the images first, the project's way). It writes and sends `scan-N`.
+2. **Upgrade** each "upgrade" finding (critical or high with a fixed version): the lowest fixed version on the line
+   in use, in the file that states it. When it is a stack component, change `<planning>/.elixa/stack.json` too, with
+   `"decidedIn": "security scan scan-N: <vulnerability ids>"`. A fix that needs a new major line is a question for
+   the person (ask notification), not an upgrade you make. "No fix" findings are recorded, not worked around.
+3. **Secrets**: each secret moves to configuration: the code reads it from the environment (`.env` with the stack's
+   loader, `application.yaml` with `${NAME}`, `appsettings.json` overridden by an environment variable), a line
+   `NAME=` with no value goes in `.env.example`, and `.env` is in `.gitignore`. Never print or log the value. The
+   value is still in the git history: say so in the report notification, so the person rotates it.
+4. After any change: the full test run (`/builder check tests` steps) and `quality_check.py slice`, then scan again.
+   At most 3 scans; what is left goes to the person.
+5. `python3 SKILL_DIR/scripts/quality_check.py report` writes `docs/quality-report.md` (coverage by sprint, static
+   analysis, the scan, the critical and high findings with no fix, the secrets moved, what Elixa did not verify).
+   Commit, then one **report** notification with its verdict line and path, and `RUN finish done "<verdict>"`.
 
 ## /builder check tests
 

@@ -115,5 +115,33 @@
     ]
    }
   ]
+ },
+ "practice": {
+  "test": "mvn test",
+  "quality": {
+   "coverage": [
+    {
+     "part": "backend",
+     "command": "mvn -q verify",
+     "report": "**/target/site/jacoco/jacoco.xml"
+    },
+    {
+     "part": "frontend",
+     "command": "cd frontend && npx vitest run --coverage --coverage.reporter=json-summary",
+     "report": "frontend/coverage/coverage-summary.json"
+    }
+   ],
+   "static": [
+    {
+     "name": "PMD and SpotBugs",
+     "command": "mvn -q pmd:check spotbugs:check"
+    },
+    {
+     "name": "ESLint",
+     "command": "cd frontend && npx eslint . --max-warnings 0"
+    }
+   ]
+  },
+  "wire": "JaCoCo plugin bound to verify (xml report); PMD and SpotBugs plugins with failOnViolation; a multi-module build uses jacoco report-aggregate so there is one report"
  }
 }

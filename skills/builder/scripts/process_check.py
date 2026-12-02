@@ -89,6 +89,33 @@ def stack_versions(planning: Path, code: Path) -> list:
     return problems + stack_check.pin_problems(man, code)
 
 
+def quality_problems(sdir: Path, profile: dict) -> list:
+    """5e items 18 and 19: the sprint's code quality was checked after its last test round (quality_check.py slice),
+    every coverage part was measured (the number is reported, never judged) and static analysis found nothing.
+
+    sdir: the sprint's folder under .elixa/sprints. profile: builder.json. Returns the problems as printable lines.
+    """
+    q = profile.get("quality") or {}
+    probs = []
+    if not q.get("coverage"):
+        probs.append("builder.json quality.coverage is not set (coverage is wired in sprint zero, from the stack "
+                     "file's practice)")
+    if not q.get("static"):
+        probs.append("builder.json quality.static is not set (static analysis is wired in sprint zero)")
+    recs = sorted(sdir.glob("quality-*.json"), key=lambda f: int(re.sub(r"\D", "", f.stem) or 0))
+    if not recs:
+        return probs + ["no quality check ran this sprint (quality_check.py slice)"]
+    rounds = list(sdir.glob("round-*.json"))
+    if rounds and recs[-1].stat().st_mtime < max(r.stat().st_mtime for r in rounds):
+        probs.append(f"{recs[-1].name} is older than the last sprint test round: run quality_check.py slice again")
+    last = load(recs[-1], {})
+    probs += [f"coverage of {c.get('part')} not measured: {c.get('why')}" for c in last.get("coverage") or []
+              if not c.get("measured")]
+    probs += [f"{s.get('name')} found problems (exit {s.get('exit')}); fix them, then run quality_check.py slice"
+              for s in last.get("static") or [] if s.get("status") != "pass"]
+    return probs
+
+
 PACK_REFS = ("operations", "tables", "screen")
 
 
@@ -418,6 +445,7 @@ def main(argv: list) -> int:
         import layer_check  # noqa: E402
         check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile))
         guards = sorted((code / ".elixa" / "rows").glob("*.guard-failed"))
+        check("18/19", "coverage measured, static analysis clean", quality_problems(sdir, profile))
         check("23", "every row session recorded its outcome",
               [f"{g.stem} ended without its outcome: {g.read_text().strip()}" for g in guards])
     failed = [c for c in checks if not c["ok"]]

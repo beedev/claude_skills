@@ -125,8 +125,31 @@
  },
  "practice": {
   "test": "./gradlew test",
-  "coverage": "./gradlew jacocoTestReport",
-  "static": "./gradlew check",
+  "quality": {
+   "coverage": [
+    {
+     "part": "backend",
+     "command": "./gradlew test jacocoTestReport",
+     "report": "**/build/reports/jacoco/test/jacocoTestReport.xml"
+    },
+    {
+     "part": "frontend",
+     "command": "cd frontend && npx vitest run --coverage --coverage.reporter=json-summary",
+     "report": "frontend/coverage/coverage-summary.json"
+    }
+   ],
+   "static": [
+    {
+     "name": "PMD and SpotBugs",
+     "command": "./gradlew pmdMain spotbugsMain"
+    },
+    {
+     "name": "ESLint",
+     "command": "cd frontend && npx eslint . --max-warnings 0"
+    }
+   ]
+  },
+  "wire": "plugins jacoco (reports.xml.required = true), pmd (ignoreFailures = false) and com.github.spotbugs",
   "lanes": []
  }
 }

@@ -163,8 +163,35 @@
  },
  "practice": {
   "test": "pytest",
-  "coverage": "pytest --cov --cov-report=json",
-  "static": "ruff check .",
+  "quality": {
+   "coverage": [
+    {
+     "part": "backend",
+     "command": "pytest -q --cov --cov-report=xml:coverage.xml",
+     "report": "coverage.xml"
+    },
+    {
+     "part": "frontend",
+     "command": "cd frontend && npx vitest run --coverage --coverage.reporter=json-summary",
+     "report": "frontend/coverage/coverage-summary.json"
+    }
+   ],
+   "static": [
+    {
+     "name": "Ruff",
+     "command": "ruff check ."
+    },
+    {
+     "name": "Bandit",
+     "command": "bandit -q -r src"
+    },
+    {
+     "name": "ESLint",
+     "command": "cd frontend && npx eslint . --max-warnings 0"
+    }
+   ]
+  },
+  "wire": "pytest-cov, ruff and bandit as dev dependencies in pyproject.toml; ruff's rules in [tool.ruff]",
   "lanes": []
  }
 }

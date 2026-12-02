@@ -123,8 +123,26 @@
  },
  "practice": {
   "test": "dotnet test",
-  "coverage": "dotnet test --collect:\"XPlat Code Coverage\"",
-  "static": "dotnet build -warnaserror (with <AnalysisLevel>latest-recommended</AnalysisLevel> and <Nullable>enable</Nullable>)",
+  "quality": {
+   "coverage": [
+    {
+     "part": "app",
+     "command": "dotnet test --collect:\"XPlat Code Coverage\" --results-directory TestResults",
+     "report": "TestResults/*/coverage.cobertura.xml"
+    }
+   ],
+   "static": [
+    {
+     "name": ".NET analyzers",
+     "command": "dotnet build -warnaserror"
+    },
+    {
+     "name": "dotnet format",
+     "command": "dotnet format --verify-no-changes"
+    }
+   ]
+  },
+  "wire": "Directory.Build.props: <AnalysisLevel>latest-recommended</AnalysisLevel>, <Nullable>enable</Nullable>, <TreatWarningsAsErrors>true</TreatWarningsAsErrors>; coverlet.collector in every test project (one test project, or one coverage part per test project)",
   "lanes": [
    {
     "lane": "dotnet-upgrade",
