@@ -1,5 +1,12 @@
 # planner skill: changes
 
+## 2026-12-02: the decisions answer in parts; a run cannot finish while decisions stay unmarked
+- `SKILL.md` step 2: `codeloom_planner_get_decisions` may answer in parts (`part`, `parts`); read them all and join
+  the lists. Step 4: Elixa refuses a `done` finish while what waited for the run is not marked with
+  `codeloom_planner_mark_applied`; mark what was written and finish again, or finish `failed` with the reason.
+- Why: the CRM App's run 2026-12-02 could not start: the answer was 380,885 characters (71 unreviewed requirements
+  with every test case, 200 unwritten changes), because runs since 2026-11-28 never called mark_applied.
+
 ## 2026-11-14: first version, ported from bp_promo
 
 - Moved from bp_promo (`tools/pipeline/` and `.claude/workflows/promo-refresh.js`) into this skill: catalog, contract,

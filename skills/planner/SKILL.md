@@ -238,7 +238,9 @@ then approve the team: planning starts after that."
    written before the plan raised its questions (run 2026-11-28-3 of the CRM App: the "channels" question was
    answered, the data model still raised it as Q-020; Elixa todo 5c item 21).
    **People's requirement decisions** (Elixa holds them; this run is the one bridge to the files):
-   `codeloom_planner_get_decisions` (`project_id`). For every entry in `changes` (an edited criterion, an answered
+   `codeloom_planner_get_decisions` (`project_id`). **A long answer comes in parts** (`part`, `parts` in the answer;
+   2026-12-02, the CRM App's was 380,885 characters, over MCP's limit): call it again with `part` 2, 3, … up to
+   `parts`, and join each list before acting on any of it. For every entry in `changes` (an edited criterion, an answered
    question, a test case accepted, edited or rejected, a requirement created), write it into
    `docs/requirements/register.json` and `docs/deliverables/acceptance-tests.md` exactly as decided (an edited case
    replaces its text; a rejected one is removed and listed under "Rejected cases" with its reason; an answer marked
@@ -276,6 +278,10 @@ then approve the team: planning starts after that."
    - otherwise `codeloom_planner_finish` with status `stopped` if it stopped, `failed` if any deliverable failed,
      else `done`, and a two or three sentence summary. Deliverables in `blocked` waited for a generated input the
      review did not leave clean: not a failure (status stays `done`); name them and the card that waits.
+     Elixa refuses `done` (`not_ready`) while a requirement created in Elixa before this run, or a change, is still
+     not marked: the answer names them. That means step 2's `codeloom_planner_mark_applied` was skipped or left some
+     out: call it now with what you did write and review, then finish again; never mark what you did not write.
+     What you could not write is a `failed` finish that says why.
    **The summary states only what the workflow's `results` show**: for each deliverable its own `summary`, whether it
    was `kept` or `redone`, and its `review` (`converged`, `openIssues`). Never say an issue was closed or a point was
    fixed unless that deliverable's review converged with `openIssues` 0; never repeat what the plan intended. (Run
