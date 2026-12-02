@@ -61,7 +61,13 @@ def context7_answers() -> tuple:
 
 def stack_versions(planning: Path, code: Path) -> list:
     """Item 21: versions come from the stack decision, never the machine. A version that differs from the catalog
-    default needs `decidedBy` (the person); the code's Java line must be the manifest's."""
+    default needs `decidedBy` (the person) or `decidedIn` (a locked architecture answer, 5e item 17); every place
+    the code states a version must hold the manifest's (the stack catalog's `rules.pins`, read by
+    stack_check.pin_problems: Java in pom.xml and Dockerfiles, .NET in csproj and global.json, Python in
+    pyproject.toml). Returns the problems as printable lines.
+
+    planning: the planning folder (its .elixa/stack.json). code: the code folder.
+    """
     sys.path.insert(0, str(HERE))
     import stack_check  # noqa: E402
     problems = []
@@ -69,27 +75,18 @@ def stack_versions(planning: Path, code: Path) -> list:
     if not man:
         return [f"no stack manifest at {planning}/.elixa/stack.json (run stack_check.py --init)"]
     today = date.today()
-    java = None
+    chosen = {}
     for c in man.get("components", []):
-        if c.get("policy") == "managed":
-            continue
-        default = c.get("default") or stack_check.resolve_default(c, today)
         v = str(c.get("version") or "")
-        if c.get("name") == "Java":
-            java = v
-        if default and v and v != str(default) and not c.get("decidedBy"):
+        if c.get("policy") == "managed":
+            chosen[c.get("name")] = v
+            continue
+        default = c.get("default") or stack_check.resolve_default(c, today, chosen)
+        chosen[c.get("name")] = v
+        if default and v and v != str(default) and not (c.get("decidedBy") or c.get("decidedIn")):
             problems.append(f"{c.get('name')} is {v}, the catalog default is {default}, and no person decided the "
                             f"change (add \"decidedBy\": \"<name>\" after asking; \"why\": {c.get('why')!r})")
-    if java:
-        for f in list(code.glob("**/pom.xml")) + list(code.glob("**/Dockerfile*")) + list(code.glob("**/build.gradle*")):
-            if "node_modules" in f.parts:
-                continue
-            text = f.read_text(errors="ignore")
-            for m in re.finditer(r"(?:<java\.version>|<maven\.compiler\.release>|<release>|eclipse-temurin:|"
-                                 r"openjdk:|languageVersion\s*=\s*JavaLanguageVersion\.of\()(\d{2})", text):
-                if m.group(1) != java:
-                    problems.append(f"{f.relative_to(code)} uses Java {m.group(1)}; the stack decision is {java}")
-    return problems
+    return problems + stack_check.pin_problems(man, code)
 
 
 PACK_REFS = ("operations", "tables", "screen")

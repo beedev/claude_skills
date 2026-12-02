@@ -14,19 +14,21 @@ understand it without reading the body. The style is **SEDFP: Simple English, De
 
 ## What every comment holds
 
-| what | Java (`/** ... */`) | Python (docstring) | TypeScript / JS (`/** ... */`) | shell (`#`) |
-|---|---|---|---|---|
-| file | — | module docstring: what the file is for, how to run it if it runs | — | header: what the script does, how to call it, exit codes |
-| class / type | what it is for and the rule it keeps; a record's every component as `@param` | what it is for | what it is for; a component's props | — |
-| method / function | a first sentence saying what it does; then the why and the rules | the same | the same | a comment above each function |
-| inputs | `@param name` for **every** parameter: what it means, its unit or format, allowed values, what happens when it is null or empty | each parameter by name, the same facts | `@param` for each | the arguments |
-| output | `@return` (unless `void` or a constructor): what comes back, and what it is in the edge cases (empty, not found) | "Returns ..." | `@returns` | what is printed, the exit code |
-| failures | `@throws X` for every exception it throws on purpose (in the `throws` clause or thrown by its body) and when | "Raises X when ..." | `@throws` | — |
+| what | Java (`/** ... */`) | C# (`///` XML) | Python (docstring) | TypeScript / JS (`/** ... */`) | shell (`#`) |
+|---|---|---|---|---|---|
+| file | — | — | module docstring: what the file is for, how to run it if it runs | — | header: what the script does, how to call it, exit codes |
+| class / type | what it is for and the rule it keeps; a record's every component as `@param` | `<summary>`; a record's or primary constructor's parameters as `<param>` | what it is for | what it is for; a component's props | — |
+| method / function | a first sentence saying what it does; then the why and the rules | `<summary>`, the same | the same | the same | a comment above each function |
+| inputs | `@param name` for **every** parameter: what it means, its unit or format, allowed values, what happens when it is null or empty | `<param name="x">` for every parameter, the same facts | each parameter by name, the same facts | `@param` for each | the arguments |
+| output | `@return` (unless `void` or a constructor): what comes back, and what it is in the edge cases (empty, not found) | `<returns>` (unless `void`, `Task`, `ValueTask` or a constructor) | "Returns ..." | `@returns` | what is printed, the exit code |
+| failures | `@throws X` for every exception it throws on purpose (in the `throws` clause or thrown by its body) and when | `<exception cref="X">` and when | "Raises X when ..." | `@throws` | — |
 
 Tags each start on their own line. A one-line comment (`/** ... */` on one line) is fine for a small thing, but it
 still needs its `@param` and `@return` lines when it has parameters or a result: use the multi-line form then.
 
-Overrides and framework methods (`doFilterInternal`, `commence`, `handle`, a `@Bean` method, a controller method)
+Overrides and framework methods (`doFilterInternal`, `commence`, `handle`, a `@Bean` method, a controller method, a
+Razor page handler such as `OnGetAsync`, a Blazor component's `OnInitializedAsync`; `<inheritdoc/>` only when the
+base's words are true of this one)
 are documented too: say what THIS one does (for a controller method, the HTTP operation, who may call it, what each
 answer means; for a `@Bean`, what the bean is and why it is set up this way).
 

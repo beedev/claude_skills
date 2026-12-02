@@ -1,0 +1,170 @@
+{
+ "stack": "python-fastapi-react",
+ "about": "A Python service on FastAPI with SQLAlchemy 2 and Alembic over PostgreSQL, and a React front end built with Vite. Python takes the newest line that is six months old (policy settled), so the libraries support it.",
+ "components": [
+  {
+   "name": "Python",
+   "role": "runtime",
+   "eol": "python",
+   "policy": "settled",
+   "pin": "line"
+  },
+  {
+   "name": "FastAPI",
+   "role": "service framework",
+   "pypi": "fastapi",
+   "policy": "latest"
+  },
+  {
+   "name": "Pydantic",
+   "role": "validation",
+   "pypi": "pydantic",
+   "policy": "latest"
+  },
+  {
+   "name": "SQLAlchemy",
+   "role": "database access",
+   "pypi": "sqlalchemy",
+   "policy": "latest"
+  },
+  {
+   "name": "Alembic",
+   "role": "database migrations",
+   "pypi": "alembic",
+   "policy": "latest"
+  },
+  {
+   "name": "psycopg",
+   "role": "PostgreSQL driver",
+   "pypi": "psycopg",
+   "policy": "latest"
+  },
+  {
+   "name": "Uvicorn",
+   "role": "server",
+   "pypi": "uvicorn",
+   "policy": "latest"
+  },
+  {
+   "name": "pytest",
+   "role": "tests",
+   "pypi": "pytest",
+   "policy": "latest"
+  },
+  {
+   "name": "Ruff",
+   "role": "static analysis and format",
+   "pypi": "ruff",
+   "policy": "latest"
+  },
+  {
+   "name": "PostgreSQL",
+   "role": "database",
+   "eol": "postgresql",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Keycloak",
+   "role": "sign-in server (test and POC)",
+   "eol": "keycloak",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Node.js",
+   "role": "front-end runtime",
+   "eol": "nodejs",
+   "policy": "lts",
+   "pin": "line"
+  },
+  {
+   "name": "React",
+   "role": "front end",
+   "eol": "react",
+   "npm": "react",
+   "policy": "latest"
+  },
+  {
+   "name": "Vite",
+   "role": "front-end build",
+   "npm": "vite",
+   "policy": "latest"
+  }
+ ],
+ "rules": {
+  "pins": [
+   {
+    "component": "Python",
+    "files": [
+     "**/pyproject.toml",
+     "**/Dockerfile*",
+     "**/.python-version"
+    ],
+    "patterns": [
+     "requires-python\\s*=\\s*\\\"[>=~^]*\\s*(\\d\\.\\d+)",
+     "\\bpython:(\\d\\.\\d+)",
+     "^(\\d\\.\\d+)\\s*$"
+    ]
+   },
+   {
+    "component": "Node.js",
+    "files": [
+     "**/Dockerfile*",
+     "**/.nvmrc",
+     "**/.node-version"
+    ],
+    "patterns": [
+     "\\bnode:(\\d{2})\\b",
+     "^v?(\\d{2})(?:\\.|\\s*$)"
+    ]
+   },
+   {
+    "component": "PostgreSQL",
+    "files": [
+     "**/docker-compose*.y*ml",
+     "**/compose*.y*ml"
+    ],
+    "patterns": [
+     "\\bpostgres:(\\d{2})\\b"
+    ]
+   },
+   {
+    "component": "FastAPI",
+    "files": [
+     "**/pyproject.toml",
+     "**/requirements*.txt"
+    ],
+    "patterns": [
+     "(?im)^\\s*\\\"?fastapi(?:\\[[^\\]]*\\])?\\s*(?:==|>=|~=)\\s*(\\d+\\.\\d+(?:\\.\\d+)?)"
+    ]
+   },
+   {
+    "component": "SQLAlchemy",
+    "files": [
+     "**/pyproject.toml",
+     "**/requirements*.txt"
+    ],
+    "patterns": [
+     "(?im)^\\s*\\\"?sqlalchemy(?:\\[[^\\]]*\\])?\\s*(?:==|>=|~=)\\s*(\\d+\\.\\d+(?:\\.\\d+)?)"
+    ]
+   },
+   {
+    "component": "Pydantic",
+    "files": [
+     "**/pyproject.toml",
+     "**/requirements*.txt"
+    ],
+    "patterns": [
+     "(?im)^\\s*\\\"?pydantic(?:\\[[^\\]]*\\])?\\s*(?:==|>=|~=)\\s*(\\d+\\.\\d+(?:\\.\\d+)?)"
+    ]
+   }
+  ]
+ },
+ "practice": {
+  "test": "pytest",
+  "coverage": "pytest --cov --cov-report=json",
+  "static": "ruff check .",
+  "lanes": []
+ }
+}

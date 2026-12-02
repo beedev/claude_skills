@@ -36,15 +36,21 @@ left>"`.
 1. Take the planning folder and the code folder. **From Elixa** (`/builder init code <code folder> [stack <name>]`,
    started in the planning folder, so the planning folder is the current one): take both from the command and ask
    nothing. Without `stack`, take the stack file in `SKILL_DIR/stacks/` whose components match the locked
-   architecture answers for the backend and the frontend (`codeloom_planner_get_architecture`); when none matches,
-   say so in one **ask** notification and stop. The code folder may not exist yet. Add the planning folder's
+   architecture answers for the backend and the frontend (`codeloom_planner_get_architecture`): java-spring (Maven)
+   or java-gradle for Java with Spring Boot, python-fastapi-react for Python, dotnet-razor for ASP.NET Core Razor
+   Pages, dotnet-blazor for a Blazor Web App (interactive server rendering); when none matches, say so in one **ask**
+   notification and stop. The code folder may not exist yet. Add the planning folder's
    `codeloom` MCP entry to the code folder yourself (`claude mcp add codeloom --scope local ...` with the same command
    and arguments, run in the code folder). Read `<planning>/.elixa/planner.json` (elixaProjectId). Check that
    `codeloom_board_get` answers for that project; if not, the code folder needs the planning folder's `codeloom` MCP
    entry (`claude mcp add codeloom --scope local …`): say so and stop.
 2. Versions: `python3 SKILL_DIR/scripts/stack_check.py --init SKILL_DIR/stacks/<stack>.json <planning>/.elixa/stack.json`
-   when it is missing. Any version other than the default is a question for the person; their answer goes in as
-   `"decidedBy"`. What this machine has installed is never a reason: Docker or toolchains supply the version.
+   when it is missing. A version a **locked** architecture answer already states (Java 21, PostgreSQL 17, .NET 10)
+   is decided: write those to a file `{"<component name>": {"version": "21", "decidedIn": "architecture <question
+   id>, locked"}}` and pass it as `--decided <file>`; ask nothing about them. Any other version than the default is
+   a question for the person; their answer goes in as `"decidedBy"`. What this machine has installed is never a
+   reason: Docker or toolchains supply the version. `process_check.py` checks every place the code states a
+   version against the manifest, by the stack file's `rules.pins`.
 3. Create the code folder (`git init -b main`, README naming the planning folder and commit, `.gitignore`), copy
    `SKILL_DIR/scripts/doc_check.py` to `scripts/`, and write `.elixa/builder.json`:
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
@@ -56,7 +62,11 @@ left>"`.
 4. Write `.elixa/memory.md`, at most about 150 lines, facts only: what the system is and for whom; the stack and
    versions; where each cross-cutting layer lives (by the class or file name builder.json `layers` gives) and how a
    feature uses it; conventions; how to start the stack and run one test; test users; the critical
-   flows; where the prototype is and how it is served. Sessions read it first; keep it current. Commit.
+   flows; where the prototype is and how it is served; the stack file's `practice` (its test, coverage and static
+   analysis commands, its notes, its Context7 topics, and the parts of a migration lane it names under `lanes`,
+   read from `SKILL_DIR/../../commands/migrate/lanes/<lane>.md` and copied in as short rules, never the whole lane:
+   a lane's checklists are about moving old code, most of it does not apply to new code). Sessions read it first;
+   keep it current. Commit.
 
 ## /builder sprint <S-n> [paired|autonomous] [auto-approve by "<name>"] [po-decides]
 

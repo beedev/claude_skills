@@ -25,10 +25,18 @@ What is checked, per language:
 - **TypeScript / JavaScript** (`*.ts *.tsx *.js *.jsx *.mjs`, not tests): a `/** ... */` comment on every named
   function, every function assigned to a top-level `const`, and every class and class method.
 - **Shell** (`*.sh`): a comment at the top saying what the script does, and a comment above every function.
+- **C#** (`*.cs`, Razor page models `*.cshtml.cs` included): every class, interface, struct, enum and record, and
+  every method and constructor declared directly in a type's body, has a `///` XML comment with a `<summary>` of at
+  least three words (or `<inheritdoc/>`); a `<param name="x">` with a description for every parameter (a record's
+  or primary constructor's parameters on the type's comment); a `<returns>` with a description unless it returns
+  `void`, `Task` or `ValueTask` or is a constructor. Properties, fields, local functions, lambdas and the `@code`
+  blocks of `.razor` files are not checked. Generated code is not read: obj, bin, Migrations, `*.Designer.cs`,
+  `*.g.cs`; test projects (a folder ending .Tests or .Test) and `*Tests.cs` / `*Test.cs` are test code.
 
 Test code is not checked: a test's name and its assertions say what it proves, and the builder freezes tests, so
 an edit for comments alone would break the freeze. Folders never read: .git, target, build, dist, node_modules,
-.venv, venv, __pycache__, .next, coverage, and every folder named test, tests, __tests__, e2e-tests or src/test.
+.venv, venv, __pycache__, .next, coverage, bin, obj, Migrations, and every folder named test, tests, __tests__,
+e2e-tests or src/test, or ending .Tests or .Test.
 Standard library only.
 """
 from __future__ import annotations
@@ -42,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SKIP_DIRS = {".git", "target", "build", "dist", "node_modules", ".venv", "venv", "__pycache__", ".next", "coverage",
-             "test", "tests", "__tests__", "e2e-tests", ".elixa", "epics"}
+             "test", "tests", "__tests__", "e2e-tests", ".elixa", "epics", "bin", "obj", "Migrations"}
 JS_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs"}
 MIN_WORDS = 3
 
@@ -75,7 +83,8 @@ def is_test_file(path: Path) -> bool:
     """
     n = path.name
     return (n.startswith("test_") or n.endswith("_test.py") or ".test." in n or ".spec." in n
-            or n == "conftest.py" or re.search(r"(Test|Tests|IT)\.java$", n) is not None)
+            or n == "conftest.py" or re.search(r"(Test|Tests|IT)\.java$", n) is not None
+            or re.search(r"Tests?\.cs$", n) is not None)
 
 
 def production_files(root: Path, excludes: list[str]) -> list[Path]:
@@ -90,13 +99,16 @@ def production_files(root: Path, excludes: list[str]) -> list[Path]:
             continue
         rel = p.relative_to(root)
         parts = rel.parts[:-1]
-        if any(d in SKIP_DIRS for d in parts) or "/src/test/" in f"/{rel.as_posix()}":
+        if (any(d in SKIP_DIRS or d.endswith((".Tests", ".Test")) for d in parts)
+                or "/src/test/" in f"/{rel.as_posix()}"):
             continue
         if any(fnmatch.fnmatch(rel.as_posix(), g) for g in excludes) or is_test_file(p):
             continue
         if p.suffix == ".java" and "src/main/java" not in rel.as_posix():
             continue
-        if p.suffix in {".java", ".py", ".sh"} | JS_SUFFIXES:
+        if p.name.endswith((".Designer.cs", ".g.cs", ".g.i.cs")):
+            continue
+        if p.suffix in {".java", ".py", ".sh", ".cs"} | JS_SUFFIXES:
             out.append(p)
     return out
 
@@ -605,9 +617,145 @@ def check_shell(path: Path, rel: str) -> list[Problem]:
     return problems
 
 
+# ------------------------------------------------------------------------------------------------------------- C#
+
+CS_MODS = r"(?:public|private|protected|internal|static|virtual|override|abstract|async|sealed|new|extern|unsafe|partial|readonly|file|required)"
+CS_ATTRS = r"(?:\[[^\]]*\]\s*)*"
+CS_TYPE = re.compile(rf"^\s*{CS_ATTRS}(?:{CS_MODS}\s+)*(class|interface|struct|enum|record(?:\s+(?:class|struct))?)\s+(\w+)")
+CS_RTYPE = r"(?:[\w.]+(?:<[^=;{}()]*>)?(?:\[\])*\??|\([^()]*\)\??)"
+CS_MEMBER = re.compile(rf"^\s*{CS_ATTRS}((?:{CS_MODS}\s+)*)(?:({CS_RTYPE})\s+)?(\w+)\s*(?:<[\w\s,]+>)?\s*\(")
+CS_NOT_NAMES = {"if", "for", "foreach", "while", "switch", "return", "new", "using", "lock", "catch", "nameof",
+                "await", "throw", "else", "base", "this", "typeof", "sizeof", "default", "when", "get", "set", "init"}
+CS_NO_RETURN = {"void", "Task", "ValueTask"}
+
+
+def cs_strip(line: str) -> str:
+    """Return a C# line with its string literals emptied and its // comment removed, for braces and matching.
+
+    line: one line of C# source.
+    """
+    line = re.sub(r'@?\$?"(?:\\.|[^"\\])*"', '""', line)
+    line = re.sub(r"'(?:\\.|[^'\\])'", "''", line)
+    return re.sub(r"//.*$", "", line)
+
+
+def cs_doc_above(lines: list[str], i: int) -> str | None:
+    """Return the /// comment directly above line i (attribute lines may sit between) as one text, or None.
+
+    lines: the file's lines. i: the 0-based line of the declaration.
+    """
+    j = i - 1
+    while j >= 0 and lines[j].strip().startswith("[") and not lines[j].strip().startswith("///"):
+        j -= 1
+    block = []
+    while j >= 0 and lines[j].strip().startswith("///"):
+        block.append(lines[j].strip()[3:])
+        j -= 1
+    return " ".join(reversed(block)) if block else None
+
+
+def cs_params(lines: list[str], i: int, start: int) -> list[str]:
+    """Return the parameter names of the list that opens at column `start` of line i (it may span lines).
+
+    lines: the file's lines. i: the 0-based line. start: the column of the opening parenthesis.
+    """
+    text, depth, out = "", 0, []
+    for ln in lines[i:i + 40]:
+        seg = cs_strip(ln)[start:] if not text else cs_strip(ln)
+        for ch in seg:
+            if ch in "(<[":
+                depth += 1
+            elif ch in ")>]":
+                depth -= 1
+            text += ch
+            if depth == 0 and text:
+                inner = text[1:-1]
+                parts, d, cur = [], 0, ""
+                for c in inner:
+                    d += c in "(<[" ; d -= c in ")>]"
+                    if c == "," and d == 0:
+                        parts.append(cur); cur = ""
+                    else:
+                        cur += c
+                parts.append(cur)
+                for prt in parts:
+                    prt = re.sub(r"\[[^\]]*\]", "", prt).split("=")[0].strip()
+                    m = re.search(r"(\w+)\s*$", prt)
+                    if m and prt:
+                        out.append(m.group(1))
+                return out
+        text += " "
+    return out
+
+
+def cs_judge(doc: str | None, params: list[str], needs_return: bool) -> str:
+    """Return what a declaration's /// comment is missing, in plain words, or "" when it is complete.
+
+    doc: the comment text (None when there is none). params: the parameter names it must describe.
+    needs_return: True when it must have a <returns>.
+    """
+    if doc is None:
+        return "no /// comment"
+    if re.search(r"<inheritdoc\b", doc):
+        return ""
+    m = re.search(r"<summary>(.*?)</summary>", doc, re.S)
+    if not m or words(re.sub(r"<[^>]+>", " ", m.group(1))) < MIN_WORDS:
+        return "no <summary> of at least three words"
+    missing = [p for p in params
+               if not re.search(rf'<param\s+name="{re.escape(p)}"\s*>\s*[^<\s][^<]*</param>', doc)]
+    if missing:
+        return "no <param> description for " + ", ".join(missing)
+    if needs_return and not re.search(r"<returns>\s*[^<\s][^<]*</returns>", doc):
+        return "no <returns> description"
+    return ""
+
+
+def check_csharp(path: Path, rel: str) -> list[Problem]:
+    """Return the documentation problems of one C# file, read line by line.
+
+    path: the file to read. rel: its path as the report prints it.
+    Members are recognised only directly inside a type's body (by brace depth), so local functions are not.
+    """
+    lines = path.read_text(errors="replace").splitlines()
+    problems, depth, types = [], 0, []  # types: [[depth of the body, name, kind, body opened yet]]
+    for i, ln in enumerate(lines):
+        code = cs_strip(ln)
+        t = CS_TYPE.match(code)
+        if t:
+            kind, name = t.group(1).split()[0], t.group(2)
+            paren = code.find("(", t.end())
+            params = cs_params(lines, i, paren) if paren != -1 and "{" not in code[t.end():paren] else []
+            why = cs_judge(cs_doc_above(lines, i), params, False)
+            if why:
+                problems.append(Problem(rel, i + 1, kind, name, why))
+            types.append([depth + 1, name, kind, False])
+        elif types and depth == types[-1][0]:
+            m = CS_MEMBER.match(code)
+            mods, rtype, name = ((m.group(1) or "").split(), m.group(2) or "", m.group(3)) if m else ([], "", "")
+            in_iface = types[-1][2] == "interface"
+            if m and name not in CS_NOT_NAMES and rtype not in CS_NOT_NAMES and (mods or in_iface or rtype):
+                ctor = name == types[-1][1] and not rtype
+                if ctor or rtype:
+                    params = cs_params(lines, i, code.index("(", m.end() - 1))
+                    base = re.sub(r"<.*$", "", rtype)
+                    needs = not ctor and not (rtype in CS_NO_RETURN or (base in CS_NO_RETURN and "<" not in rtype))
+                    why = cs_judge(cs_doc_above(lines, i), params, needs)
+                    if why:
+                        problems.append(Problem(rel, i + 1, "constructor" if ctor else "method", name, why))
+        depth += code.count("{") - code.count("}")
+        if t and "{" not in code and code.rstrip().endswith(";"):
+            types.pop()  # record Foo(int A); has no body
+        if types and depth >= types[-1][0]:
+            types[-1][3] = True  # the brace often opens on the next line
+        while types and types[-1][3] and depth < types[-1][0]:
+            types.pop()
+    return problems
+
+
 # ----------------------------------------------------------------------------------------------------------- main
 
-CHECKERS = {".java": ("java", check_java), ".py": ("python", check_python), ".sh": ("shell", check_shell)}
+CHECKERS = {".java": ("java", check_java), ".py": ("python", check_python), ".sh": ("shell", check_shell),
+            ".cs": ("csharp", check_csharp)}
 
 
 def main(argv: list[str]) -> int:

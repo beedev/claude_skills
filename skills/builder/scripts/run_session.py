@@ -165,7 +165,7 @@ def _short_path(code: Path, p: str) -> str:
     return p[-60:]
 
 
-TEST_WORDS = ("pytest", "playwright", "vitest", "jest", "mvn test", "gradle test", "npm test", "npm run test",
+TEST_WORDS = ("pytest", "playwright", "vitest", "jest", "mvn test", "gradle test", "gradlew test", "npm test", "npm run test",
               "dotnet test", "go test")
 
 

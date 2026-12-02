@@ -2,15 +2,118 @@
  "stack": "java-spring",
  "about": "Defaults for a Java / Spring Boot service stack with a Next.js front end. stack_check.py --init resolves each version live (endoflife.date, Maven Central, npm); a project's manifest then records the choice and why.",
  "components": [
-  {"name": "Java", "role": "runtime", "eol": "eclipse-temurin", "policy": "lts", "pin": "line"},
-  {"name": "Spring Boot", "role": "service framework", "eol": "spring-boot", "maven": "org.springframework.boot:spring-boot", "policy": "latest"},
-  {"name": "Maven", "role": "build", "maven": "org.apache.maven:maven-core", "policy": "latest"},
-  {"name": "PostgreSQL", "role": "database", "eol": "postgresql", "policy": "latest", "pin": "line"},
-  {"name": "Keycloak", "role": "sign-in server (test and POC)", "eol": "keycloak", "policy": "latest", "pin": "line"},
-  {"name": "Flyway", "role": "database migrations", "maven": "org.flywaydb:flyway-core", "policy": "managed", "version": "managed by Spring Boot"},
-  {"name": "Testcontainers", "role": "integration tests", "maven": "org.testcontainers:testcontainers", "policy": "managed", "version": "managed by Spring Boot"},
-  {"name": "Node.js", "role": "front-end runtime", "eol": "nodejs", "policy": "lts", "pin": "line"},
-  {"name": "Next.js", "role": "front end", "eol": "nextjs", "npm": "next", "policy": "latest"},
-  {"name": "React", "role": "front end", "eol": "react", "npm": "react", "policy": "latest"}
- ]
+  {
+   "name": "Java",
+   "role": "runtime",
+   "eol": "eclipse-temurin",
+   "policy": "lts",
+   "pin": "line"
+  },
+  {
+   "name": "Spring Boot",
+   "role": "service framework",
+   "eol": "spring-boot",
+   "maven": "org.springframework.boot:spring-boot",
+   "policy": "latest"
+  },
+  {
+   "name": "Maven",
+   "role": "build",
+   "maven": "org.apache.maven:maven-core",
+   "policy": "latest"
+  },
+  {
+   "name": "PostgreSQL",
+   "role": "database",
+   "eol": "postgresql",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Keycloak",
+   "role": "sign-in server (test and POC)",
+   "eol": "keycloak",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Flyway",
+   "role": "database migrations",
+   "maven": "org.flywaydb:flyway-core",
+   "policy": "managed",
+   "version": "managed by Spring Boot"
+  },
+  {
+   "name": "Testcontainers",
+   "role": "integration tests",
+   "maven": "org.testcontainers:testcontainers",
+   "policy": "managed",
+   "version": "managed by Spring Boot"
+  },
+  {
+   "name": "Node.js",
+   "role": "front-end runtime",
+   "eol": "nodejs",
+   "policy": "lts",
+   "pin": "line"
+  },
+  {
+   "name": "Next.js",
+   "role": "front end",
+   "eol": "nextjs",
+   "npm": "next",
+   "policy": "latest"
+  },
+  {
+   "name": "React",
+   "role": "front end",
+   "eol": "react",
+   "npm": "react",
+   "policy": "latest"
+  }
+ ],
+ "rules": {
+  "pins": [
+   {
+    "component": "Java",
+    "files": [
+     "**/pom.xml",
+     "**/build.gradle",
+     "**/build.gradle.kts",
+     "**/Dockerfile*"
+    ],
+    "patterns": [
+     "<java\\.version>(\\d{2})",
+     "<maven\\.compiler\\.release>(\\d{2})",
+     "<release>(\\d{2})<",
+     "eclipse-temurin:(\\d{2})",
+     "openjdk:(\\d{2})",
+     "amazoncorretto:(\\d{2})",
+     "JavaLanguageVersion\\.of\\((\\d{2})\\)"
+    ]
+   },
+   {
+    "component": "Node.js",
+    "files": [
+     "**/Dockerfile*",
+     "**/.nvmrc",
+     "**/.node-version"
+    ],
+    "patterns": [
+     "\\bnode:(\\d{2})\\b",
+     "^v?(\\d{2})(?:\\.|\\s*$)"
+    ]
+   },
+   {
+    "component": "PostgreSQL",
+    "files": [
+     "**/docker-compose*.y*ml",
+     "**/compose*.y*ml"
+    ],
+    "patterns": [
+     "\\bpostgres:(\\d{2})\\b"
+    ]
+   }
+  ]
+ }
 }

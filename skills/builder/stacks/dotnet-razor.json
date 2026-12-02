@@ -1,0 +1,147 @@
+{
+ "stack": "dotnet-razor",
+ "about": "ASP.NET Core Razor Pages on the .NET LTS line, Entity Framework Core over PostgreSQL. The screens are server-rendered pages (one page model per screen); no separate front-end build.",
+ "components": [
+  {
+   "name": ".NET",
+   "role": "runtime and SDK",
+   "eol": "dotnet",
+   "policy": "lts",
+   "pin": "line"
+  },
+  {
+   "name": "ASP.NET Core Razor Pages",
+   "role": "web framework and screens",
+   "policy": "managed",
+   "version": "part of .NET"
+  },
+  {
+   "name": "Entity Framework Core",
+   "role": "database access",
+   "nuget": "Microsoft.EntityFrameworkCore",
+   "policy": "latest",
+   "follows": ".NET"
+  },
+  {
+   "name": "Npgsql EF Core provider",
+   "role": "PostgreSQL driver",
+   "nuget": "Npgsql.EntityFrameworkCore.PostgreSQL",
+   "policy": "latest",
+   "follows": ".NET"
+  },
+  {
+   "name": "OpenID Connect",
+   "role": "sign-in",
+   "nuget": "Microsoft.AspNetCore.Authentication.OpenIdConnect",
+   "policy": "latest",
+   "follows": ".NET"
+  },
+  {
+   "name": "xUnit",
+   "role": "tests",
+   "nuget": "xunit.v3",
+   "policy": "latest"
+  },
+  {
+   "name": "coverlet",
+   "role": "coverage",
+   "nuget": "coverlet.collector",
+   "policy": "latest"
+  },
+  {
+   "name": "PostgreSQL",
+   "role": "database",
+   "eol": "postgresql",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Keycloak",
+   "role": "sign-in server (test and POC)",
+   "eol": "keycloak",
+   "policy": "latest",
+   "pin": "line"
+  }
+ ],
+ "rules": {
+  "pins": [
+   {
+    "component": ".NET",
+    "files": [
+     "**/*.csproj",
+     "**/Directory.Build.props",
+     "**/global.json",
+     "**/Dockerfile*"
+    ],
+    "patterns": [
+     "<TargetFramework>net(\\d+\\.\\d+)</TargetFramework>",
+     "\\\"version\\\"\\s*:\\s*\\\"(\\d+\\.\\d+\\.\\d+)\\\"",
+     "mcr\\.microsoft\\.com/dotnet/(?:sdk|aspnet|runtime):(\\d+\\.\\d+)"
+    ]
+   },
+   {
+    "component": "PostgreSQL",
+    "files": [
+     "**/docker-compose*.y*ml",
+     "**/compose*.y*ml"
+    ],
+    "patterns": [
+     "\\bpostgres:(\\d{2})\\b"
+    ]
+   },
+   {
+    "component": "Entity Framework Core",
+    "files": [
+     "**/*.csproj",
+     "**/Directory.Packages.props"
+    ],
+    "patterns": [
+     "Include=\\\"Microsoft\\.EntityFrameworkCore\\\"\\s+Version=\\\"(\\d+\\.\\d+\\.\\d+)\\\""
+    ]
+   },
+   {
+    "component": "Npgsql EF Core provider",
+    "files": [
+     "**/*.csproj",
+     "**/Directory.Packages.props"
+    ],
+    "patterns": [
+     "Include=\\\"Npgsql\\.EntityFrameworkCore\\.PostgreSQL\\\"\\s+Version=\\\"(\\d+\\.\\d+\\.\\d+)\\\""
+    ]
+   },
+   {
+    "component": "OpenID Connect",
+    "files": [
+     "**/*.csproj",
+     "**/Directory.Packages.props"
+    ],
+    "patterns": [
+     "Include=\\\"Microsoft\\.AspNetCore\\.Authentication\\.OpenIdConnect\\\"\\s+Version=\\\"(\\d+\\.\\d+\\.\\d+)\\\""
+    ]
+   }
+  ]
+ },
+ "practice": {
+  "test": "dotnet test",
+  "coverage": "dotnet test --collect:\"XPlat Code Coverage\"",
+  "static": "dotnet build -warnaserror (with <AnalysisLevel>latest-recommended</AnalysisLevel> and <Nullable>enable</Nullable>)",
+  "lanes": [
+   {
+    "lane": "dotnet-upgrade",
+    "take": "Context7 Lookup Map; Common Pitfalls 3 (middleware order), 4 (implicit usings), 15 (nullable)"
+   }
+  ],
+  "context7": [
+   "ASP.NET Core .NET 10",
+   "Entity Framework Core 10",
+   "ASP.NET Core authentication",
+   "Razor Pages"
+  ],
+  "notes": [
+   "Nullable reference types on in every project (<Nullable>enable</Nullable>), warnings are errors.",
+   "Middleware order: ExceptionHandler, HTTPS, static files, routing, CORS, authentication, authorization, endpoints.",
+   "Configuration through IConfiguration and appsettings.json; secrets from environment variables or user-secrets, never in appsettings.json.",
+   "One DbContext per bounded area; migrations with dotnet ef, applied at start-up only in development."
+  ]
+ }
+}

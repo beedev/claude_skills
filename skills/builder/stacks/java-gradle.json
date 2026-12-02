@@ -1,0 +1,132 @@
+{
+ "stack": "java-gradle",
+ "about": "Java / Spring Boot services built with Gradle (Kotlin DSL), with a React front end. The same service rules as java-spring; only the build tool differs. An organisation's own standards (versions, coverage, analysers) come from its uploaded rules and its locked architecture answers, which win over these defaults.",
+ "components": [
+  {
+   "name": "Java",
+   "role": "runtime",
+   "eol": "eclipse-temurin",
+   "policy": "lts",
+   "pin": "line"
+  },
+  {
+   "name": "Spring Boot",
+   "role": "service framework",
+   "eol": "spring-boot",
+   "maven": "org.springframework.boot:spring-boot",
+   "policy": "latest"
+  },
+  {
+   "name": "Gradle",
+   "role": "build",
+   "eol": "gradle",
+   "policy": "latest"
+  },
+  {
+   "name": "Flyway",
+   "role": "database migrations",
+   "maven": "org.flywaydb:flyway-core",
+   "policy": "managed",
+   "version": "managed by Spring Boot"
+  },
+  {
+   "name": "JaCoCo",
+   "role": "coverage",
+   "maven": "org.jacoco:org.jacoco.core",
+   "policy": "latest"
+  },
+  {
+   "name": "PostgreSQL",
+   "role": "database",
+   "eol": "postgresql",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Keycloak",
+   "role": "sign-in server (test and POC)",
+   "eol": "keycloak",
+   "policy": "latest",
+   "pin": "line"
+  },
+  {
+   "name": "Node.js",
+   "role": "front-end runtime",
+   "eol": "nodejs",
+   "policy": "lts",
+   "pin": "line"
+  },
+  {
+   "name": "React",
+   "role": "front end",
+   "eol": "react",
+   "npm": "react",
+   "policy": "latest"
+  },
+  {
+   "name": "Vite",
+   "role": "front-end build",
+   "npm": "vite",
+   "policy": "latest"
+  }
+ ],
+ "rules": {
+  "pins": [
+   {
+    "component": "Java",
+    "files": [
+     "**/pom.xml",
+     "**/build.gradle",
+     "**/build.gradle.kts",
+     "**/Dockerfile*"
+    ],
+    "patterns": [
+     "<java\\.version>(\\d{2})",
+     "<maven\\.compiler\\.release>(\\d{2})",
+     "<release>(\\d{2})<",
+     "eclipse-temurin:(\\d{2})",
+     "openjdk:(\\d{2})",
+     "amazoncorretto:(\\d{2})",
+     "JavaLanguageVersion\\.of\\((\\d{2})\\)"
+    ]
+   },
+   {
+    "component": "Node.js",
+    "files": [
+     "**/Dockerfile*",
+     "**/.nvmrc",
+     "**/.node-version"
+    ],
+    "patterns": [
+     "\\bnode:(\\d{2})\\b",
+     "^v?(\\d{2})(?:\\.|\\s*$)"
+    ]
+   },
+   {
+    "component": "PostgreSQL",
+    "files": [
+     "**/docker-compose*.y*ml",
+     "**/compose*.y*ml"
+    ],
+    "patterns": [
+     "\\bpostgres:(\\d{2})\\b"
+    ]
+   },
+   {
+    "component": "Gradle",
+    "files": [
+     "**/gradle/wrapper/gradle-wrapper.properties"
+    ],
+    "patterns": [
+     "gradle-(\\d+\\.\\d+(?:\\.\\d+)?)-(?:bin|all)\\.zip"
+    ]
+   }
+  ]
+ },
+ "practice": {
+  "test": "./gradlew test",
+  "coverage": "./gradlew jacocoTestReport",
+  "static": "./gradlew check",
+  "lanes": []
+ }
+}
