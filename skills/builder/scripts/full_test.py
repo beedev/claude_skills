@@ -6,7 +6,8 @@ tests and a small regression. On 2026-11-28 the CRM App's full run (every sprint
 regression, after scripts/reset_test_data.py) was done by hand outside Elixa, so nothing recorded it. This is that
 run, started by `/builder check tests` or the Build tab's "Run every test", and kept like a sprint round.
 
-    python3 full_test.py [SPRINT]     SPRINT: the sprint the record goes under (default: the latest one in .elixa/sprints)
+    python3 full_test.py [SPRINT]     SPRINT: the sprint the record goes under (default: the latest one in .elixa/sprints;
+                                      with none, CHECK: the project's own checks, for a project built without sprints)
 
 Run from the code folder. What runs, in order, each with its exit code, seconds and the last 60 lines of its log:
   refresh     builder.json "refreshData" (e.g. reset the test data and sign in again), when it is set
@@ -37,6 +38,7 @@ sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
 
 KEY = re.compile(r"^(SL|S)-(\d+)$")
+PROJECT_KEY = "CHECK"
 COUNTS = re.compile(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed)")
 
 
@@ -109,9 +111,11 @@ def main(argv: list) -> int:
     except (OSError, ValueError) as e:
         print(f"Cannot read .elixa/builder.json: {e}")
         return 2
-    sprint = argv[0] if argv else latest_sprint(code)
-    if not sprint or not KEY.match(sprint):
-        print("No sprint to keep the record under: give one (SL-01 … or S-1 …).")
+    # no sprint yet (a direct build, or before the first sprint): the record is the project's own, under CHECK
+    # (Elixa tasks/todo.md 5e item 11; it used to refuse with "No sprint to keep the record under")
+    sprint = (argv[0] if argv else latest_sprint(code)) or PROJECT_KEY
+    if sprint != PROJECT_KEY and not KEY.match(sprint):
+        print(f"Not a sprint key: {sprint} (SL-01 …, S-1 …, or {PROJECT_KEY}).")
         return 2
     sdir = code / ".elixa" / "sprints" / sprint
     sdir.mkdir(parents=True, exist_ok=True)

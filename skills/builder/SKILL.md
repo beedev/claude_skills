@@ -33,7 +33,13 @@ left>"`.
 
 ## /builder init
 
-1. Take the planning folder and the code folder. Read `<planning>/.elixa/planner.json` (elixaProjectId). Check that
+1. Take the planning folder and the code folder. **From Elixa** (`/builder init code <code folder> [stack <name>]`,
+   started in the planning folder, so the planning folder is the current one): take both from the command and ask
+   nothing. Without `stack`, take the stack file in `SKILL_DIR/stacks/` whose components match the locked
+   architecture answers for the backend and the frontend (`codeloom_planner_get_architecture`); when none matches,
+   say so in one **ask** notification and stop. The code folder may not exist yet. Add the planning folder's
+   `codeloom` MCP entry to the code folder yourself (`claude mcp add codeloom --scope local ...` with the same command
+   and arguments, run in the code folder). Read `<planning>/.elixa/planner.json` (elixaProjectId). Check that
    `codeloom_board_get` answers for that project; if not, the code folder needs the planning folder's `codeloom` MCP
    entry (`claude mcp add codeloom --scope local …`): say so and stop.
 2. Versions: `python3 SKILL_DIR/scripts/stack_check.py --init SKILL_DIR/stacks/<stack>.json <planning>/.elixa/stack.json`
@@ -195,7 +201,8 @@ every built row: does any code actually do this? First done by hand on the CRM A
 Every acceptance and regression test against the running app (5c item 25 fix 11), done by hand on 2026-11-28
 before this existed. `RUN start builder "/builder check tests"`, then `python3 SKILL_DIR/scripts/full_test.py`
 from the code folder: it resets the test data (builder.json `refreshData`), checks the stack is up, runs every
-sprint's acceptance tests and the regression, writes `.elixa/sprints/<latest sprint>/full-run-N.json` and sends it
+sprint's acceptance tests and the regression, writes `.elixa/sprints/<latest sprint>/full-run-N.json` (a project
+built without sprints: `.elixa/sprints/CHECK/`, shown in Elixa as the project's own checks) and sends it
 to Elixa (the Build tab's Checks list). The stack must be up: when the start check fails, start it the project's
 way (memory file) once and run again; never change a test or the code to make it pass. Then one **report**
 notification (passed and failed per suite, the failing tests by name from the logs) and `RUN finish done

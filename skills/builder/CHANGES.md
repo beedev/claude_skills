@@ -394,3 +394,10 @@ prototype screens could not pass. Tested on the live prototype: the card step at
   resets), waits for it to answer, writes `.elixa/sprints/<sprint>/deploy-N.json` and sends it to Elixa (check
   deploy-N; the Build tab shows "Approved version running"). SKILL.md: sprint zero writes the entry and proves it;
   the approval step runs it. Why: Bharath, "local Docker deployment only"; the test stack is reset every round.
+
+## 2026-12-02 · Init from Elixa; every test without a sprint (Elixa tasks/todo.md 5e items 10 and 11)
+- **`/builder init code <folder> [stack <name>]`**, started by Elixa in the planning folder: both folders from the
+  command, no questions; without a stack, the stack file matching the locked architecture answers; the builder adds
+  the codeloom MCP entry to the new code folder itself. Before, a person had to run init at a terminal.
+- **`full_test.py` without a sprint** keeps its record under `.elixa/sprints/CHECK/` and sends it as CHECK (Elixa:
+  "Checks of the whole project"), instead of refusing with "No sprint to keep the record under".
