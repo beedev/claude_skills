@@ -245,7 +245,9 @@ then approve the team: planning starts after that."
    `docs/requirements/register.json` and `docs/deliverables/acceptance-tests.md` exactly as decided (an edited case
    replaces its text; a rejected one is removed and listed under "Rejected cases" with its reason; an answer marked
    `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
-   the locked answers; record a conflict as a question. Write the call's `needs_cases` (Board requirements with no
+   the locked answers; record a conflict as a question. Write `.elixa/board-slices.json` = `{"slices": <the call's
+   slices>, "rows": <every requirement key in slices' rows, new_requirements and changes>}` (replace it each run): the
+   delivery plan numbers new slices after the board's, and scripts/plan_check.py checks it. Write the call's `needs_cases` (Board requirements with no
    planner case yet, whatever run reviewed them) to `docs/requirements/board-requirements.json` as
    `{"items": needs_cases}` (replace the file each run; an empty list empties it). When it is not empty, the
    acceptance-tests deliverable must run: add `acceptance-tests` to `redo` with the reason "write the cases of the Board

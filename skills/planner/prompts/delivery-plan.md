@@ -14,6 +14,13 @@ Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, sl
    - `**Stories:**` lists the story ids of docs/requirements/register.json, separated by commas; "DR-006 to DR-009" is a range. Never write "every story above", "the rest" or a group name instead of the ids, and never put the only list of ids under build steps or in a table: Elixa does not read those, and a story it does not find in a slice is a board row the builder never sees.
    - `**Needs first:**` names the earlier slices (SL-01, SL-02), or "nothing.", or "every earlier slice.". Other dependencies (APIs, decisions, client answers) go in the text after it.
    - `**Shown at the end:**` is the one-line demonstration.
+   - **Slice numbers continue after the board's.** `.elixa/board-slices.json` lists every slice Elixa already has, built,
+     approved or planned, with its rows (the planner run writes it from Elixa). A slice the board has keeps its number
+     and, when it is approved or started, only its rows. Any new slice, an enhancement's above all, is numbered after
+     the highest slice in that file and in this plan, never reusing a taken number (2026-12-02: the CRM App's new
+     slices were numbered SL-02 to SL-04, sprints approved in November). The rows Elixa holds (board changes, people's
+     requirements, listed in the file's `rows`) may be placed in slices like register stories; Elixa takes their slice
+     from this plan. scripts/plan_check.py fails a plan that breaks either rule.
    - **Every story in the register goes in exactly one slice**, also when the plan has only one slice (then its `**Stories:**` line lists every id). The review runs scripts/plan_check.py, which fails a story in no slice or in two, and a slice that names a story the register does not hold.
 3. The critical path, and what blocks it (unanswered client questions, decisions waiting).
 4. What is deliberately later, and why.
