@@ -12,12 +12,14 @@ tasks/todo.md 5a item 14). You change no document; you only call `codeloom_board
    "operations": [the operationIds the row calls or changes],
    "tables": [the tables it reads or writes],
    "screen": the prototype screen a person sees for this row (route or file, as the prototype map names it), or
-             "none" when the row has no screen of its own,
+             "none" when the row has no screen of its own (a technical row: a build, a gate, a backend layer),
    "design": "<file>#<story>" = the row's story design: the `file` of its entry in index.json `stories`, then `#`
-             and the story id (the section heading the pack cuts out). A change row (it has `changes`: the
-             requirement it changes) takes the design of the story it changes. A row whose story has no entry gets
-             no "design" and is listed at the end: the builder's start check fails it until the next planner run
-             designs it (5c item 18).
+             and the story id (the section heading the pack cuts out). **A row's own entry comes first**: a change
+             row (it has `changes`: the requirement it changes) takes the design of the story it changes only
+             when it has no entry of its own (2026-12-02: RQ-084 to RQ-089 change DR-001, DR-009 and DR-021 and
+             have their own new designs; the old rule would have given them the old sign-in designs). A row
+             whose story has no entry gets no "design" and is listed at the end: the builder's start check fails
+             it until the next planner run designs it (5c item 18).
    "docs": ["<path>#<heading>" of a section the row depends on that is not an API, table, screen or its story
             design, e.g. a rule; and the feature design's `file` (whole, no `#`) when the row's story is in a
             complex feature's design]

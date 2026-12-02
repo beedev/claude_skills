@@ -1,6 +1,6 @@
 ---
 name: planner
-description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 32 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner status", "/planner review <target>" or "/planner kit" (Word, Excel and architecture-deck copies for customers) in a project folder.
+description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 32 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner refs", "/planner status", "/planner review <target>" or "/planner kit" (Word, Excel and architecture-deck copies for customers) in a project folder.
 ---
 
 # /planner — the AI SDLC Planner
@@ -295,14 +295,26 @@ then approve the team: planning starts after that."
      records and state, wherever `.elixa/planner.json` puts them) then
      `git commit -m "Planner run <run key>: <made deliverables>"`. The builder records the planning commit each slice
      is built from, so an uncommitted run would be invisible to it (found 2026-11-15, run 2026-11-15). Never push.
-   - **Board references** (2026-11-24, Elixa tasks/todo.md 5a item 14), when the run ended `done`: one agent with
-     `SKILL_DIR/prompts/board-refs.md` (fill {PROJECT_ID} and {RUN_KEY}) gives every board row its exact references
-     (operations, tables, prototype screen, document sections), so the builder fetches a row's context instead of
-     searching. It changes no document.
+   - **Board references** (2026-11-24, Elixa tasks/todo.md 5a item 14), **before** `codeloom_planner_finish` with
+     `done`, whenever the run made feature-designs or a slice changed: one agent with `SKILL_DIR/prompts/board-refs.md`
+     (fill {PROJECT_ID} and {RUN_KEY}) gives every board row its exact references (operations, tables, prototype
+     screen, document sections), so the builder fetches a row's context instead of searching. It changes no
+     document. It is not optional: Elixa refuses a `done` finish while a row in a slice has a design but no
+     references, and names them (2026-12-02: both CRM runs of the day skipped this step and full auto stopped).
    - **Deliverable kit** (Bharath 2026-11-29; Elixa todo 5a item 18 and 5c item 16), when the run ended `done`: run
      `/planner kit` below, so every run leaves customer-ready Word, Excel and PowerPoint copies beside its sources.
 5. Tell the person (a notification, kind report) what was made, what failed, and the unresolved review issues waiting for a decision in Elixa,
    from the same `results`, and each document-fix row from the workflow's `documentFixes` (fixed, or not fixed and why).
+
+## /planner refs
+
+Only the board references step of `/planner run`, on its own: after a run that skipped it, or when rows lack their
+references (Elixa's full auto starts it when that is the only gap before a build). It reports itself like every
+command: `elixa_run.py start planner "/planner refs"` first and `elixa_run.py finish done "<rows given refs>"` (or
+`failed` with why) last.
+1. Read `<planning>/.elixa/planner.json` (elixaProjectId) and the newest run key under `<runs>`.
+2. One agent with `SKILL_DIR/prompts/board-refs.md` (fill {PROJECT_ID} and {RUN_KEY}).
+3. One **report** notification (`source_ref` the run key): rows given refs, rows still without a design (by key, with why).
 
 ## /planner kit
 

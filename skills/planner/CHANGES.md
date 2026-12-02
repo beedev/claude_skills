@@ -1,5 +1,8 @@
 # planner skill: changes
 
+## 2026-12-02: board references are not optional; /planner refs
+- `SKILL.md`: the board references step runs before a `done` finish whenever designs or slices changed (Elixa refuses `done` while a designed row in a slice has no references); new `/planner refs` runs that step alone (full auto starts it when it is the only gap). `prompts/board-refs.md`: a row's own design entry comes first, a change row takes its changed story's design only when it has none; a technical row's screen is "none". Why: both CRM runs of the day skipped the step and full auto stopped at "17 rows without a design".
+
 ## 2026-12-02: the start page takes an open issue written as plain text
 - `scripts/build_start_page.py`: `issue_text()` for every open review issue (a dict or a string). The CRM App's run 2026-12-02 failed at its last step, the pack: a review had recorded an issue as plain text and the script crashed with "'str' object has no attribute 'get'", so nothing was uploaded.
 
