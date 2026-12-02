@@ -83,7 +83,14 @@ def planned_layers(planning: Path, profile: dict) -> tuple:
     return own, probs
 
 
-def problems(code: Path, profile: dict) -> list:
+def problems(code: Path, profile: dict, done_rows: set = None) -> list:
+    """The layer problems of a code folder, as printable lines.
+
+    A builder.json layer entry may say `deferred_to: "<row key>"` (2026-12-02): the plan builds that layer in that
+    row (the CRM App's new cache layer, built with RQ-085 in SL-13). While the row is not done the layer is passed
+    with no check; once it is done the layer is checked like any other. done_rows: the keys of the rows that are
+    done on the board, or None when the board could not be read (then a deferral does not count).
+    """
     planning = Path(profile.get("planningRoot") or ".").expanduser()
     layers, out = planned_layers(planning, profile)
     by_id = {}
@@ -104,6 +111,13 @@ def problems(code: Path, profile: dict) -> list:
                 out.append(f"{label} is marked not needed without a why")
             continue
         b = built.get(lid)
+        if b and b.get("deferred_to"):
+            if done_rows is None:
+                out.append(f"{label} is deferred to {b['deferred_to']}, but the board could not be read to confirm it "
+                           "is still open")
+                continue
+            if b["deferred_to"] not in done_rows:
+                continue                    # built by a planned row that is still open
         if not b:
             out.append(f"{label} ({lay.get('name') or STANDARD.get(lid, '')}) has no entry in builder.json \"layers\" "
                        f"(sprint zero builds it and records where, tests and rules)")

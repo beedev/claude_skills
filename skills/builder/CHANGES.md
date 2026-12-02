@@ -1,5 +1,8 @@
 # builder skill: changes
 
+## 2026-12-02: deferred standards; layers the code already has are recorded
+- `scripts/process_check.py`, `scripts/layer_check.py`: builder.json `quality.deferred_to` and a layer's `deferred_to` name the planned row that builds it: passed while that row is open (read with `codeloom_board_get keys`), enforced once it is done, not counted when the board cannot be read. `SKILL.md` step 5: a layer the architecture newly lists and the code already has is recorded by the builder (where, tests, rules) and the end check run again. Why: the CRM App's SL-08 failed its end check on the quality gate (RQ-100, SL-15) and a cache layer (RQ-085, SL-13) the plan builds later.
+
 ## 2026-12-02: asks and actions name their sprint
 - `SKILL.md`: `codeloom_notify` asks and actions carry `source_ref` = the sprint they are about; Elixa refuses one that names no run, sprint or done_when, because it could never close by itself (the HFN UiCore ask of 2026-11-28).
 

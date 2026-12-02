@@ -89,7 +89,7 @@ def stack_versions(planning: Path, code: Path) -> list:
     return problems + stack_check.pin_problems(man, code)
 
 
-def quality_problems(sdir: Path, profile: dict) -> list:
+def quality_problems(sdir: Path, profile: dict, done_rows: set = None) -> list:
     """5e items 18 and 19: the sprint's code quality was checked after its last test round (quality_check.py slice),
     every coverage part was measured (the number is reported, never judged) and static analysis found nothing.
 
@@ -97,6 +97,15 @@ def quality_problems(sdir: Path, profile: dict) -> list:
     """
     q = profile.get("quality") or {}
     probs = []
+    if q.get("deferred_to"):
+        # the plan wires the gates in that row (the CRM App: RQ-100 in SL-15, last, so they are fixed once on the
+        # code that stays; 2026-12-02); passed while it is open, enforced once it is done
+        if done_rows is None:
+            return [f"quality is deferred to {q['deferred_to']}, but the board could not be read to confirm it is open"]
+        if q["deferred_to"] not in done_rows:
+            return []
+        return [f"quality was deferred to {q['deferred_to']}, which is done: wire builder.json quality "
+                "(coverage, static) and remove deferred_to"]
     if not q.get("coverage"):
         probs.append("builder.json quality.coverage is not set (coverage is wired in sprint zero, from the stack "
                      "file's practice)")
@@ -421,6 +430,16 @@ def main(argv: list) -> int:
     check("deploy", "the approved version runs" if phase == "start" else "the approved version can be started",
           deploy_problems(code, profile, sprint, phase))
     if phase == "end":
+        done_rows = None            # the board's done rows, for deferred standards (read only when one is deferred)
+        if (profile.get("quality") or {}).get("deferred_to") or any(
+                b.get("deferred_to") for b in profile.get("layers") or [] if isinstance(b, dict)):
+            wanted = [k for k in [(profile.get("quality") or {}).get("deferred_to")]
+                      + [b.get("deferred_to") for b in profile.get("layers") or [] if isinstance(b, dict)] if k]
+            try:
+                some = read_tool(code, "codeloom_board_get", {"keys": wanted}) or {}
+                done_rows = {r.get("key") for r in some.get("rows") or [] if r.get("status") == "done"}
+            except Exception:  # noqa: BLE001 - unread board: a deferral does not count
+                done_rows = None
         rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]
         if len(rounds) > MAX_ROUNDS:
@@ -443,9 +462,9 @@ def main(argv: list) -> int:
         check("9", "blind acceptance tester", probs)
         sys.path.insert(0, str(HERE))
         import layer_check  # noqa: E402
-        check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile))
+        check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile, done_rows))
         guards = sorted((code / ".elixa" / "rows").glob("*.guard-failed"))
-        check("18/19", "coverage measured, static analysis clean", quality_problems(sdir, profile))
+        check("18/19", "coverage measured, static analysis clean", quality_problems(sdir, profile, done_rows))
         check("23", "every row session recorded its outcome",
               [f"{g.stem} ended without its outcome: {g.read_text().strip()}" for g in guards])
     failed = [c for c in checks if not c["ok"]]

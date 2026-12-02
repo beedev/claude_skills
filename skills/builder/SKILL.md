@@ -154,7 +154,14 @@ then what the person chose. `SPRINT` below is the key given.
    sprint test runs again first (it counts as a round). Turning a rule off needs the person's yes, asked once in the
    ask notification, with the rule and why.
 5. **End.** `RUN check "end check"`, then run `process_check.py end SPRINT` (it reads the board from Elixa again and
-   rewrites board.json; never write it yourself). Then the approval, after `RUN check "waiting for the approval"`
+   rewrites board.json; never write it yourself). When the layer check (item 20) fails
+   because the architecture lists a layer that builder.json `layers` does not record, and the code already has it
+   (the planner remade the architecture after sprint zero; the CRM App, 2026-12-02: ai-gateway, audit, scheduler,
+   idempotency, rate-limit), record it as sprint zero does (`where`, `tests`, `rules`, read from the code and its
+   tests; name it in the memory file) and run the end check again. A layer the code does not have yet, and that a
+   planned row builds, gets `deferred_to` with that row; one nobody plans is a question for the person.
+   The quality gate can be deferred the same way (`quality: {deferred_to}`), when a planned row wires it.
+   Then the approval, after `RUN check "waiting for the approval"`
    (or `"PO agent approving"` when it decides):
    - Default: an **action** notification with the board counts, the round results, the screen images, carried rows
      and the process check. The person approves in reply; record their decision on each row
