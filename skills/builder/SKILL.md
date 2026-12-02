@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one short session per row from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p per row). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality" (the security scan and the quality report, after the last slice) or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality" (the security scan and the quality report, after the last slice) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -117,14 +117,18 @@ then what the person chose. `SPRINT` below is the key given.
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
    rows `codeloom_blast_radius` says this sprint's changes reach.
-3. **Rows**, ready rows in board order, numbered i of n (n = the ready rows). **Stop between rows:** paired, run
-   `RUN check "building <KEY> (i of n)"` before each row; autonomous, `run_session.py row <KEY> SPRINT i/n` makes
-   that check itself. Exit 3 means a person asked in Elixa to stop: start no new row, skip the sprint test, save the
-   board, send the report notification (rows done, rows left) and `RUN finish stopped "<rows done, rows left>"`.
-   **Paired:** build the row here yourself, following
+3. **Rows**, ready rows in board order, numbered i of n (n = the ready rows). **Autonomous: one session for the
+   slice** (5e item 23): `python3 SKILL_DIR/scripts/run_session.py slice SPRINT`. It plans the slice once
+   (`slice-plan.md`), then builds each row as build-row.md says, each with its own commit, row file, as-built note and
+   board update; the Stop hook checks every row. It prints a **warning** for a large slice (over 12 rows or 40
+   criteria; Elixa shows the same on the sprint): say it in the start notification and go on, the planner made the
+   slice. Then read `.elixa/rows/<KEY>.json` for each row; a row it did not record (the session ran out, or a guard
+   failed) is built on its own: `run_session.py row <KEY> SPRINT <i>/<n>`. **Paired:** row by row, here, following
    `SKILL_DIR/prompts/build-row.md`; show the person the first finished row (the screen beside its prototype) before
-   starting the second. **Autonomous:** `python3 SKILL_DIR/scripts/run_session.py row <KEY> SPRINT <i>/<n>` per row;
-   read `.elixa/rows/<KEY>.json` after each.
+   starting the second. **Stop between rows:** paired, run `RUN check "building <KEY> (i of n)"` before each row; the
+   slice session and `run_session.py row` make that check themselves. Exit 3 (or rows recorded "skipped") means a
+   person asked in Elixa to stop: start no new row, skip the sprint test, save the board, send the report
+   notification (rows done, rows left) and `RUN finish stopped "<rows done, rows left>"`.
    **A test that looks wrong is never yours to fix.** Nobody in a build (you, a row or fix session, a subagent)
    edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
    with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in

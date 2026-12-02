@@ -5,6 +5,8 @@ Why (Elixa tasks/todo.md 5a items 3, 5, 9, 12): v3 spawned 361 agents and its lo
 history on every call. One fresh session per row, built from the project memory file and the row's pack, keeps each
 context small; the board, not a long chat, carries memory from row to row.
 
+    python3 run_session.py slice <S-n>              build the sprint's ready rows in ONE session (prompts/build-slice.md),
+                                                    Stop hook: row_guard.py over every row (5e item 23)
     python3 run_session.py row  <KEY> <S-n> [i/n]   build one row (prompts/build-row.md), Stop hook: row_guard.py
     python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row after a sprint test round (same prompt and hook)
     python3 run_session.py blind <S-n>              the blind tester (prompts/blind-tester.md); it may not read the code
@@ -133,6 +135,8 @@ def now_note(mode: str, key: str, place: str = "") -> str:
     """The step as Elixa's Now line shows it: "building RQ-038 (3 of 5)", "writing the blind tests"."""
     if mode == "blind":
         return "writing the blind tests"
+    if mode == "slice":
+        return f"building {key}" + (f" ({place} rows)" if place else "")
     i, _, n = place.partition("/")
     where = f" ({i} of {n})" if i.isdigit() and n.isdigit() else ""
     return f"{'building' if mode == 'row' else 'fixing'} {key}{where}"
@@ -218,8 +222,9 @@ class Activity:
     """What the sub-session does now, from its stream events, and the notes about it (5c item 25 fix 1)."""
 
     def __init__(self, code: Path, prefix: str, sender=None, every: float = None, gap: float = None,
-                 tick: float = 5.0):
+                 tick: float = 5.0, rows: list = None):
         self.code, self.prefix, self.sender = code, prefix, sender or send_note
+        self.rows = list(rows or [])     # a slice session's rows: the prefix follows the row being built
         self.every = NOTE_EVERY if every is None else every
         self.gap = NOTE_GAP if gap is None else gap
         self.tick = min(tick, self.gap or tick)
@@ -244,6 +249,14 @@ class Activity:
         for part in (ev.get("message") or {}).get("content") or []:
             if not isinstance(part, dict) or part.get("type") != "tool_use":
                 continue
+            inp = part.get("input") if isinstance(part.get("input"), dict) else {}
+            if (self.rows and str(part.get("name") or "").endswith("codeloom_board_update")
+                    and inp.get("status") == "building" and inp.get("key") in self.rows):
+                # a slice session moved on to its next row: the notes name that row (5e item 23)
+                with self.lock:
+                    i = self.rows.index(inp["key"]) + 1
+                    self.prefix = f"{inp['key']} ({i} of {len(self.rows)})"
+                    self.changed, self.since = True, time.monotonic()
             kind, words, path = describe(self.code, str(part.get("name") or ""), part.get("input") or {})
             if not words:
                 continue
@@ -320,23 +333,64 @@ def run_streamed(cmd: list, code: Path, log: Path, activity: Activity) -> int:
     return rc
 
 
+# a large slice is a warning, never a refusal (5e item 24); the same limits as Elixa's codeloom/core/builder/slice_size.py
+MAX_ROWS, MAX_CRITERIA = 12, 40
+TO_BUILD = ("todo", "building")   # "building": a row an earlier, interrupted session started
+
+
+def slice_rows(code: Path, sprint: str) -> list:
+    """The sprint's rows a slice session builds, in board order: ready, and todo or building.
+
+    code: the code folder. sprint: the sprint key. Reads the board.json that process_check.py start saved from Elixa.
+    Returns the rows as the board gives them.
+    """
+    try:
+        rows = json.loads((code / ".elixa" / "sprints" / sprint / "board.json").read_text()).get("rows") or []
+    except (OSError, ValueError):
+        raise SystemExit(f"no .elixa/sprints/{sprint}/board.json: run process_check.py start {sprint} first")
+    return [r for r in rows if r.get("ready") and r.get("status") in TO_BUILD]
+
+
+def size_warning(rows: list) -> str:
+    """Return the large-slice warning for these rows, or "" when the slice is within the limits.
+
+    rows: the board rows the session builds.
+    """
+    n, crit = len(rows), sum(len(r.get("criteria") or []) for r in rows)
+    if n <= MAX_ROWS and crit <= MAX_CRITERIA:
+        return ""
+    return (f"large slice: {n} rows, {crit} criteria (over {MAX_ROWS} rows or {MAX_CRITERIA} criteria); one session "
+            "may run long; rows it does not finish are built one by one after it")
+
+
 def main(argv: list) -> int:
-    base = 2 if argv[:1] == ["blind"] else 3
-    if not argv or argv[0] not in ("row", "fix", "blind") or len(argv) not in (base, base + (argv[0] != "blind")):
+    base = 2 if argv[:1] in (["blind"], ["slice"]) else 3
+    if not argv or argv[0] not in ("row", "fix", "blind", "slice") or \
+            len(argv) not in (base, base + (argv[0] not in ("blind", "slice"))):
         print(__doc__)
         return 2
     mode = argv[0]
     code = Path.cwd()
-    if stop_asked(code, now_note(mode, argv[1].upper(), argv[3] if len(argv) > 3 else "")):
-        print(f"{mode} {argv[1] if mode == 'blind' else argv[1].upper()}: not started; a person asked this run to stop "
-              "in Elixa")
+    rows = slice_rows(code, argv[1]) if mode == "slice" else []
+    if mode == "slice" and not rows:
+        print(f"slice {argv[1]}: no ready row to build")
+        return 0
+    warn = size_warning(rows) if mode == "slice" else ""
+    if warn:
+        print(f"WARNING {argv[1]}: {warn}")
+    if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode == "slice"
+                                         else argv[3] if len(argv) > 3 else "")):
+        print(f"{mode} {argv[1] if mode in ('blind', 'slice') else argv[1].upper()}: not started; a person asked "
+              "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = (None, argv[1]) if mode == "blind" else (argv[1].upper(), argv[2])
-    prompt_file = SKILL / "prompts" / ("blind-tester.md" if mode == "blind" else "build-row.md")
+    key, sprint = (None, argv[1]) if mode in ("blind", "slice") else (argv[1].upper(), argv[2])
+    prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "slice": "build-slice.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
+    listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
-                 "{MODE}": mode, "{PLANNING}": profile.get("planningRoot", ""), "{SKILL_DIR}": str(SKILL)}.items():
+                 "{MODE}": mode, "{PLANNING}": profile.get("planningRoot", ""), "{SKILL_DIR}": str(SKILL),
+                 "{ROWS}": listed}.items():
         prompt = prompt.replace(k, v)
     lean, mcp_file = lean_args(code)
     cmd = ["claude", "-p", prompt, "--model", profile.get("rowModel", "sonnet"), "--allowedTools", ALLOWED] + lean
@@ -353,33 +407,55 @@ def main(argv: list) -> int:
         # file's own folder
         settings["permissions"] = {"deny": protected_denies(code)}
         state = code / ".elixa" / "row.json"
-        # the row's criteria count, from the sprint's saved board, so the Stop hook can ask for one as-built entry per
-        # criterion (5c item 18); unknown (no board.json) leaves the count out and the hook asks for at least one
-        try:
-            rows = json.loads((code / ".elixa" / "sprints" / sprint / "board.json").read_text()).get("rows") or []
-            criteria = next((len(r.get("criteria") or []) for r in rows if r.get("key") == key), None)
-        except (OSError, ValueError):
-            criteria = None
-        state.write_text(json.dumps({"key": key, "sprint": sprint, "mode": mode, "criteria": criteria,
-                                     "started": datetime.now().timestamp()}) + "\n")
+        started = datetime.now().timestamp()
+        if mode == "slice":
+            # every row of the slice, with its criteria count, so the Stop hook asks for each row's outcome
+            state.write_text(json.dumps({"keys": [r["key"] for r in rows], "sprint": sprint, "mode": mode,
+                                         "criteria": {r["key"]: len(r.get("criteria") or []) for r in rows},
+                                         "started": started}) + "\n")
+        else:
+            # the row's criteria count, from the sprint's saved board, so the Stop hook can ask for one as-built entry
+            # per criterion (5c item 18); unknown (no board.json) leaves the count out and the hook asks for one
+            try:
+                board = json.loads((code / ".elixa" / "sprints" / sprint / "board.json").read_text()).get("rows") or []
+                criteria = next((len(r.get("criteria") or []) for r in board if r.get("key") == key), None)
+            except (OSError, ValueError):
+                criteria = None
+            state.write_text(json.dumps({"key": key, "sprint": sprint, "mode": mode, "criteria": criteria,
+                                         "started": started}) + "\n")
         settings["hooks"] = {"Stop": [{"hooks": [{"type": "command",
                                                   "command": f"python3 {SKILL / 'hooks' / 'row_guard.py'}"}]}]}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(settings, fh)
     cmd += ["--settings", fh.name]
-    log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{key or 'blind'}-{datetime.now():%H%M%S}.log"
+    who = sprint if mode == "slice" else key or "blind"
+    log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{who}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    head_before, started = _git(code, "rev-parse", "HEAD"), datetime.now()
-    rc = run_streamed(cmd, code, log, Activity(code, "blind tests" if mode == "blind" else key))
+    head_before, started_at = _git(code, "rev-parse", "HEAD"), datetime.now()
+    prefix = "blind tests" if mode == "blind" else sprint if mode == "slice" else key
+    rc = run_streamed(cmd, code, log, Activity(code, prefix, rows=[r["key"] for r in rows]))
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
     if mode == "blind":
-        made = record_blind(code, sprint, head_before, started, log)
+        made = record_blind(code, sprint, head_before, started_at, log)
         print(f"blind {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
+    if mode == "slice":
+        left = [r["key"] for r in rows if not _outcome_written(code, r["key"], started_at)]
+        print(f"slice {sprint}: {len(rows) - len(left)} of {len(rows)} rows recorded"
+              + (f"; not recorded: {', '.join(left)} (build each with run_session.py row)" if left else ""))
     tail = log.read_text().strip().splitlines()[-5:]
     print(f"{mode} {key or sprint}: exit {rc}; log {log}")
     print("\n".join(tail))
     return rc
+
+
+def _outcome_written(code: Path, key: str, since: datetime) -> bool:
+    """Return True when the row's outcome file was written during this session.
+
+    code: the code folder. key: the row. since: when the session started.
+    """
+    f = code / ".elixa" / "rows" / f"{key}.json"
+    return f.is_file() and f.stat().st_mtime >= since.timestamp()
 
 
 if __name__ == "__main__":

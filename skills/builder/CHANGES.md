@@ -1,5 +1,14 @@
 # builder skill: changes
 
+## 2026-12-02: one session per slice; a large slice is a warning (Elixa todo 5e items 23 and 24)
+- `scripts/run_session.py slice <S-n>`: the sprint's ready rows in one session, from new `prompts/build-slice.md`
+  (plan once in slice-plan.md, then each row as build-row.md says, each with its commit, row file, as-built note and
+  board update). Notes on Elixa's Now line follow the row being built. Rows the session did not record are printed,
+  to be built with `run_session.py row`. A slice over 12 rows or 40 criteria prints a warning and goes on.
+- `hooks/row_guard.py`: in a slice session every row needs its outcome; "skipped" (after a person's stop) is allowed
+  there only. `SKILL.md` step 3: autonomous builds a slice in one session; paired and fixes stay per row.
+- Tested: Elixa `codeloom/tests/test_builder_slice_session.py`. Not yet run on a real slice (first use: the proof run).
+
 ## 2026-12-02: code quality by script; one security scan after the last slice (Elixa todo 5e items 18 to 22)
 - New `scripts/quality_check.py`: `slice` (coverage per part, any of JaCoCo, Cobertura, coverage.py, Istanbul;
   reported, never a threshold; static analysis, the gate), `scan` (Trivy 0.76.2 in Docker, repository and images;

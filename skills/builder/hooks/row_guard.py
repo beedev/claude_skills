@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Stop hook for a row session: it may not end until the row's outcome, and for a done row its as-built note, is
-written down.
+"""Stop hook for a row session, or a slice session (every row of the slice): it may not end until each row's outcome,
+and for a done row its as-built note, is written down.
 
 Why (Elixa tasks/todo.md 5a item 23, Bharath 2026-11-24: skills grow bulky and rules in text get skipped): the harness
 runs a hook, the model cannot skip it. A row session ends only when `.elixa/rows/<KEY>.json` exists, was written in
@@ -70,40 +70,54 @@ def as_built_problem(code: Path, r: dict, criteria) -> str:
     return ""
 
 
+def row_problem(code: Path, key: str, started: float, criteria, slice_mode: bool) -> str:
+    """What is missing from one row's outcome file, or "" when it is complete.
+
+    code: the code folder. key: the row. started: when the session began (an older file is from another session).
+    criteria: the row's criteria count, or None. slice_mode: True in a slice session, where "skipped" (a person asked
+    the run to stop before this row) is an outcome too.
+    """
+    out = code / ".elixa" / "rows" / f"{key}.json"
+    if not out.is_file() or out.stat().st_mtime < started:
+        return f"write .elixa/rows/{key}.json with this row's outcome"
+    try:
+        r = json.loads(out.read_text())
+    except ValueError:
+        return f".elixa/rows/{key}.json is not valid JSON"
+    st = r.get("status")
+    allowed = ("done", "failed", "parked") + (("skipped",) if slice_mode else ())
+    if st not in allowed:
+        return f"{key}: status must be " + ", ".join(allowed)
+    if st == "done":
+        qc = r.get("quickCheck") or {}
+        if not r.get("evidence"):
+            return f"{key}: a done row needs evidence (commit, test file, test output)"
+        if qc.get("exit") != 0 or not qc.get("command"):
+            return f"{key}: a done row needs the quick check it ran: quickCheck {{command, exit: 0}}"
+        p = as_built_problem(code, r, criteria)
+        return f"{key}: {p}" if p else ""
+    return "" if r.get("reason") else f"{key}: a {st} row needs a reason"
+
+
 def main() -> None:
     hook = json.load(sys.stdin)
     code = Path(hook.get("cwd") or ".")
     state = json.loads((code / ".elixa" / "row.json").read_text())
-    key = state["key"]
-    out = code / ".elixa" / "rows" / f"{key}.json"
-    problem = None
-    if not out.is_file() or out.stat().st_mtime < state["started"]:
-        problem = f"write .elixa/rows/{key}.json with this row's outcome"
-    else:
-        try:
-            r = json.loads(out.read_text())
-        except ValueError:
-            r, problem = {}, f".elixa/rows/{key}.json is not valid JSON"
-        st = r.get("status")
-        if not problem and st not in ("done", "failed", "parked"):
-            problem = "status must be done, failed or parked"
-        elif not problem and st == "done":
-            qc = r.get("quickCheck") or {}
-            if not r.get("evidence"):
-                problem = "a done row needs evidence (commit, test file, test output)"
-            elif qc.get("exit") != 0 or not qc.get("command"):
-                problem = "a done row needs the quick check it ran: quickCheck {command, exit: 0}"
-            else:
-                problem = as_built_problem(code, r, state.get("criteria")) or None
-        elif not problem and not r.get("reason"):
-            problem = f"a {st} row needs a reason"
-    if problem is None:
+    # a row session names one key; a slice session (5e item 23) names its rows and their criteria counts
+    keys = state.get("keys") or [state["key"]]
+    counts = state.get("criteria") if isinstance(state.get("criteria"), dict) else {keys[0]: state.get("criteria")}
+    slice_mode = state.get("mode") == "slice"
+    problems = {k: row_problem(code, k, state["started"], counts.get(k), slice_mode) for k in keys}
+    problems = {k: p for k, p in problems.items() if p}
+    if not problems:
         sys.exit(0)
     if hook.get("stop_hook_active"):
         (code / ".elixa" / "rows").mkdir(parents=True, exist_ok=True)
-        (code / ".elixa" / "rows" / f"{key}.guard-failed").write_text(problem + "\n")
+        for k, p in problems.items():
+            (code / ".elixa" / "rows" / f"{k}.guard-failed").write_text(p + "\n")
         sys.exit(0)
-    block(f"Before ending: {problem}, and send the same to codeloom_board_update. Schema: {SCHEMA}")
+    block("Before ending: " + "; ".join(problems.values()) + ". Send the same to codeloom_board_update. "
+          f"Schema: {SCHEMA}")
 
 
 if __name__ == "__main__":
