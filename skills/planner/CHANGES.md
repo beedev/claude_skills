@@ -1,5 +1,8 @@
 # planner skill: changes
 
+## 2026-12-02: the start page takes an open issue written as plain text
+- `scripts/build_start_page.py`: `issue_text()` for every open review issue (a dict or a string). The CRM App's run 2026-12-02 failed at its last step, the pack: a review had recorded an issue as plain text and the script crashed with "'str' object has no attribute 'get'", so nothing was uploaded.
+
 ## 2026-12-02: new slices are numbered after the board's
 - `SKILL.md` step 2 writes `.elixa/board-slices.json` (Elixa's `slices`); `prompts/delivery-plan.md`: a new slice is numbered after the highest board or plan slice, an approved or started sprint keeps only its rows; `scripts/plan_check.py` fails a plan that breaks either rule and counts the board's rows as known. Why: the CRM App's run numbered its three new slices SL-02 to SL-04, sprints approved in November.
 

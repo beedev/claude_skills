@@ -91,7 +91,7 @@ def run_section(run):
             res = (r["note"] if r.get("note") else "clean" if r.get("converged")
                    else f"**not clean**: {len(r.get('open', []))} issue(s) for a person to decide")
             lines.append(f"| {r['target']} | {r.get('rounds', '?')} | {res} |")
-        open_items = [f"- {r['target']}: [{i.get('severity')}] {i.get('problem')}" for r in reviews for i in r.get("open", [])]
+        open_items = [f"- {r['target']}: {issue_text(i)}" for r in reviews for i in r.get("open", [])]
         if open_items:
             lines += ["", "**Waiting for a person** (the loop could not settle these):", ""] + open_items
     return "\n".join(lines)
@@ -216,6 +216,17 @@ def _rel(path: str) -> str:
     return path.replace(" ", "%20")
 
 
+def issue_text(i) -> str:
+    """Return one open review issue as text: "[severity] problem" for a structured issue, the text itself when a
+    review recorded it as plain text (CRM App run 2026-12-02: the pack failed on such an issue).
+
+    i: the issue, a dict or a string.
+    """
+    if isinstance(i, dict):
+        return f"[{i.get('severity')}] {i.get('problem')}"
+    return str(i)
+
+
 def build_generic(arg=None):
     key = _run_key(arg)
     rdir = _runs_dir() / key
@@ -249,7 +260,9 @@ def build_generic(arg=None):
     for d in waiting:
         lines.append(f"- **{title(d['id'])}** is blocked: {d.get('reason') or 'see the plan'}.")
     for target, i in open_items:
-        lines.append(f"- {target}: [{i.get('severity')}] {i.get('problem')}")
+        # a review may record an open issue as plain text instead of {severity, problem} (CRM App run 2026-12-02:
+        # the pack failed here with "'str' object has no attribute 'get'" and nothing was uploaded)
+        lines.append(f"- {target}: {issue_text(i)}")
     # by role, from the run's own records (2026-11-16: the role reports are made on demand only; this section is the
     # everyday "what changed for me, what waits on me", with no model)
     lines += ["", "## For each role", ""]
@@ -281,7 +294,7 @@ def build_generic(arg=None):
         lines += [f"### {who}", ""]
         lines.append("- **Made or remade in this run:** " + (", ".join(new_here) if new_here else "nothing for you."))
         waits = [f"{title(d['id'])} is blocked ({d.get('reason') or 'see the plan'})" for d in blocked]
-        waits += [f"{t}: [{i.get('severity')}] {i.get('problem')}" for t, i in issues]
+        waits += [f"{t}: {issue_text(i)}" for t, i in issues]
         if proposed:
             waits.append(f"{proposed} decision{'s' if proposed != 1 else ''} wait{'s' if proposed == 1 else ''} on the Decisions page")
         lines.append("- **Waiting on you:** " + ("; ".join(waits) if waits else "nothing."))
