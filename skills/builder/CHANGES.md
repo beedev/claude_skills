@@ -1,5 +1,8 @@
 # builder skill: changes
 
+## 2026-12-02: asks and actions name their sprint
+- `SKILL.md`: `codeloom_notify` asks and actions carry `source_ref` = the sprint they are about; Elixa refuses one that names no run, sprint or done_when, because it could never close by itself (the HFN UiCore ask of 2026-11-28).
+
 ## 2026-12-02: full auto (Elixa todo 5e part D)
 - `SKILL.md`: `/builder sprint|slice ... full-auto` (Elixa passes it when the project's policy is full auto): a sprint
   whose last round has failures but no blocker, with each failing row carried, is approved with the passed rows

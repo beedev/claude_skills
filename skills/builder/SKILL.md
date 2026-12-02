@@ -18,8 +18,10 @@ decision needs a person). This file is the order of work. A new rule replaces a 
 criteria, exact refs and the prototype screen; `codeloom_builder_story_pack` gives a row its full context. There is
 one version of each requirement. `sprint_test.py` and `process_check.py` send each round and process check to
 Elixa's Build tab themselves (`scripts/elixa_send.py`); never send them by hand. **Talking to people** goes through Elixa notifications (`codeloom_notify`, source
-"builder", `resume_skill` "builder", the code folder absolute): kind **ask** for questions (all at once, with your
-recommendation), **action** for the approval, **report** at the end. In the terminal, one line and the link.
+"builder", `resume_skill` "builder", the code folder absolute, and `source_ref` the sprint it is about, e.g. SL-10):
+kind **ask** for questions (all at once, with your recommendation), **action** for the approval, **report** at the
+end. An ask or action with no sprint (and no `done_when`) is refused: name the sprint the answer is for, even when
+the question comes between sprints, so it closes when that sprint is approved. In the terminal, one line and the link.
 **The run reports itself** (Elixa 5c item 20): `RUN = python3 SKILL_DIR/../planner/scripts/elixa_run.py`, from the code
 folder. It shows the run on Elixa's Jobs page and Build tab however it was started ("started by hand on <machine>"),
 keeps it alive with heartbeats, and carries a person's Stop. It never fails the build: if Elixa is unreachable it
