@@ -217,3 +217,15 @@
   the plain-words messages, the generator's own-name and prefix rules; it found the `mcp__codeloom__` form was missed
   at first) and test_workstation_runner.py (the runner refuses a misfit); `check` against this Mac's Elixa: fit
   (contract 1, 87 tools); against an Elixa that cannot start: exit 2.
+
+## 2026-12-02 · From the simple-rag run on a new Mac (Elixa tasks/todo.md 5e items 2, 4, 5, 6)
+- **delivery-plan in the foundation stage** (after risks, before feature-designs, which read it). Before, it was in no
+  stage, so a project planned stage by stage never got slices and the builder had nothing to run.
+- **`args` as a JSON string.** `planner.js` reads `args` as an object or a JSON string; the setup run failed at once
+  with "runId undefined" when the Workflow tool passed a string.
+- **A review sends a changed register.** `/planner review` ends with `elixa_upload.py register --if-changed`: Elixa
+  builds the board from the last register it received, so a review that rebuilt register.json (26 rows) left the
+  board at 25. The upload writes `.elixa/register.sent.json` (its sha256) so an unchanged file is not sent again.
+- **`scripts/md_json_agree.py`.** The story documents' md and json hold the same ids (`--stories <root>`); it is check
+  1 of `analysis:*` and part of check 2 of `trace`, so the md-only DN-005 of the simple-rag run is an issue, not a
+  reviewer's miss.

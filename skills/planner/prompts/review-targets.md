@@ -34,7 +34,7 @@ Checks:
 ## analysis:<name>
 <name> is one of: prototype-stories, nfr-persona-check, heuristic-review, data-model-review, excel-stories, req-coverage, architecture-review. Files: the matching docs/analysis/*.md and .json, plus its build script if there is one.
 Checks:
-1. The md and the json agree: the same ids and the same counts. Re-run the build script if there is one, and check that the outputs don't change (compare the files' sha256 before and after the run).
+1. The md and the json agree: the same ids and the same counts. For the story documents this is a script, not your judgement: run `python3 {{SCRIPTS}}/md_json_agree.py --stories {{ROOT}}` and report each pair it says disagrees (`only_in_md`, `only_in_json`, `duplicates`) as an issue; fix it in the build script or the json, never by hand in one file only (a story added to the md alone never reaches the register or the board). For the other documents compare the ids yourself. Re-run the build script if there is one, and check that the outputs don't change (compare the files' sha256 before and after the run).
 2. Stable ids: compare with the previous version: the copy in {{RUNS}}/{{DATE}}/before/ (made by the Prepare stage; if the repo uses git, `git show HEAD:<file>` works too). If no previous copy exists, say so and skip this check. No id was renumbered or deleted; resolved items are marked resolved; new ids continue the series. There is a "Changes since the last run" list.
 3. Evidence: sample at least 10 items (more if the file has over 50), and check that each cited source says what the item claims: open the route, cell, section or id.
 4. Coverage: excel-stories covers every Excel row; req-coverage judges every RS story and checks a negative criterion for each permission story; architecture-review covers every RS story with an architecture need, every data-model conflict and every prototype capability; nfr-persona-check covers every non-functional area and every persona × capability the stories touch, and each gap has evidence, a proposed story and a question; prototype-stories covers every route; heuristic-review covers every changed screen and re-checks every open finding; data-model-review covers every changed screen and changed model section.
@@ -45,7 +45,7 @@ Checks:
 Files: docs/analysis/traceability-and-gaps.md, docs/analysis/traceability-matrix.xlsx, docs/analysis/build_traceability.py, docs/requirements/register.json, docs/requirements/{{PROJECT_NAME}}_Requirements_Register.xlsx, {{SCRIPTS}}/build_register.py.
 Checks:
 1. Re-run `python3 docs/analysis/build_traceability.py` and `cd {{ROOT}} && python3 {{SCRIPTS}}/build_register.py <date>`: both succeed, and the self-checks pass.
-2. Every XR/NR/PS id is in the register exactly once; every PR id is mapped or listed as prototype-only, never both.
+2. `python3 {{SCRIPTS}}/md_json_agree.py --stories {{ROOT}}` says ok (the register is built from the json, so a story only in the md is missing from the board). Every XR/NR/PS id is in the register exactly once; every PR id is mapped or listed as prototype-only, never both.
 3. The counts agree everywhere: the md section 2 tables, the xlsx Summary sheet, register.json counts and the register "Read me" sheet.
 4. Sample 10 mappings (XR/NR/PS → PR + coverage): does the prototype really show it at that level? Sample 5 model-support values against the data model.
 5. Every conflict (K-) and client question (CQ-/NQ-) cites story ids that exist.

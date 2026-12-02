@@ -20,7 +20,9 @@ export const meta = {
 //         profile: { projectName, paths: {prototype, dataModel, customerExcel, architectureDoc, runs, state}, figma: {fileKey, pageId} },
 //         request: {...CONTRACT request.json fields}, maxRounds?, egm?, only?, mcpServer? (default 'codeloom'), approvedBy?,
 //         answers? (run: codeloom_planner_get_run's `answers`), documentFixes? (run: get_decisions' document_fixes) }
-const A = args || {}
+// args may arrive as a JSON string (the Workflow tool sometimes passes it so; the simple-rag setup run 2026-12-01
+// failed at once with "runId undefined"), so read either form
+const A = (typeof args === 'string' ? JSON.parse(args) : args) || {}
 const MODE = A.mode || 'plan'
 const RUN = A.runId
 if (!RUN || !/^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(RUN)) throw new Error("args.runId must be the Elixa run key, YYYY-MM-DD[-n]")
@@ -314,11 +316,30 @@ async function reviewLoop(target, phaseTitle, id) {
 }
 
 // ---------- review: re-run review loop(s) on the current files ----------
+// Uploads to Elixa are done by scripts/elixa_upload.py, never by an agent reading a file and pasting it
+// (lesson L1: that dropped every file above ~130 KB and shortened others). The agent only runs the command
+// and passes its one-line JSON answer back; the script verifies every checksum Elixa stored.
+const UPLOAD = `cd ${ROOT} && python3 ${SKILL}/scripts/elixa_upload.py`
+const runCommands = (cmds, label, phaseName, extra) => ag(
+  `In ${ROOT}, run exactly these commands, in order, and nothing else:\n` + cmds.map((c, i) => `${i + 1}. ${c}`).join('\n') +
+  `\nThe last one prints one JSON line. Return ok = that JSON's "ok", and answer = the JSON line unchanged. ` +
+  `Do not read, copy or upload any file yourself, and do not edit anything.` + (extra || ''),
+  { label, phase: phaseName, schema: ACK, effort: 'low' })
+
 if (MODE === 'review') {
   const targets = [].concat(A.only || [])
   phase('Execute')
   const results = await parallel(targets.map(t => () => reviewLoop(t, 'Execute')))
-  return { mode: 'review', results }
+  // a review may rebuild register.json (trace, analysis:*); Elixa builds the board from the register it last
+  // received, so send it when it changed (Elixa tasks/todo.md 5e item 5). Unchanged: the script says so, sends nothing.
+  let register = null
+  if (PRID) {
+    const r = await runCommands([`${UPLOAD} register --if-changed --run ${PRID} docs/requirements/register.json`],
+      'register', 'Execute')
+    register = r ? (r.ok ? r.answer : 'FAILED: ' + r.answer) : 'agent failed'
+    log(`Register after the review: ${register}`)
+  }
+  return { mode: 'review', results, register }
 }
 
 // ---------- plan: inventory, decide, review the plan, and stop ----------
@@ -431,16 +452,6 @@ async function prototypeRefresh(id) {
   return { summary: `Figma ${intake.source}; diff ${JSON.stringify(diff.counts)}; ${notes}; links missing ${verify.missing}`, reported: true,
     closureConflicts: updates.filter(Boolean).flatMap(u => u.closureConflicts || []), sharedChanges: updates.filter(Boolean).flatMap(u => u.sharedChanges || []) }
 }
-
-// Uploads to Elixa are done by scripts/elixa_upload.py, never by an agent reading a file and pasting it
-// (lesson L1: that dropped every file above ~130 KB and shortened others). The agent only runs the command
-// and passes its one-line JSON answer back; the script verifies every checksum Elixa stored.
-const UPLOAD = `cd ${ROOT} && python3 ${SKILL}/scripts/elixa_upload.py`
-const runCommands = (cmds, label, phaseName, extra) => ag(
-  `In ${ROOT}, run exactly these commands, in order, and nothing else:\n` + cmds.map((c, i) => `${i + 1}. ${c}`).join('\n') +
-  `\nThe last one prints one JSON line. Return ok = that JSON's "ok", and answer = the JSON line unchanged. ` +
-  `Do not read, copy or upload any file yourself, and do not edit anything.` + (extra || ''),
-  { label, phase: phaseName, schema: ACK, effort: 'low' })
 
 // register and pack: deterministic scripts, then a deterministic upload (no agent judgment involved).
 const builtin = {

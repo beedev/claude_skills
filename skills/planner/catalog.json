@@ -1196,7 +1196,7 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
@@ -1217,8 +1217,9 @@
    "architecture-review",
    "api-contracts",
    "threat-model",
-   "feature-designs",
    "risks",
+   "delivery-plan",
+   "feature-designs",
    "design-spec",
    "pack"
   ],

@@ -37,6 +37,7 @@ import os
 import subprocess
 import sys
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -274,6 +275,29 @@ def upload_deliverables(client: Client, root: Path, run_id: str, deliverables: L
     return out
 
 
+SENT = Path(".elixa") / "register.sent.json"     # what Elixa last received: {sha256, run, at}
+
+
+def register_sha(root: Path, path: str) -> Optional[str]:
+    f = root / path
+    return hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None
+
+
+def register_unchanged(root: Path, path: str) -> bool:
+    """True when register.json is what Elixa last received (or there is none to send).
+
+    Why (Elixa tasks/todo.md 5e item 5, the simple-rag run): `/planner review trace` rebuilt register.json with 26
+    rows, but Elixa imports the board from the last register it received, so the board stayed at 25 and nothing said
+    so. A review now ends with `register --if-changed`, which sends the file only when it differs from what was sent."""
+    sha = register_sha(root, path)
+    if sha is None:
+        return True
+    try:
+        return json.loads((root / SENT).read_text()).get("sha256") == sha
+    except (OSError, ValueError):
+        return False
+
+
 def upload_register(client: Client, root: Path, run_id: str, path: str) -> Dict[str, Any]:
     reg = json.loads((root / path).read_text())
     rows = reg.get("items") if isinstance(reg, dict) else reg
@@ -284,6 +308,10 @@ def upload_register(client: Client, root: Path, run_id: str, path: str) -> Dict[
                 columns.append(k)
     ans = client.call("codeloom_planner_save_register", {"planner_run_id": run_id, "columns": columns, "rows": rows})
     ok = "error" not in ans and ans.get("rows") == len(rows)
+    if ok:
+        (root / SENT).parent.mkdir(parents=True, exist_ok=True)
+        (root / SENT).write_text(json.dumps({"sha256": register_sha(root, path), "run": run_id,
+                                             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
     return {"ok": ok, "rows_sent": len(rows), "rows_stored": ans.get("rows"), "error": ans.get("detail")}
 
 
@@ -416,6 +444,8 @@ def main() -> None:
     ap.add_argument("--all", action="store_true",
                     help="with --run-key: every deliverable the run's plan.json made or reused (end of a run)")
     ap.add_argument("--run-key", help="the run key, for <runId> in catalog paths")
+    ap.add_argument("--if-changed", action="store_true",
+                    help="register: send only when the file differs from what Elixa last received")
     ap.add_argument("paths", nargs="*")
     a = ap.parse_intermixed_args()
     root = Path(os.environ.get("PLANNER_ROOT") or os.getcwd()).resolve()
@@ -423,6 +453,11 @@ def main() -> None:
     if not name:
         prof = root / ".elixa" / "planner.json"
         name = (json.loads(prof.read_text()).get("mcpServer") if prof.is_file() else None) or "codeloom"
+    if a.what == "register" and a.if_changed:
+        reg_path = (a.paths or ["docs/requirements/register.json"])[0]
+        if register_unchanged(root, reg_path):
+            print(json.dumps({"ok": True, "skipped": "register unchanged since Elixa last received it (or none)"}))
+            sys.exit(0)
     client = Client(server_config(root, name), root)
     try:
         if a.what == "architecture":
