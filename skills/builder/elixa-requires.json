@@ -16,6 +16,7 @@
     "codeloom_list_projects",
     "codeloom_mark_responses_applied",
     "codeloom_notify",
+    "codeloom_planner_get_architecture",
     "codeloom_planner_get_decisions",
     "codeloom_search_codebase",
     "codeloom_skill_run"

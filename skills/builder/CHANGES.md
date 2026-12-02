@@ -1,5 +1,13 @@
 # builder skill: changes
 
+## 2026-12-02: full auto (Elixa todo 5e part D)
+- `SKILL.md`: `/builder sprint|slice ... full-auto` (Elixa passes it when the project's policy is full auto): a sprint
+  whose last round has failures but no blocker, with each failing row carried, is approved with the passed rows
+  accepted and the failed ones rejected and named; an amendment is not made (the decision kept, the row parked with
+  the question); a manual item is parked. A blocker, or a process check failing for another reason, still stops.
+- `elixa-requires.json` regenerated (`elixa_compat.py generate`): codeloom_planner_get_architecture was missing since
+  the init change of the same day.
+
 ## 2026-12-02: one session per slice; a large slice is a warning (Elixa todo 5e items 23 and 24)
 - `scripts/run_session.py slice <S-n>`: the sprint's ready rows in one session, from new `prompts/build-slice.md`
   (plan once in slice-plan.md, then each row as build-row.md says, each with its commit, row file, as-built note and

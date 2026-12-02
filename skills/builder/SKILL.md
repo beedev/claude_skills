@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n>", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality" (the security scan and the quality report, after the last slice) or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality" (the security scan and the quality report, after the last slice) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -68,7 +68,7 @@ left>"`.
    a lane's checklists are about moving old code, most of it does not apply to new code). Sessions read it first;
    keep it current. Commit.
 
-## /builder sprint <S-n> [paired|autonomous] [auto-approve by "<name>"] [po-decides]
+## /builder sprint <S-n> [paired|autonomous] [auto-approve by "<name>"] [po-decides] [full-auto]
 
 `/builder slice <SL-id> …` is the same with the slice as a one-slice sprint. Default: paired for the first sprint,
 then what the person chose. `SPRINT` below is the key given.
@@ -160,6 +160,16 @@ then what the person chose. `SPRINT` below is the key given.
    - `po-decides` or `auto-approve`: only when the process check passed, the last round has no failure and no
      blocker, and nothing was skipped or assumed; record decisions with by_name "PO agent (scripted results)". In
      every other case it goes to the person as above.
+   - `full-auto` (Elixa runs the project in full auto, 5e part D; nobody waits to approve): the sprint is never left
+     waiting for a result a person would only confirm. When the last round has failures but **no blocker**, and each
+     failing row was carried into the next sprint (step 4): record the rows that passed as accepted, each failing row
+     as rejected with the note "carried to <next sprint> as <new key>: <the failure>", and approve the sprint with
+     by_name "PO agent (full auto)". The builder's own exceptions take the safe side instead of waiting: an amendment
+     (a known vulnerability accepted, a stack change, a requirement read differently) is not made, the decided
+     version or requirement is kept and the row is parked with the question; a manual item is parked. Each of these
+     goes in the report notification, and Elixa's assumptions document lists the parked rows. A **blocker** (the
+     stack does not start; a security or money rule broken), or a process check that fails for any reason other than
+     the carried rows, still goes to the person as above: full auto stops there.
    - Once every row has a decision and none is "changes": `codeloom_board_update` with `approve_sprint` SPRINT and
      by_name the approver. Elixa folds each accepted change row into its requirement (its delta) and records it, so
      the board holds one current version. A refusal names the rows still undecided or sent back: those go back to
