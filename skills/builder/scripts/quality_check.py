@@ -6,7 +6,10 @@ built"; "secrets when found should be moved to config").
 
     python3 quality_check.py slice [SPRINT]     coverage and static analysis now; writes quality-N.json
     python3 quality_check.py scan [SPRINT]      Trivy over the repository and the app's images; writes scan-N.json
-    python3 quality_check.py report             writes docs/quality-report.md from the files above
+    python3 quality_check.py report [report-only]   writes docs/quality-report.md from the files above;
+                                                report-only marks it: findings as found, nothing upgraded or moved
+    python3 quality_check.py start slice|scan [SPRINT]   the same check detached (.elixa/quality-check.log)
+    python3 quality_check.py wait [SECONDS]     waits up to SECONDS (default 540); exit 3 while it still runs
 
 Run from the code folder. SPRINT defaults to the latest sprint in .elixa/sprints, or CHECK (the project's own
 checks) when there is none. What runs comes from builder.json `quality`, filled in sprint zero from the stack file's
@@ -318,7 +321,7 @@ def records(code: Path, kind: str) -> List[dict]:
     return sorted(out, key=lambda d: d["_n"])
 
 
-def report(code: Path) -> Tuple[Path, str]:
+def report(code: Path, report_only: bool = False) -> Tuple[Path, str]:
     """Write docs/quality-report.md from the quality and scan records; return its path and its verdict line.
 
     code: the code folder.
@@ -338,6 +341,9 @@ def report(code: Path) -> Tuple[Path, str]:
     lines += [f"**{head[0].upper() + head[1:]}.** Written {datetime.now():%Y-%m-%d %H:%M} by the Elixa builder "
               "from its own records in `.elixa/sprints/`. Coverage is reported to show where the code needs work; "
               "there is no threshold.", ""]
+    if report_only:
+        lines += ["**Report only.** This check was run to report, not to fix: no dependency was upgraded, no secret "
+                  "was moved to configuration and nothing was re-tested. Every finding below is as found.", ""]
     lines += ["## Line coverage", ""]
     if qs:
         parts = sorted({c["part"] for q in qs for c in q.get("coverage") or []})
@@ -402,6 +408,14 @@ def main(argv: List[str]) -> int:
 
     argv: the arguments after the script name.
     """
+    if argv and argv[0] == "start" and len(argv) in (2, 3) and argv[1] in ("slice", "scan"):
+        sys.path.insert(0, str(HERE))
+        import detach  # noqa: E402
+        return detach.start(Path(__file__).resolve(), "quality-check", argv[1:])
+    if argv and argv[0] == "wait":
+        sys.path.insert(0, str(HERE))
+        import detach  # noqa: E402
+        return detach.wait(Path(__file__).resolve(), "quality-check", argv[1:], ["sprints/*/quality-*.json", "sprints/*/scan-*.json"])
     if not argv or argv[0] not in ("slice", "scan", "report") or len(argv) > 2:
         print(__doc__.split("\n\n")[1])
         return 2
@@ -412,7 +426,10 @@ def main(argv: List[str]) -> int:
         print(f"quality_check: cannot read .elixa/builder.json: {e}")
         return 2
     if argv[0] == "report":
-        path, head = report(code)
+        if len(argv) == 2 and argv[1] != "report-only":
+            print("report takes only: report-only")
+            return 2
+        path, head = report(code, report_only=len(argv) == 2)
         print(f"quality_check: wrote {path.relative_to(code)} ({head})")
         return 0
     sprint = (argv[1] if len(argv) == 2 else latest_sprint(code)) or PROJECT_KEY

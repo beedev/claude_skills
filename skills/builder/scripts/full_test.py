@@ -44,6 +44,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
+import detach  # noqa: E402
 
 KEY = re.compile(r"^(SL|S)-(\d+)$")
 PROJECT_KEY = "CHECK"
@@ -109,57 +110,11 @@ def suites(code: Path, profile: dict) -> list:
     return out
 
 
-PID, OUT = Path(".elixa") / "full-test.pid", Path(".elixa") / "full-test.log"
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        return True
-    except (ProcessLookupError, PermissionError):
-        return False
-
-
-def start(argv: list) -> int:
-    if PID.exists() and _alive(int(PID.read_text().split()[0])):
-        print(f"A full run is already going (pid {PID.read_text().split()[0]}); use: full_test.py wait")
-        return 2
-    with open(OUT, "w") as out:
-        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *argv], stdout=out,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-    PID.write_text(f"{proc.pid} {time.time():.0f}")
-    print(f"Full run started (pid {proc.pid}); output in {OUT}. Next: full_test.py wait")
-    return 0
-
-
-def wait(argv: list) -> int:
-    if not PID.exists():
-        print("No started full run (full_test.py start).")
-        return 2
-    pid, since = (int(x) for x in PID.read_text().split())
-    limit = time.time() + (int(argv[0]) if argv else 540)
-    while _alive(pid) and time.time() < limit:
-        time.sleep(10)
-    text = OUT.read_text() if OUT.exists() else ""
-    if _alive(pid):
-        done = sorted(OUT.parent.glob("sprints/*/evidence/full-run-*.log"), key=lambda q: q.stat().st_mtime)
-        done = [q.stem for q in done if q.stat().st_mtime >= since]
-        print(f"Still running ({(time.time() - since) / 60:.0f} min); suites finished so far: {len(done)}"
-              + (f", latest {done[-1]}" if done else "") + ". Call wait again.")
-        return 3
-    PID.unlink()
-    records = [q for q in OUT.parent.glob("sprints/*/full-run-*.json") if q.stat().st_mtime >= since]
-    if not records:
-        print(f"The run ended without writing its record; the last lines of {OUT}:\n" + "\n".join(text.splitlines()[-20:]))
-        return 1
-    rec = max(records, key=lambda q: q.stat().st_mtime)
-    print(f"{rec.stem}: {json.loads(rec.read_text()).get('summary')}. Record: {rec}")
-    return 0 if json.loads(rec.read_text()).get("ok") else 1
-
-
 def main(argv: list) -> int:
-    if argv and argv[0] in ("start", "wait"):
-        return (start if argv[0] == "start" else wait)(argv[1:])
+    if argv and argv[0] == "start":
+        return detach.start(Path(__file__).resolve(), "full-test", argv[1:])
+    if argv and argv[0] == "wait":
+        return detach.wait(Path(__file__).resolve(), "full-test", argv[1:], "sprints/*/full-run-*.json")
     if len(argv) > 1:
         print(__doc__)
         return 2

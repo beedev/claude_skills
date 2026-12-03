@@ -1,5 +1,9 @@
 # builder skill: changes
 
+## 2026-12-03: check quality report-only; long checks detached
+- `scripts/detach.py` (new): start a check in its own process group, then wait in calls of at most 540 s (exit 3 while running). `full_test.py` uses it (its own start/wait of earlier today moved here); `quality_check.py` gets `start slice|scan` and `wait`.
+- `scripts/quality_check.py report report-only`: the report says nothing was upgraded, moved or re-tested. `SKILL.md`: `/builder check quality report-only` runs coverage, static analysis and the scan and reports; no upgrades, no secret moves, no re-tests. Why: Bharath wanted the CRM App's coverage and vulnerabilities reported, not fixed.
+
 ## 2026-12-03: the full test run is started, then waited on
 - `scripts/full_test.py`: `start [SPRINT]` runs the full run detached (own process group, output in `.elixa/full-test.log`, pid in `.elixa/full-test.pid`) and returns at once; `wait [SECONDS]` waits up to 540 s and exits 3 while it still runs, else 0 or 1 from the run's own record. The plain form is unchanged (Elixa's Build tab). `SKILL.md` `/builder check tests` uses start, then wait in a loop. Why: the CRM App's full run (17 sprint folders, about 2.5 hours) was killed at the tool's command limit twice in each of two sessions (16:41 and 19:02) and left no record, so full auto would have stopped after a third identical start.
 

@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality" (the security scan and the quality report, after the last slice) or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality [report-only]" (the security scan and the quality report, after the last slice; report-only reports and fixes nothing) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -259,6 +259,19 @@ Once, after the last slice is approved (5e items 20 to 22; Bharath 2026-12-02: t
 5. `python3 SKILL_DIR/scripts/quality_check.py report` writes `docs/quality-report.md` (coverage by sprint, static
    analysis, the scan, the critical and high findings with no fix, the secrets moved, what Elixa did not verify).
    Commit, then one **report** notification with its verdict line and path, and `RUN finish done "<verdict>"`.
+
+Coverage and the image scan can run longer than a session can hold one command: run steps 1 and the coverage of
+`quality_check.py slice` as `quality_check.py start scan|slice`, then `quality_check.py wait` again and again while
+it exits 3.
+
+**`/builder check quality report-only`** (Bharath 2026-12-03: "just report and no fixes"): the person wants the
+numbers, not changes. `RUN start builder "/builder check quality report-only"`, then `quality_check.py start slice`
+and wait (coverage and static analysis as they are now), `quality_check.py start scan` and wait, then
+`quality_check.py report report-only` (the report says nothing was upgraded, moved or re-tested). Steps 2 to 4 above
+do not run: no upgrade, no secret moved, no code or test changed, no re-scan. Commit only `docs/quality-report.md`,
+then one **report** notification: coverage per part, static analysis, the scan's counts by severity, every
+critical and high finding with its package and fixed version (or "no fix"), each secret by file and line (never its
+value), and the report's path. `RUN finish done "<verdict>"`; a finding never makes a report-only run fail.
 
 ## /builder check tests
 
