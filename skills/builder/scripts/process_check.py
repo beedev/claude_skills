@@ -144,13 +144,24 @@ def changed_refs(rows: list, read=None) -> tuple:
     if not need:
         return {}, ""
     error = ""
-    if any(_changed(r) not in by_key for r in need) and read is not None:
-        try:
-            whole = read("codeloom_board_get", {})
-            for r in (whole or {}).get("rows") or []:
+    if read is not None:
+        # Only the changed stories are read, by key, one level at a time down the chain: the whole board is too long
+        # for one answer (CRM App 2026-12-03: "payload_too_large" made SL-16's start check fail on RQ-106 and RQ-107).
+        wanted = {_changed(r) for r in need} - set(by_key)
+        for _ in range(6):
+            if not wanted:
+                break
+            try:
+                some = read("codeloom_board_get", {"keys": sorted(wanted)})
+            except Exception as e:  # noqa: BLE001 - the rows that needed it fail as before; the caller names the reason
+                error = str(e) or type(e).__name__
+                break
+            got = (some or {}).get("rows") or []
+            for r in got:
                 by_key.setdefault(r.get("key"), r)
-        except Exception as e:  # noqa: BLE001 - the rows that needed it fail as before; the caller names the reason
-            error = str(e) or type(e).__name__
+            wanted = {_changed(r) for r in got if _changed(r)} - set(by_key)
+            if not got:
+                break
     out = {}
     for r in need:
         seen, key = set(), _changed(r)

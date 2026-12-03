@@ -1,5 +1,8 @@
 # builder skill: changes
 
+## 2026-12-03: changed stories are read by key
+- `scripts/process_check.py` `changed_refs`: the stories a sprint's change rows change are read with `codeloom_board_get keys`, one level of the chain at a time, instead of the whole board, which is too long for one answer. Why: the CRM App's SL-16 start check failed three times on RQ-106 and RQ-107 ("payload_too_large").
+
 ## 2026-12-02: deferred standards; layers the code already has are recorded
 - `scripts/process_check.py`, `scripts/layer_check.py`: builder.json `quality.deferred_to` and a layer's `deferred_to` name the planned row that builds it: passed while that row is open (read with `codeloom_board_get keys`), enforced once it is done, not counted when the board cannot be read. `SKILL.md` step 5: a layer the architecture newly lists and the code already has is recorded by the builder (where, tests, rules) and the end check run again. Why: the CRM App's SL-08 failed its end check on the quality gate (RQ-100, SL-15) and a cache layer (RQ-085, SL-13) the plan builds later.
 
