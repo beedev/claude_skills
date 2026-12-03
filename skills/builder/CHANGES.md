@@ -1,5 +1,8 @@
 # builder skill: changes
 
+## 2026-12-03: the full test run is started, then waited on
+- `scripts/full_test.py`: `start [SPRINT]` runs the full run detached (own process group, output in `.elixa/full-test.log`, pid in `.elixa/full-test.pid`) and returns at once; `wait [SECONDS]` waits up to 540 s and exits 3 while it still runs, else 0 or 1 from the run's own record. The plain form is unchanged (Elixa's Build tab). `SKILL.md` `/builder check tests` uses start, then wait in a loop. Why: the CRM App's full run (17 sprint folders, about 2.5 hours) was killed at the tool's command limit twice in each of two sessions (16:41 and 19:02) and left no record, so full auto would have stopped after a third identical start.
+
 ## 2026-12-03: changed stories are read by key
 - `scripts/process_check.py` `changed_refs`: the stories a sprint's change rows change are read with `codeloom_board_get keys`, one level of the chain at a time, instead of the whole board, which is too long for one answer. Why: the CRM App's SL-16 start check failed three times on RQ-106 and RQ-107 ("payload_too_large").
 

@@ -263,8 +263,10 @@ Once, after the last slice is approved (5e items 20 to 22; Bharath 2026-12-02: t
 ## /builder check tests
 
 Every acceptance and regression test against the running app (5c item 25 fix 11), done by hand on 2026-11-28
-before this existed. `RUN start builder "/builder check tests"`, then `python3 SKILL_DIR/scripts/full_test.py`
-from the code folder: it resets the test data (builder.json `refreshData`), checks the stack is up, runs every
+before this existed. `RUN start builder "/builder check tests"`, then `python3 SKILL_DIR/scripts/full_test.py start`
+from the code folder, then `python3 SKILL_DIR/scripts/full_test.py wait` again and again while it exits 3 (still
+running). Never run it as one command, in the foreground or the background: a full run takes hours, and a session
+cannot hold one command that long (the CRM App, 2026-12-03: killed twice at the tool's limit, no record). It resets the test data (builder.json `refreshData`), checks the stack is up, runs every
 sprint's acceptance tests and the regression, writes `.elixa/sprints/<latest sprint>/full-run-N.json` (a project
 built without sprints: `.elixa/sprints/CHECK/`, shown in Elixa as the project's own checks) and sends it
 to Elixa (the Build tab's Checks list). The stack must be up: when the start check fails, start it the project's

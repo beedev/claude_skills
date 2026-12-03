@@ -8,6 +8,14 @@ run, started by `/builder check tests` or the Build tab's "Run every test", and 
 
     python3 full_test.py [SPRINT]     SPRINT: the sprint the record goes under (default: the latest one in .elixa/sprints;
                                       with none, CHECK: the project's own checks, for a project built without sprints)
+    python3 full_test.py start [SPRINT]   the same run, detached from the caller (its own process group, output in
+                                      .elixa/full-test.log, pid in .elixa/full-test.pid); returns at once
+    python3 full_test.py wait [SECONDS]   waits up to SECONDS (default 540) for a started run; exit 3 while it still
+                                      runs (call wait again), else the run's own exit code and its summary line
+
+Why start/wait (CRM App, 2026-12-03): a full run of 17 sprint folders takes about 2.5 hours, and a claude -p
+session cannot hold one command that long (killed at 10 minutes, then at the 2-hour background limit, twice, with no
+record). A session starts the run, then calls wait until it ends; each call stays under the tool's limit.
 
 Run from the code folder. What runs, in order, each with its exit code, seconds and the last 60 lines of its log:
   refresh     builder.json "refreshData" (e.g. reset the test data and sign in again), when it is set
@@ -101,7 +109,57 @@ def suites(code: Path, profile: dict) -> list:
     return out
 
 
+PID, OUT = Path(".elixa") / "full-test.pid", Path(".elixa") / "full-test.log"
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except (ProcessLookupError, PermissionError):
+        return False
+
+
+def start(argv: list) -> int:
+    if PID.exists() and _alive(int(PID.read_text().split()[0])):
+        print(f"A full run is already going (pid {PID.read_text().split()[0]}); use: full_test.py wait")
+        return 2
+    with open(OUT, "w") as out:
+        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *argv], stdout=out,
+                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    PID.write_text(f"{proc.pid} {time.time():.0f}")
+    print(f"Full run started (pid {proc.pid}); output in {OUT}. Next: full_test.py wait")
+    return 0
+
+
+def wait(argv: list) -> int:
+    if not PID.exists():
+        print("No started full run (full_test.py start).")
+        return 2
+    pid, since = (int(x) for x in PID.read_text().split())
+    limit = time.time() + (int(argv[0]) if argv else 540)
+    while _alive(pid) and time.time() < limit:
+        time.sleep(10)
+    text = OUT.read_text() if OUT.exists() else ""
+    if _alive(pid):
+        done = sorted(OUT.parent.glob("sprints/*/evidence/full-run-*.log"), key=lambda q: q.stat().st_mtime)
+        done = [q.stem for q in done if q.stat().st_mtime >= since]
+        print(f"Still running ({(time.time() - since) / 60:.0f} min); suites finished so far: {len(done)}"
+              + (f", latest {done[-1]}" if done else "") + ". Call wait again.")
+        return 3
+    PID.unlink()
+    records = [q for q in OUT.parent.glob("sprints/*/full-run-*.json") if q.stat().st_mtime >= since]
+    if not records:
+        print(f"The run ended without writing its record; the last lines of {OUT}:\n" + "\n".join(text.splitlines()[-20:]))
+        return 1
+    rec = max(records, key=lambda q: q.stat().st_mtime)
+    print(f"{rec.stem}: {json.loads(rec.read_text()).get('summary')}. Record: {rec}")
+    return 0 if json.loads(rec.read_text()).get("ok") else 1
+
+
 def main(argv: list) -> int:
+    if argv and argv[0] in ("start", "wait"):
+        return (start if argv[0] == "start" else wait)(argv[1:])
     if len(argv) > 1:
         print(__doc__)
         return 2
