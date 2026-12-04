@@ -267,6 +267,23 @@ def compose_images(code: Path) -> List[str]:
     return sorted({ln.strip() for ln in text.splitlines() if ln.strip()}) if exit_code == 0 else []
 
 
+def ignored_env_files(code: Path) -> List[str]:
+    """Return the .env files in the code folder that git ignores (paths relative to it), to leave out of the scan.
+
+    Why (the CRM App, 2026-12-04): Trivy scans the folder, not git, so it reported the key in the untracked .env as a
+    secret in the code; .env is where step 3 moves secrets, so every scan after that fix would fail. A .env file git
+    tracks is still scanned: that one is a leak.
+    code: the code folder.
+    """
+    r = subprocess.run(["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"], cwd=code,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return []
+    return sorted(f for f in r.stdout.splitlines()
+                  if not f.endswith("/") and re.fullmatch(r"\.env(\..+)?", Path(f).name)
+                  and not Path(f).name.endswith(".example"))
+
+
 def maven_cache(code: Path, profile: dict) -> Optional[str]:
     """Return the Maven cache the repository scan mounts, or None when the code has no pom.xml.
 
@@ -290,11 +307,15 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     code: the code folder. profile: builder.json (its quality.images). sprint: the key the record goes under.
     """
     targets = []
+    env_files = ignored_env_files(code)
+    skips = [a for f in env_files for a in ("--skip-files", f"/src/{f}")]
     exit_code, text, secs = docker_trivy(["fs", "--scanners", "vuln,secret", "--format", "json", "--quiet",
-                                          "--skip-dirs", "/src/.elixa", "/src"], folder=code,
+                                          "--skip-dirs", "/src/.elixa", *skips, "/src"], folder=code,
                                          maven=maven_cache(code, profile))
     try:
-        targets.append({**parse_trivy(text, "repository"), "seconds": secs})
+        targets.append({**parse_trivy(text, "repository"), "seconds": secs,
+                        **({"why": "not scanned for secrets, git ignores them (where secrets belong): "
+                                   + ", ".join(env_files)} if env_files else {})})
     except ValueError:
         targets.append({"target": "repository", "scanned": False, "why": tail(text, 15) or f"exit {exit_code}"})
     images = (profile.get("quality") or {}).get("images") or compose_images(code)
@@ -391,7 +412,7 @@ def report(code: Path, report_only: bool = False) -> Tuple[Path, str]:
     if last_s:
         lines += [f"{TRIVY.split(':')[0]} {last_s.get('tool', '').split(':')[-1]}, {last_s['at']}: {last_s['summary']}.", ""]
         lines += ["| target | scanned |", "|---|---|"]
-        lines += [f"| {t['target']} | {'yes' if t['scanned'] else 'no: ' + str(t.get('why') or '')[:120]} |"
+        lines += [f"| {t['target']} | {('yes' + (' (' + str(t['why']) + ')' if t.get('why') else '')) if t['scanned'] else 'no: ' + str(t.get('why') or '')[:120]} |"
                   for t in last_s["targets"]]
         lines.append("")
         if last_s["upgrade"]:
