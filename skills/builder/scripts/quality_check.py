@@ -18,7 +18,8 @@ checks) when there is none. What runs comes from builder.json `quality`, filled 
     "quality": {"coverage": [{"part": "backend", "command": "./gradlew test jacocoTestReport",
                               "report": "build/reports/jacoco/test/jacocoTestReport.xml"}],
                 "static":   [{"name": "PMD and SpotBugs", "command": "./gradlew pmdMain spotbugsMain"}],
-                "images":   ["crm-backend:latest"]}
+                "images":   ["crm-backend:latest"],
+                "mavenCache": "crm-m2"}      # Maven projects: the cache the build fills (a volume or a folder)
 
 `report` may be a glob (the newest match is read: coverlet writes TestResults/<id>/coverage.cobertura.xml). Formats
 read: JaCoCo XML, Cobertura XML (coverlet, coverage.py `--cov-report=xml`, Vitest's cobertura reporter), coverage.py
@@ -208,13 +209,17 @@ def slice_check(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
 
 # --------------------------------------------------------------------------------------------------- scan
 
-def docker_trivy(args: List[str], folder: Optional[Path] = None, socket: bool = False) -> Tuple[int, str, float]:
+def docker_trivy(args: List[str], folder: Optional[Path] = None, socket: bool = False,
+                 maven: Optional[str] = None) -> Tuple[int, str, float]:
     """Return (exit, output, seconds) of Trivy run in Docker with a cache volume kept between runs.
 
     args: Trivy's own arguments. folder: a folder to mount read-only at /src, or None. socket: True to give it the
-    Docker socket (to read the images built on this computer).
+    Docker socket (to read the images built on this computer). maven: a Maven cache (a Docker volume name or a host
+    folder holding repository/) to mount read-only at /root/.m2, or None.
     """
     vols = ["-v", "elixa-trivy-cache:/root/.cache/"]
+    if maven:
+        vols += ["-v", f"{maven}:/root/.m2:ro"]
     if folder is not None:
         vols += ["-v", f"{folder}:/src:ro"]
     if socket:
@@ -262,6 +267,23 @@ def compose_images(code: Path) -> List[str]:
     return sorted({ln.strip() for ln in text.splitlines() if ln.strip()}) if exit_code == 0 else []
 
 
+def maven_cache(code: Path, profile: dict) -> Optional[str]:
+    """Return the Maven cache the repository scan mounts, or None when the code has no pom.xml.
+
+    Why (the CRM App, 2026-12-03): Trivy resolves a pom.xml's dependencies from Maven Central unless they are in
+    ~/.m2; with no cache it asks for every library, Central answers 429 and the repository goes unscanned.
+    code: the code folder. profile: builder.json; quality.mavenCache names the cache the build uses (a Docker volume
+    such as "hcrm-m2", or a host folder). Without it, this computer's ~/.m2 when it holds a repository/ folder.
+    """
+    if not any(code.glob("pom.xml")) and not any(code.glob("*/pom.xml")):
+        return None
+    named = (profile.get("quality") or {}).get("mavenCache")
+    if named:
+        return str(Path(named).expanduser()) if ("/" in named or named.startswith("~")) else named
+    home = Path.home() / ".m2"
+    return str(home) if (home / "repository").is_dir() else None
+
+
 def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     """Return the scan record: Trivy over the repository and every image, with each finding sorted.
 
@@ -269,7 +291,8 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     """
     targets = []
     exit_code, text, secs = docker_trivy(["fs", "--scanners", "vuln,secret", "--format", "json", "--quiet",
-                                          "--skip-dirs", "/src/.elixa", "/src"], folder=code)
+                                          "--skip-dirs", "/src/.elixa", "/src"], folder=code,
+                                         maven=maven_cache(code, profile))
     try:
         targets.append({**parse_trivy(text, "repository"), "seconds": secs})
     except ValueError:

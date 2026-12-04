@@ -113,7 +113,10 @@ then what the person chose. `SPRINT` below is the key given.
    (5e items 18 and 19): wire coverage and static analysis into the project's own build, as the stack file's
    `practice.wire` says, so the developers who receive the code run the same checks with the same commands; copy
    `practice.quality` into builder.json `quality` (`coverage: [{part, command, report}]`, `static: [{name,
-   command}]`, `images` when the app builds images), adjusted to the folders you made; prove it once with
+   command}]`, `images` when the app builds images, `mavenCache` when Maven builds it: the volume or folder its
+   `~/.m2` is, so the repository scan reads the libraries instead of asking Maven Central, which answers 429),
+   adjusted to the folders you made. **One coverage entry for every part that has its own tests**, the frontend as
+   much as the backend (the CRM App reported backend coverage only for 17 sprints, 2026-12-04); prove it once with
    `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
