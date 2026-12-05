@@ -1,6 +1,9 @@
 # Deliverable: delivery plan
 Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, slice ids SL-…, stable). Inputs: docs/requirements/register.json, docs/analysis/traceability-and-gaps.md, docs/deliverables/api/, the decision log (.elixa/decisions.json and docs/deliverables/decision-log.md: an accepted ADR binds, a proposed one is a decision waiting) and docs/deliverables/risks.md.
-1. Epics: group the stories by capability.
+1. Epics: **reuse the Epics the stories already carry** (`epic_key`, `epic_name` in register.json: the BA's story
+   tree, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md section 3.3), with the same keys and names, so the board, the
+   requirements page and this plan show one Epic per area. Only stories that carry none are grouped by capability
+   into new Epics, numbered after the highest key in use.
 2. MVP slices in build order: each slice an end-to-end thin cut that can be demonstrated (e.g. "one percentage-off promotion priced in the cart"), with its stories, dependencies (APIs, data, decisions, client answers), a rough size (S/M/L with the reasoning) and its risks.
    **The slice lines are a contract with Elixa.** Elixa builds the work board from this file: it reads each slice's stories, what it needs and what it shows only from three lines directly under the slice's `### SL-nn Title` heading, written exactly like this:
 

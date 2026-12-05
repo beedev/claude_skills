@@ -259,6 +259,36 @@
    "buildUse": "background for understanding; never a source of rules"
   },
   {
+   "id": "process-flows",
+   "title": "Process flows, one per Feature",
+   "purpose": "Each Feature of the requirement documents drawn as a flow with one lane per actor, every step cited; the holes the drawing exposes become questions, and the flows and the stories check each other.",
+   "prompt": "process-flows.md",
+   "needs": [
+    "requirement-documents"
+   ],
+   "needsAny": [],
+   "after": [
+    "stories-from-documents",
+    "user-personas"
+   ],
+   "review": "analysis:process-flows",
+   "outputs": [
+    "docs/analysis/process-flows.md",
+    "docs/analysis/process-flows.json"
+   ],
+   "readers": [
+    "BA",
+    "Client",
+    "QA"
+   ],
+   "default": true,
+   "phase": "analysis",
+   "shortTitle": "Process flows",
+   "reads": [],
+   "build": "context",
+   "buildUse": "background for understanding the order of the work; never a source of rules"
+  },
+  {
    "id": "requirements-validation",
    "title": "Stories validated against the customer Excel",
    "purpose": "Which customer needs the stories miss, what they add, where they conflict.",
@@ -659,9 +689,42 @@
    "buildUse": "the design entries (DS-) for the screens and flows the slice builds"
   },
   {
+   "id": "test-strategy",
+   "title": "Test strategy",
+   "purpose": "How the project is tested, for the customer's QA team: scope, risk-based priority, levels, entry and exit criteria, environments, data, defects, regression, UAT and non-functional testing, every activity owned by Elixa (naming its artifact), assisted by Elixa, or the customer's team.",
+   "prompt": "test-strategy.md",
+   "needs": [],
+   "needsAny": [
+    "requirements-stories",
+    "customer-excel",
+    "scope-documents"
+   ],
+   "after": [
+    "nfr-baseline",
+    "risks",
+    "threat-model",
+    "user-personas"
+   ],
+   "review": "deliverable:test-strategy",
+   "outputs": [
+    "docs/deliverables/test-strategy.md"
+   ],
+   "readers": [
+    "QA",
+    "BA",
+    "Client"
+   ],
+   "default": true,
+   "phase": "planning",
+   "shortTitle": "Test strategy",
+   "reads": [],
+   "build": "context",
+   "buildUse": "how the project is tested and what Elixa hands over; the acceptance cases bind, not this"
+  },
+  {
    "id": "acceptance-tests",
    "title": "Acceptance tests and test plan",
-   "purpose": "Given/When/Then cases per story (negative and money cases included) and where each is tested.",
+   "purpose": "Given/When/Then cases per story (negative and money cases included) and where each is tested, following the test strategy’s levels and priorities.",
    "prompt": "acceptance-tests.md",
    "needs": [],
    "needsAny": [
@@ -674,7 +737,8 @@
     "nfr-persona-check",
     "req-coverage",
     "nfr-baseline",
-    "user-personas"
+    "user-personas",
+    "test-strategy"
    ],
    "review": "deliverable:acceptance-tests",
    "outputs": [
@@ -1196,11 +1260,12 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run. 2026-12-05 (the BA flow, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md): stage 1 also makes the process flows (one per Feature of the FRD); the foundation makes the test strategy after the risks.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
    "stories-from-documents",
+   "process-flows",
    "requirements-validation",
    "prototype-stories",
    "req-coverage",
@@ -1218,6 +1283,7 @@
    "api-contracts",
    "threat-model",
    "risks",
+   "test-strategy",
    "delivery-plan",
    "feature-designs",
    "design-spec",

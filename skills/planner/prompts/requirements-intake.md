@@ -9,7 +9,8 @@ Input: {{REQ_SOURCE}}. It is one of:
 - **Excel**: an .xlsx file (path given). Find the header row and read every row.
 
 Normalise into ONE story set, written by a script you create and keep: docs/requirements/build_stories.py (read the source → write the outputs), so a re-run gives the same result.
-- docs/requirements/stories.json: an array of {id, title, story, acceptance:[...], priority, persona, area, labels:[...], status, nfr:bool, source_ref, source_url?, last_seen:"{{DATE}}"}.
+- docs/requirements/stories.json: an array of {id, title, story, acceptance:[...], priority, persona, area, labels:[...], status, nfr:bool, source_ref, source_url?, last_seen:"{{DATE}}", epic_key, epic_name, feature_key, feature_name, tree_from}.
+  - The story tree (Epic, then Feature, then story; the same shape for every input, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md section 3): Jira: the issue's Epic is the Epic (its key as epic_key when it is short, else "EP-nn" with the Jira key in epic_name), its component (or first functional label) the Feature ("FE-nn"). Excel: an area or module column is the Epic, a sub-area column the Feature. `tree_from` = "source". Where the source gives none, propose them from the stories (a Feature is one business capability; an Epic a business area) and set `tree_from` = "proposed". Keys stable across runs.
   - id = the Jira key (e.g. PROMO-123). For Excel: the sheet's own id column if it has one, else "RS-" + the row number (stable as long as rows don't move).
   - acceptance = the acceptance criteria as written. If they're missing, use an empty list and add the note "no acceptance criteria"; NEVER invent them.
   - priority = the source's own priority, mapped to Must/Should/Could/Future. Keep the original value in labels.

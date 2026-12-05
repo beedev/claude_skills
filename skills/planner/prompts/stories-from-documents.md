@@ -18,6 +18,16 @@ docs/planner/TEAM-AND-PERSONAS-DESIGN.md):
   acceptance tests" list in the coverage file; a rule about how it is built → noted for the Architect in
   design-notes.md; a quality (speed, availability) → a DN story (non-functional), owned by the Architect.
 
+**The BA's FRD binds; the customer's scope documents check it** (Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md,
+agreed 2026-12-05). When the request names the BA's functional requirements document (FRD) among {{REQ_DOCS}} and
+the customer's scope documents are given as well, the stories come from the FRD only: it is the BA's reading of what
+the customer asked. The scope documents become the check: every need in them must appear in some FRD story, and each
+one that does not is a **blocking question to the BA** ("The scope document says …; the FRD has no requirement for
+it: add it, or confirm it is out"), listed in the coverage file under "Scope needs the FRD leaves out". Reference
+documents never make stories. Only a **baselined** FRD is given (agreed with the business, under change control):
+new sections arrive for later sprints and simply add stories; a changed baselined section is a change request, and
+the story keeps its id so Elixa asks the BA to accept the new text.
+
 ## 1. Read the documents faithfully, with a script you keep
 Write docs/analysis/build_requirements_documents.py (read every document → write the outputs), so a re-run gives the
 same result and a new document version is a diff, not a rewrite.
@@ -31,7 +41,16 @@ same result and a new document version is a diff, not a rewrite.
 ## 2. Stories, one need each
 docs/analysis/requirements-documents.json: an array of
 `{id, title, story, acceptance:[...], assumed:[indexes into acceptance], priority, persona, category, nfr, source_ref,
-source_quote, questions:[{id, text, blocking, default}], notes, status, last_seen}`.
+source_quote, questions:[{id, text, blocking, default}], notes, status, last_seen, epic_key, epic_name, feature_key,
+feature_name, tree_from}`.
+- **The story tree: Epic, then Feature, then story** (the same for every input, so a BA always sees one shape).
+  Taken from the document, never reorganised: the FRD's top-level functional sections are the Epics ("EP-01"…), its
+  functional-requirement sections ("3.2 Promotion approval") are the Features ("FE-01"…); every story sits in exactly
+  one Feature, every Feature in one Epic. `tree_from` is "document" when the headings gave them. When the documents
+  have no such sections, propose Epics and Features yourself from the stories (a Feature is one business capability
+  with a few steps and actors; an Epic is a business area) and set `tree_from` to "proposed". Keys are stable like
+  story ids (_stable-ids.md): a Feature that still holds keeps its key. `category` is kept for the kind of need
+  (rule, screen, report, integration…), not for grouping.
 - id: "DR-001"… for functional needs, "DN-001"… for non-functional ones (stable across runs, _stable-ids.md).
 - story: "As a <persona>, I want …, so that …". The persona is a name from docs/planning/user-personas.md; a story no
   persona would ask for is not a story (route it, above).
@@ -67,7 +86,8 @@ return.
 Start requirements-documents.md with the line "Written by: BA (team v<version>) · Reviewed by: BA (peer), QA".
 
 ## 4. The readable view
-docs/analysis/requirements-documents.md: grouped by category, with counts by priority, the stories written out (story,
+docs/analysis/requirements-documents.md: grouped by Epic, then Feature (each heading with its key, name and the
+document section it comes from, or "proposed by the BA"), with counts by priority, the stories written out (story,
 criteria with assumed ones marked "(assumed)", source, questions), then "Questions for the customer" (each once, with
 the stories it affects), then "Changes since the last run".
 

@@ -244,7 +244,13 @@ then approve the team: planning starts after that."
    question, a test case accepted, edited or rejected, a requirement created), write it into
    `docs/requirements/register.json` and `docs/deliverables/acceptance-tests.md` exactly as decided (an edited case
    replaces its text; a rejected one is removed and listed under "Rejected cases" with its reason; an answer marked
-   `default_assumed` is written as an assumption). Review each `new_requirements` entry against the architecture and
+   `default_assumed` is written as an assumption). **The BA's approval** (Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md
+   section 4): an `approval_changes` entry is the BA asking for a change to a story, its `reason` says what: rewrite
+   the story (and its criteria) in the story deliverable that owns it (requirements-documents.json, -excel.json or
+   stories.json: add that deliverable to `redo` with the reason), keeping its id, so Elixa asks the BA to approve the
+   new text. An `approval_rejected` entry is a story the BA rejected, `reason` says why: remove it from the story
+   deliverable and list it under "Rejected by the BA" with the reason (Elixa then shows it as no longer listed, never
+   deleted). Review each `new_requirements` entry against the architecture and
    the locked answers; record a conflict as a question. Write `.elixa/board-slices.json` = `{"slices": <the call's
    slices>, "rows": <every requirement key in slices' rows, new_requirements and changes>}` (replace it each run): the
    delivery plan numbers new slices after the board's, and scripts/plan_check.py checks it. Write the call's `needs_cases` (Board requirements with no

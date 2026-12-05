@@ -93,6 +93,9 @@ def build(date):
         items.append({
             "id": sid, "title": s.get("title", ""), "priority": s.get("priority", ""),
             "persona": s.get("persona") or s.get("role", ""), "category": s.get("category", ""),
+            # the story tree (Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md section 3): Epic, then Feature
+            "epic_key": s.get("epic_key", ""), "epic_name": s.get("epic_name", ""),
+            "feature_key": s.get("feature_key", ""), "feature_name": s.get("feature_name", ""),
             "story": s.get("story", ""), "acceptance": text(acceptance_marked(s)),
             # stories from documents: questions linked to the story, assumed criteria, functional or not
             "questions": s.get("questions") or [], "nfr": bool(s.get("nfr")) or sid.startswith(("NR-", "DN-")),
