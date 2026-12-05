@@ -27,6 +27,8 @@ from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import sprint_test  # noqa: E402 - the round limit, one rule for both scripts
 MAX_ROUNDS = 3
 
 
@@ -234,7 +236,7 @@ def _names_story(md: str, key: str) -> bool:
     return bool(re.search(rf"^#{{2,4}} .*\b{re.escape(key)}\b", md, re.M))
 
 
-def design_problems(planning: Path, board: dict) -> list:
+def design_problems(planning: Path, board: dict, stories: dict = None) -> list:
     """Item 18 of 5c (2026-11-28), on top of 5a item 20 (c): every row is built from a written design. The planner's
     feature-designs deliverable writes a design for every story (index.json "stories": one section per story, in one
     file per epic) and a fuller one for each complex feature ("designs"). A ready row (to do or building, with criteria
@@ -270,8 +272,15 @@ def design_problems(planning: Path, board: dict) -> list:
             continue
         refs = r.get("refs") or {}
         ref, story = refs.get("design") or "", key
-        if not ref and target and story_file.get(target):
-            ref, story = f"{story_file[target]}#{target}", target
+        # a carried row of a carried row (RQ-114 changes RQ-113, which changes RQ-109) takes the first design down the
+        # changes chain, as Elixa's readiness does (CRM App 2026-12-03: SL-17 could not start on four such rows)
+        seen, hop = set(), target
+        while not ref and hop and hop not in seen and len(seen) < 6:
+            seen.add(hop)
+            if story_file.get(hop):
+                ref, story, target = f"{story_file[hop]}#{hop}", hop, hop
+                break
+            hop = ((stories or {}).get(hop) or {}).get("changes")
         if not ref:
             out.append(f"{key} has no story design (refs \"design\"): run the planner's story designs and board refs "
                        "(feature-designs deliverable), or park the row with that question")
@@ -394,8 +403,11 @@ def main(argv: list) -> int:
     sdir = code / ".elixa" / "sprints" / sprint
     checks = []
 
-    def check(item: str, name: str, problems: list) -> None:
-        checks.append({"item": item, "check": name, "ok": not problems, "problems": problems})
+    def check(item: str, name: str, problems: list, person: bool = False) -> None:
+        # person: only a person may clear it (Elixa's full auto then waits for that person instead of failing the
+        # sprint again and again; the check itself is exactly as strict)
+        checks.append({"item": item, "check": name, "ok": not problems, "problems": problems,
+                       **({"person": True} if person else {})})
 
     if not profile:
         check("init", "builder.json", ["no .elixa/builder.json: run /builder init"])
@@ -437,7 +449,8 @@ def main(argv: list) -> int:
                                               "changed story outside this sprint are unknown; such a row fails until "
                                               "they can be read"] if probs and unread else []))
     if phase == "start":
-        check("18/20", "every ready row has its design", design_problems(planning, board))
+        check("18/20", "every ready row has its design",
+              design_problems(planning, board, stories if not fetch_error else None))
     check("deploy", "the approved version runs" if phase == "start" else "the approved version can be started",
           deploy_problems(code, profile, sprint, phase))
     if phase == "end":
@@ -453,8 +466,9 @@ def main(argv: list) -> int:
                 done_rows = None
         rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]
-        if len(rounds) > MAX_ROUNDS:
-            probs.append(f"{len(rounds)} rounds ran; the limit is {MAX_ROUNDS}")
+        limit = sprint_test.rounds_limit(profile)
+        if len(rounds) > limit:
+            probs.append(f"{len(rounds)} rounds ran; the limit is {limit}")
         if rounds:
             last = load(rounds[-1], {})
             kinds = {r["kind"]: r for r in last.get("results", [])}
@@ -469,8 +483,10 @@ def main(argv: list) -> int:
         probs = [] if exp.is_file() else ["the blind tester wrote no expected.json"]
         if exp.is_file() and r1.is_file() and exp.stat().st_mtime > r1.stat().st_mtime:
             probs.append("expected.json was written after round 1 (expected results come before looking)")
-        probs += test_change_problems(code)
         check("9", "blind acceptance tester", probs)
+        # its own check, which only a person can clear (Bharath 2026-12-05: SL-14 of the CRM App waited 7h41 overnight
+        # for this record and stopped everything else; Elixa now goes on and queues it for the person)
+        check("9t", "test changes recorded by a person", test_change_problems(code), person=True)
         sys.path.insert(0, str(HERE))
         import layer_check  # noqa: E402
         check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile, done_rows))

@@ -59,6 +59,16 @@ def stop_asked(code: Path, note: str) -> bool:
         return False
 
 
+def rounds_limit(profile: dict) -> int:
+    """The sprint test's round limit: builder.json "testing": {"sprintRounds": 1 to 3} (Elixa's Automation panel
+    writes it, Bharath 2026-12-05), else MAX_ROUNDS. Never above MAX_ROUNDS."""
+    try:
+        n = int((profile.get("testing") or {}).get("sprintRounds") or MAX_ROUNDS)
+    except (TypeError, ValueError):
+        n = MAX_ROUNDS
+    return max(1, min(MAX_ROUNDS, n))
+
+
 def main(argv: list) -> int:
     if len(argv) != 1:
         print(__doc__)
@@ -69,10 +79,11 @@ def main(argv: list) -> int:
     st = profile.get("sprintTest") or {}
     sdir = code / ".elixa" / "sprints" / sprint
     sdir.mkdir(parents=True, exist_ok=True)
+    limit = rounds_limit(profile)
     n = len(list(sdir.glob("round-*.json"))) + 1
-    if n > MAX_ROUNDS:
-        print(f"Round limit reached ({MAX_ROUNDS}). What still fails becomes rows at the top of the next sprint "
-              f"(codeloom_board_update carry_over, with the evidence of round-{MAX_ROUNDS}.json); a blocker means the "
+    if n > limit:
+        print(f"Round limit reached ({limit}). What still fails becomes rows at the top of the next sprint "
+              f"(codeloom_board_update carry_over, with the evidence of round-{limit}.json); a blocker means the "
               f"sprint is not approved.")
         return 3
     if stop_asked(code, f"sprint test, round {n}"):
@@ -107,7 +118,7 @@ def main(argv: list) -> int:
     (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
     for r in results:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
-    print(f"\nround {n} of at most {MAX_ROUNDS}: {'PASS' if not fails else 'FAIL: ' + ', '.join(out['failures_worst_first'])}")
+    print(f"\nround {n} of at most {limit}: {'PASS' if not fails else 'FAIL: ' + ', '.join(out['failures_worst_first'])}")
     # Elixa's Build tab shows the round (tasks/todo.md 5c item 1); sending never changes the round's result
     try:
         sys.path.insert(0, str(HERE))

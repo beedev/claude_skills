@@ -134,6 +134,13 @@ then what the person chose. `SPRINT` below is the key given.
    slice session and `run_session.py row` make that check themselves. Exit 3 (or rows recorded "skipped") means a
    person asked in Elixa to stop: start no new row, skip the sprint test, save the board, send the report
    notification (rows done, rows left) and `RUN finish stopped "<rows done, rows left>"`.
+   **A target row gets a time budget** (Bharath 2026-12-05; the CRM App's RQ-113 "reach 90% line coverage" took most
+   of SL-16's 4h40 and was carried anyway). A row whose "done" is a measured number rather than a behaviour (line
+   coverage at least N%, a response time, a bundle size, a score) is built last in its sprint, with **45 minutes** of
+   work: measure first, work on the largest gaps, measure again. When the budget is spent, record what was reached
+   (the number, how it was measured) in the row's evidence: done when it meets the target; otherwise carried once,
+   with the reached number in its note. A target row carried once already goes to the person (ask), never carried
+   twice.
    **A test that looks wrong is never yours to fix.** Nobody in a build (you, a row or fix session, a subagent)
    edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
    with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in
@@ -179,7 +186,11 @@ then what the person chose. `SPRINT` below is the key given.
      by_name "PO agent (full auto)". The builder's own exceptions take the safe side instead of waiting: an amendment
      (a known vulnerability accepted, a stack change, a requirement read differently) is not made, the decided
      version or requirement is kept and the row is parked with the question; a manual item is parked. Each of these
-     goes in the report notification, and Elixa's assumptions document lists the parked rows. A **blocker** (the
+     goes in the report notification, and Elixa's assumptions document lists the parked rows. When the end check
+     fails **only** on checks a person must clear (marked "person": item 9t, test changes recorded by a person), send
+     one **action** notification naming each commit and finish the session: Elixa shows the sprint as waiting for the
+     person, full auto builds the next sprints meanwhile, and starts this one again once the person has recorded the
+     commits (its end check then passes and it is approved). Never record the change yourself. A **blocker** (the
      stack does not start; a security or money rule broken), or a process check that fails for any reason other than
      the carried rows, still goes to the person as above: full auto stops there.
    - Once every row has a decision and none is "changes": `codeloom_board_update` with `approve_sprint` SPRINT and
