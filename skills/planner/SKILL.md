@@ -223,8 +223,13 @@ only what those decisions ask.
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --deliverable <id> --catalog --run-key <run_key>`
    and keep its one-line JSON answer (`ok`, `sent`, `missing`). Never paste file text into a tool call yourself.
    Spreadsheets, images and prototype code stay in the folder. Produced deliverables are uploaded by the run, one batch per phase.
-7. Tell the person (a notification, kind action with done_when run_approved, see "Talking to people"): the counts (produce / reuse / skip / blocked), the questions, and
-   `<elixaUrl><link>` where it waits for approval. **Stop. Do not start the run.**
+7. Read `codeloom_planner_get_run` of this run. **If its status is `approved`** (the project's approval policy approved
+   the plan when it was saved), do not stop and send no "waits for approval" notification: go straight on with
+   `/planner run` from its step 1, for this run, in this same session (2026-12-06, the delay exercise: a second
+   session spent 1m48s repeating this session's start-up before its first document). Otherwise tell the person (a
+   notification, kind action with done_when run_approved, see "Talking to people"): the counts (produce / reuse /
+   skip / blocked), the questions, and `<elixaUrl><link>` where it waits for approval. **Then stop. Do not start the
+   run.**
 
 **After a setup stage** (`stage setup`): when its run is done, the notification (kind action, link
 `/project/<id>/planner?view=team`, done_when `{"check": "team_approved"}`) says: "The Product Owner read the scope and the BA drafted the users. Read them,
