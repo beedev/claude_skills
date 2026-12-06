@@ -45,6 +45,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
 import detach  # noqa: E402
+import sprint_test  # noqa: E402 - the retired tests, one rule for both scripts
 
 KEY = re.compile(r"^(SL|S)-(\d+)$")
 PROJECT_KEY = "CHECK"
@@ -110,6 +111,12 @@ def suites(code: Path, profile: dict) -> list:
     return out
 
 
+def retired_newest(code: Path) -> list:
+    """The retired tests of the newest board.json in .elixa/sprints (the list is the whole project's)."""
+    boards = sorted((code / ".elixa" / "sprints").glob("*/board.json"), key=lambda p: p.stat().st_mtime)
+    return sprint_test.retired(boards[-1].parent) if boards else []
+
+
 def main(argv: list) -> int:
     if argv and argv[0] == "start":
         return detach.start(Path(__file__).resolve(), "full-test", argv[1:])
@@ -137,6 +144,11 @@ def main(argv: list) -> int:
     timeout = int((profile.get("fullTest") or {}).get("timeoutSec") or st.get("timeoutSec") or 1800)
     env = {k: v for k, v in os.environ.items() if k not in ("SPRINT", "REGRESSION_LIST")}
     env["SPRINT_DIR"] = str(sdir)
+    # retired tests are skipped here too (Elixa design 2026-12-06 section 9.6): the list is the project's, read from
+    # the newest board.json Elixa wrote (process_check.py), and the same RETIRED_GREP / RETIRED_TESTS as a sprint round
+    gone = retired_newest(code)
+    (sdir / "retired.json").write_text(json.dumps(gone, indent=2) + "\n")
+    env["RETIRED_GREP"], env["RETIRED_TESTS"] = sprint_test.retired_grep(gone), str(sdir / "retired.json")
     results, blocker = [], False
     if profile.get("refreshData"):
         results.append(run("refresh", profile["refreshData"], sdir, n, env, timeout))
@@ -158,8 +170,10 @@ def main(argv: list) -> int:
         summary = "No test suite found (builder.json sprintTest.acceptance / regression, or fullTest.suites)"
     else:
         summary = f"{passed} passed, {failed} failed in {len(tested)} suites" + (f"; not passing: {', '.join(bad)}" if bad else "")
+    if gone:
+        summary += f"; {sprint_test.retired_line(gone)}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,
-            "blocker": blocker, "summary": summary, "suites": results}
+            "blocker": blocker, "summary": summary, "suites": results, "retired": gone}
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))
     print(f"full-run-{n} ({sprint}): {summary}. Written to {path}")

@@ -60,7 +60,10 @@ left>"`.
    screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
    refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}}` (a screen the prototype has: "pixels", the default; one it has not mapped:
    "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
-   layers are filled in sprint zero).
+   layers are filled in sprint zero). The `acceptance` and `regression` commands pass `$RETIRED_GREP` to the test
+   runner as its exclude filter (Playwright `--grep-invert "$RETIRED_GREP"`, or the runner's equivalent):
+   sprint_test.py and full_test.py set it to the tests Elixa retired, and to a pattern that matches nothing when none
+   is.
 4. Write `.elixa/memory.md`, at most about 150 lines, facts only: what the system is and for whom; the stack and
    versions; where each cross-cutting layer lives (by the class or file name builder.json `layers` gives) and how a
    feature uses it; conventions; how to start the stack and run one test; test users; the critical
@@ -122,6 +125,18 @@ then what the person chose. `SPRINT` below is the key given.
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
    rows `codeloom_blast_radius` says this sprint's changes reach.
+   **A change row** (kind change, `changes` the story it changes, `supersedes` its criteria AC-n) gets **new** blind
+   tests for its own criteria, in its own file, like any row. The tests of the criteria it supersedes are **retired
+   by Elixa** when the BA approves the change (codeloom_board_get `retired_tests`, kept in board.json): they are never
+   edited, deleted or skipped in their files. `sprint_test.py` skips exactly those (RETIRED_GREP) and reports them
+   apart ("2 retired, superseded by RQ-120"); `process_check.py end` fails a sprint in which any other acceptance
+   test is skipped, disabled or deleted (check 9r). A test that only a change would make right waits for that change:
+   ask the person, never switch it off.
+   **The end of an increment runs the full regression suite**, whatever the testing interval says. A sprint is the
+   increment's last when the whole board (`codeloom_board_get`, no sprint) holds no row of the same `increment` as
+   this sprint's rows outside this and earlier sprints still to be built. Then, after this sprint's test passes,
+   run `/builder check tests` (full_test.py) before the approval is asked, and put its result in the report: an
+   increment that changes built behaviour is not accepted on its own sprints' tests alone.
 3. **Rows**, ready rows in board order, numbered i of n (n = the ready rows). **Autonomous: one session for the
    slice** (5e item 23): `python3 SKILL_DIR/scripts/run_session.py slice SPRINT`. It plans the slice once
    (`slice-plan.md`), then builds each row as build-row.md says, each with its own commit, row file, as-built note and

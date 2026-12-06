@@ -352,6 +352,80 @@ def test_change_problems(code: Path) -> list:
     return out
 
 
+# a test switched off in its own file: Playwright/Jest/Mocha, pytest, JUnit, NUnit/MSTest, xUnit
+SKIP_MARK = re.compile(r"(\b(?:test|it|describe)\.(?:skip|fixme)\b|\bx(?:it|describe|test)\s*\(|"
+                       r"@pytest\.mark\.(?:skip|skipif|xfail)\b|\bpytest\.skip\s*\(|@Disabled\b|@Ignore\b|"
+                       r"\[Ignore\b|\bSkip\s*=)")
+CRITERION_ID = re.compile(r"\bAC-(\d+)\b")
+ROW_FILE = re.compile(r"^([A-Z]{2,3}-\d{1,4})\b")
+
+
+def _row_of(path: str) -> str:
+    m = ROW_FILE.match(Path(path).name)
+    return m.group(1) if m else ""
+
+
+def retired_problems(code: Path, board: dict) -> list:
+    """Elixa design 2026-12-06 section 9.6: an acceptance test is switched off only when an approved change story
+    retired it (board.json `retired_tests`, written by Elixa). Fails each acceptance test (tests/acceptance/<sprint>/
+    <ROW KEY>.*, each test named by its criterion AC-n) that is
+    - skipped or disabled in its file (test.skip, xit, @pytest.mark.skip, @Disabled, ...) and not retired;
+    - deleted: a criterion id the file's history once tested and the file no longer names, or a row's file removed,
+      and not retired.
+    Disabling a failing test is the oldest way to cheat one; retiring is only ever mechanical, from Elixa."""
+    acc = code / "tests" / "acceptance"
+    if not acc.is_dir():
+        return []
+    gone = {(t.get("story"), t.get("criterion")) for t in (board or {}).get("retired_tests") or [] if isinstance(t, dict)}
+    out = []
+
+    def ok(row: str, crit: str) -> bool:
+        return (row, crit) in gone
+
+    for f in sorted(p for p in acc.rglob("*") if p.is_file() and _row_of(p.name) and "__pycache__" not in p.parts):
+        row, rel = _row_of(f.name), str(f.relative_to(code))
+        try:
+            lines = f.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines):
+            if not SKIP_MARK.search(line):
+                continue
+            near = " ".join(lines[i:i + 4])           # a decorator names its test on the next lines
+            crits = [f"AC-{n}" for n in CRITERION_ID.findall(near)]
+            if not crits:
+                out.append(f"{rel}:{i + 1} switches a test off and names no criterion (AC-n): only a test Elixa "
+                           "retired may be skipped")
+            for c in crits:
+                if not ok(row, c):
+                    out.append(f"{rel}:{i + 1} skips {row} {c}, which no approved change retired")
+        now = {f"AC-{n}" for n in CRITERION_ID.findall("\n".join(lines))}
+        hist = subprocess.run(["git", "log", "--format=", "-p", "--", rel], capture_output=True, text=True,
+                              cwd=code).stdout
+        once = {f"AC-{n}" for ln in hist.splitlines() if ln.startswith("+") for n in CRITERION_ID.findall(ln)}
+        for c in sorted(once - now, key=lambda x: int(x[3:])):
+            if not ok(row, c):
+                out.append(f"{rel} no longer tests {row} {c}, which no approved change retired (a test is retired by "
+                           "Elixa, never deleted)")
+    deleted = subprocess.run(["git", "log", "--diff-filter=D", "--name-only", "--format=", "--", "tests/acceptance"],
+                             capture_output=True, text=True, cwd=code).stdout.splitlines()
+    for rel in sorted({d.strip() for d in deleted if d.strip()}):
+        row = _row_of(rel)
+        if not row or (code / rel).exists() or "__pycache__" in rel:
+            continue
+        if any((code / "tests" / "acceptance").rglob(f"{row}.*")):
+            continue                                     # moved or renamed: the file still exists
+        hist = subprocess.run(["git", "log", "--format=", "-p", "--", rel], capture_output=True, text=True,
+                              cwd=code).stdout
+        crits = sorted({f"AC-{n}" for ln in hist.splitlines() if ln.startswith("+") for n in CRITERION_ID.findall(ln)},
+                       key=lambda x: int(x[3:]))
+        left = [c for c in crits if not ok(row, c)]
+        if left or not crits:
+            out.append(f"{rel} was deleted; {', '.join(left) if left else 'its tests'} of {row} were not retired by an "
+                       "approved change")
+    return out
+
+
 def deploy_problems(code: Path, profile: dict, sprint: str, phase: str) -> list:
     """The approved version runs (Elixa docs/planner/WORKSTATION-AND-RUNNER-DESIGN.md, "The app's deployment step";
     Bharath 2026-12-01: make it a check, not a line the builder may skip). The deploy happens after approval, which is
@@ -487,6 +561,9 @@ def main(argv: list) -> int:
         # its own check, which only a person can clear (Bharath 2026-12-05: SL-14 of the CRM App waited 7h41 overnight
         # for this record and stopped everything else; Elixa now goes on and queues it for the person)
         check("9t", "test changes recorded by a person", test_change_problems(code), person=True)
+        # Elixa design 2026-12-06 section 9.6: only a test an approved change retired may be off
+        check("9r", "acceptance tests off only when retired",
+              retired_problems(code, board if not fetch_error else {}))
         sys.path.insert(0, str(HERE))
         import layer_check  # noqa: E402
         check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile, done_rows))

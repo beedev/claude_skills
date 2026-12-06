@@ -24,9 +24,23 @@ the customer's scope documents are given as well, the stories come from the FRD 
 the customer asked. The scope documents become the check: every need in them must appear in some FRD story, and each
 one that does not is a **blocking question to the BA** ("The scope document says …; the FRD has no requirement for
 it: add it, or confirm it is out"), listed in the coverage file under "Scope needs the FRD leaves out". Reference
-documents never make stories. Only a **baselined** FRD is given (agreed with the business, under change control):
-new sections arrive for later sprints and simply add stories; a changed baselined section is a change request, and
-the story keeps its id so Elixa asks the BA to accept the new text.
+documents never make stories. Only a **baselined** FRD is given (agreed with the business, under change control).
+
+**Increments** (Elixa docs/elixa/PLANNER-TABS-DESIGN-2026-12-06.md section 9). The documents come in increments, each a
+change to the existing build; Elixa tags every new story with the increment that is staged. When the project already
+has stories (docs/requirements/register.json, and Elixa's list through `codeloom_planner_get_decisions`):
+- **Stories come from the new increment's documents only.** The earlier documents are not read again for stories;
+  the stories already made stay as they are, with their ids.
+- **Reuse the existing Epics and Features.** A new story joins the Epic and Feature it belongs to, by their keys;
+  only a capability that none of them holds gets a new Feature (the next free FE-nn), and a new area a new Epic.
+- **A section that alters an earlier story that is built** (its slice is approved or started: `slices` in
+  `codeloom_planner_get_decisions`) **becomes a change story, never an edit of the old story**: a new id, `changes`
+  = the old story's id, `supersedes` = the old story's criteria it replaces, as "AC-n" (AC-1 is its first criterion;
+  check the number against the old story's list), and its own criteria for the new behaviour. Example: "DR-120
+  changes DR-004, supersedes AC-2 (the discount cap)". Code, tests and an approval were made against the old text:
+  Elixa retires the superseded tests when the BA approves the change, and the builder writes new ones. A criterion
+  the change only adds to supersedes nothing (`supersedes` empty). An earlier story not built yet is revised in
+  place, keeping its id (Elixa asks the BA to approve the new text).
 
 ## 1. Read the documents faithfully, with a script you keep
 Write docs/analysis/build_requirements_documents.py (read every document → write the outputs), so a re-run gives the
@@ -42,7 +56,7 @@ same result and a new document version is a diff, not a rewrite.
 docs/analysis/requirements-documents.json: an array of
 `{id, title, story, acceptance:[...], assumed:[indexes into acceptance], priority, persona, category, nfr, source_ref,
 source_quote, questions:[{id, text, blocking, default}], notes, status, last_seen, epic_key, epic_name, feature_key,
-feature_name, tree_from}`.
+feature_name, tree_from, changes?, supersedes?}` (`changes` and `supersedes` only on a change story, see Increments).
 - **The story tree: Epic, then Feature, then story** (the same for every input, so a BA always sees one shape).
   Taken from the document, never reorganised: the FRD's top-level functional sections are the Epics ("EP-01"…), its
   functional-requirement sections ("3.2 Promotion approval") are the Features ("FE-01"…); every story sits in exactly

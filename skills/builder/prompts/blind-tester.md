@@ -9,7 +9,8 @@ write every expected result from the requirements BEFORE anything is run.
    "when", "expected"}, the expected values taken from the requirement text, never guessed. Where the requirement does
    not say, write "unspecified" and the question; do not invent a value.
 3. Write the tests in `tests/acceptance/{SPRINT}/`, one file per row, named by the row key, each test named by its
-   criterion: through the API for rules and data, through the browser (Playwright) for what a person sees. Each test
+   criterion id first (`AC-2 the discount is capped at 30%`; AC-n is the row's n-th criterion), so Elixa can retire
+   exactly one test when an approved change supersedes that criterion: through the API for rules and data, through the browser (Playwright) for what a person sees. Each test
    asserts the expected value from expected.json. Add the project's critical flows from the memory file to
    `tests/acceptance/regression/` if they are not there yet.
 4. Run them once to prove they run (failures are expected: nothing may be built yet). A test that cannot run is your
@@ -18,5 +19,8 @@ write every expected result from the requirements BEFORE anything is run.
    Commit inside this session: the script that started you records the commits made during it in
    `.elixa/sprints/{SPRINT}/blind.json`, and that record, not the "(blind)" in the message, is what proves they are
    yours. Do not write blind.json yourself.
+
+A change row (kind change) is tested like any row, from its own criteria, in its own file. Never touch the tests of
+the story it changes: Elixa retires the superseded ones (`retired_tests`), and the sprint test skips them.
 
 End with one line per row: the key, the number of tests, and any "unspecified" criteria (these go to the person).

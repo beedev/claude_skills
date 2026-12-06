@@ -14,6 +14,12 @@ Run from the code folder. The commands are the project's own, in `.elixa/builder
   regression    the project's critical flows plus the earlier rows blast_radius reaches (from regression.txt)
   unit          the developers' own tests
 and, with "screens" in builder.json, the prototype comparison (screen_check.py). Optional "refreshData" runs first.
+Retired tests (Elixa design 2026-12-06 section 9.6): an approved change story retires the acceptance tests of the
+criteria it supersedes; Elixa writes that list (codeloom_board_get `retired_tests`, kept in the sprint's board.json by
+process_check.py start). They are skipped, never edited: every command gets RETIRED_GREP (a regular expression that
+matches a retired test's title, "<row key> ... <AC-n>", for `--grep-invert` in Playwright or a filter in the
+project's runner; it matches nothing when none is retired) and RETIRED_TESTS (the list as a JSON file), and the round
+reports them apart ("2 retired, superseded by RQ-120").
 Nothing is rebuilt from zero here. Each result keeps its exit code, seconds and the last 60 lines of its log; the
 failures are listed worst harm first (start, architecture, acceptance, regression, screens, unit).
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
@@ -24,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -47,6 +54,41 @@ def run(kind: str, cmd: str, sdir: Path, n: int, env: dict, timeout: int) -> dic
     log.write_text(out)
     return {"kind": kind, "command": cmd, "status": "pass" if code == 0 else "fail", "exit": code,
             "seconds": round(time.time() - t0, 1), "log": str(log), "tail": "\n".join(out.splitlines()[-60:])}
+
+
+def retired(sdir: Path) -> list:
+    """The retired tests Elixa listed: board.json's `retired_tests` [{story, criterion, retired_by}] ([] when none)."""
+    try:
+        board = json.loads((sdir / "board.json").read_text())
+    except (OSError, ValueError):
+        return []
+    return [t for t in board.get("retired_tests") or []
+            if isinstance(t, dict) and re.fullmatch(r"[A-Z]{2,3}-\d{1,4}", str(t.get("story") or ""))
+            and re.fullmatch(r"AC-\d+", str(t.get("criterion") or ""))]
+
+
+NOTHING = r"\b\B"     # a pattern that matches no title: an empty --grep-invert would skip every test
+
+
+def retired_grep(items: list) -> str:
+    """One pattern matching each retired test's title: the row key, then its criterion id (AC-2 never matches AC-21)."""
+    # keys and criterion ids are letters, digits and one hyphen (checked in `retired`): no escaping, so the same
+    # pattern reads alike in Python, JavaScript (Playwright) and grep -E
+    pats = [rf"\b{t['story']}\b.*\b{t['criterion']}\b" for t in items]
+    return "|".join(pats) or NOTHING
+
+
+def retired_env(sdir: Path) -> tuple:
+    """(env additions, items): RETIRED_GREP and RETIRED_TESTS for the project's commands; writes retired.json."""
+    items = retired(sdir)
+    f = sdir / "retired.json"
+    f.write_text(json.dumps(items, indent=2) + "\n")
+    return {"RETIRED_GREP": retired_grep(items), "RETIRED_TESTS": str(f)}, items
+
+
+def retired_line(items: list) -> str:
+    by = sorted({t.get("retired_by") or "?" for t in items})
+    return f"{len(items)} retired, superseded by {', '.join(by)}" if items else ""
 
 
 def stop_asked(code: Path, note: str) -> bool:
@@ -89,7 +131,8 @@ def main(argv: list) -> int:
     if stop_asked(code, f"sprint test, round {n}"):
         print(f"Round {n} not run: a person asked this run to stop in Elixa. Finish as stopped.")
         return 4
-    env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir)}
+    extra, gone = retired_env(sdir)
+    env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir), **extra}
     reg = sdir / "regression.txt"
     if reg.is_file():
         env["REGRESSION_LIST"] = str(reg)
@@ -113,11 +156,15 @@ def main(argv: list) -> int:
     fails = [r for r in results if r["status"] != "pass"]
     out = {"sprint": sprint, "round": n, "at": datetime.now().isoformat(timespec="seconds"),
            "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
+           # skipped on purpose, reported apart: never a pass and never a failure (design 9.6)
+           "retired": gone, "retired_note": retired_line(gone),
            "failures_worst_first": [r["kind"] for r in sorted(fails, key=lambda r: ORDER.index(r["kind"])
                                                              if r["kind"] in ORDER else 99)]}
     (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
     for r in results:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
+    if gone:
+        print(f"\n{retired_line(gone)}: " + ", ".join(f"{t['story']} {t['criterion']}" for t in gone))
     print(f"\nround {n} of at most {limit}: {'PASS' if not fails else 'FAIL: ' + ', '.join(out['failures_worst_first'])}")
     # Elixa's Build tab shows the round (tasks/todo.md 5c item 1); sending never changes the round's result
     try:

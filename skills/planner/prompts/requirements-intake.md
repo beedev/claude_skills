@@ -17,4 +17,11 @@ Normalise into ONE story set, written by a script you create and keep: docs/requ
   - persona = the role in "As a …", or the source's field.
 - docs/requirements/stories.md: a readable view grouped by area, with counts, plus a "Quality of the stories" section. It lists stories with no acceptance criteria, no persona, no priority, duplicates, stories that bundle several needs, vague words ("fast", "easy"), and missing negative criteria where a permission is involved.
 Keep ids stable against the previous stories.json (if one exists): a story that disappeared from the source is marked status "removed-from-source", never deleted.
+**Increments** (Elixa docs/elixa/PLANNER-TABS-DESIGN-2026-12-06.md section 9). A new source given for a project that
+already has stories is an increment: make stories from the new source only, joining the existing Epics and Features
+by their keys (a new Feature only for a capability none of them holds). An item that alters an earlier story that is
+built (its slice approved or started: `slices` in `codeloom_planner_get_decisions`) becomes a **change story**, never
+an edit of the old one: a new id, `changes` = the old story's id, `supersedes` = the old story's criteria it replaces
+as "AC-n" (AC-1 is its first criterion), and its own criteria. Add `changes` and `supersedes` to that story's entry in
+stories.json. An earlier story not built yet is updated in place, keeping its id.
 Return: source type, story count by priority, the counts of the quality issues, and any problem.
