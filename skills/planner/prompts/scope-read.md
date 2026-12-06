@@ -43,6 +43,10 @@ Every scope-bearing statement in the documents is in one of the lists or is note
 "Not scope" section; every entry has its source.
 
 Start scope.md with the line "Written by: Product Owner (team v<version>) · Reviewed by: Product Owner (peer)".
+**`domain`** (a string, at most 200 characters): the project's business domain in a few words, as the documents show
+it (for example "retail promotions and pricing"). Elixa adds it to every role's job description when the team has
+none (full auto saves the standard team without one).
+
 **Every question and conflict carries `recommendation` and `who`** (2026-12-06: full auto has no exceptions).
 `recommendation` is the answer you would give and why, in one or two sentences, never empty; in full auto the Product
 Owner takes it as an ASSUMED answer and the run goes on. `who` is `po` when the documents and good sense settle it,
