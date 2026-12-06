@@ -330,6 +330,9 @@ The end review: the last step of a build, once (Elixa docs/elixa/PRODUCT-SHAPE-D
 It **measures and reports; it changes no code, no test, no row** (Bharath 2026-12-06: "else the process will go on
 for ever"). The person decides afterwards: fix by hand, or stage the findings as the next increment in Elixa.
 `SPRINT` = the latest sprint with rows done (`codeloom_board_get`, no sprint), or `CHECK` when there is none.
+**Always review afresh when launched**: never re-send an earlier final record because no commit came since it. A
+launch is a person's request, and Elixa's reading of the code (Sync, the analysis) changes without a commit (Bharath
+2026-12-06: a re-run asked for after a Sync was skipped as "the code hasn't changed").
 
 0. `RUN start builder "/builder check final …"` as given.
 1. **The code is read.** Elixa has just read the code folder into its Companion project (an ordinary code project
