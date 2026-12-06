@@ -240,7 +240,10 @@ then approve the team: planning starts after that."
 1. Find the run with `codeloom_planner_list_runs` (`project_id` = `elixaProjectId` from `.elixa/planner.json`): the
    newest run that is `approved`, or that was approved and then stopped part-way (`running`, `failed`, `stopped`), or
    the run key the person named. Then `codeloom_planner_get_run` with its id. If it was never approved, say who must
-   approve it where, and stop. If `stop` is true, stop.
+   approve it where, and stop. If `stop` is true, stop. With `resume` (`/planner run resume`), Elixa started this
+   session only after checking that no other session of the project runs, because the run was left part-way (a
+   killed or timed-out session): take the run over at once with `alreadyDone` (step 2). Do not ask whether another
+   session still works on it, and do not stop because its last progress line is old.
 2. Show the person's answers and issue decisions from Elixa. Pass `codeloom_planner_get_run`'s `answers` (the plan
    questions people answered, and the ones the approval policy answered) as the workflow argument `answers`, exactly as
    they are (step 3): the workflow gives them to every producer, reviewer and fixer, and they win over a redo reason
