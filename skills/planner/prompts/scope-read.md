@@ -49,8 +49,7 @@ none (full auto saves the standard team without one).
 
 **Every question and conflict carries `recommendation` and `who`** (2026-12-06: full auto has no exceptions).
 `recommendation` is the answer you would give and why, in one or two sentences, never empty; in full auto the Product
-Owner takes it as an ASSUMED answer and the run goes on. `who` is `po` when the documents and good sense settle it,
-`client` when only the client can (a licence, a legal or business fact); a `client` one still goes on as ASSUMED and
-the person is told.
+Owner takes it as the answer and the run goes on. `who` is `po` when the documents and good sense settle it, `client`
+when only the client can (a licence, a legal or business fact); it is recorded with the answer.
 
 Return: counts per list, the conflicts, and any problem.
