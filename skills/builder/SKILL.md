@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan), "/builder check tests" (every test), "/builder check quality [report-only]" (the security scan and the quality report, after the last slice; report-only reports and fixes nothing) or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -217,8 +217,9 @@ then what the person chose. `SPRINT` below is the key given.
      no test round resets), waits for it to answer and sends `deploy-N` to Elixa (the Build tab shows "Approved
      version running" and its address). A failure is reported to the person with its last lines; it does not undo
      the approval.
-   - Then tell the person the scope check is due: "Check the code against the plan" on Elixa's Build tab
-     (`/builder check scope`, below); a full run of every test is "Run every test" (`/builder check tests`).
+   - Do not tell the person a scope check is due: the code is compared with the plan once, in the end review
+     (`/builder check final`, below), when the whole plan is built (Elixa docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md
+     section 9.4). A full run of every test by hand is "Run every test" (`/builder check tests`).
    - A planning document the build found out of date (the code's copy of an OpenAPI file, the data model or a design
      says more than the planning folder's) is the planner's work, never a sprint's: `carry_over` {for "planner",
      docs: [its paths], …} (prompts/build-row.md step 7), titled after the project's document ("Bring the CRM App's
@@ -257,16 +258,15 @@ every built row: does any code actually do this? First done by hand on the CRM A
 4. **Write the report** `.elixa/sprints/SPRINT/scope-check-N.md` (N counts the project's scope checks,
    `.elixa/sprints/*/scope-check-*.json`), SEDFP: the verdict first, the table of counts, the gaps worst harm first
    (what the plan says, what the code does, with file and line, why it matters), then how it was done. Commit it.
-5. **Carry the gaps.** Each partly or missing row, and each unplanned behaviour that breaks a rule or keeps data,
-   becomes a row: `codeloom_board_update` `carry_over` {title, story, acceptance (the missing criteria as WHEN/THEN),
-   slice_id: the sprint after SPRINT, found_by "scope-check", changes_key: the row it fixes, evidence: [{kind "report", ref: the
-   report path}]}. Elixa puts it in the next sprint that has no rounds. Unplanned behaviour that may be wanted is a
-   question in the report, not a row.
+5. **Report the gaps, carry none** (Bharath 2026-12-06: a check that feeds rows back into the build never ends).
+   Each partly or missing row, and each unplanned behaviour that breaks a rule or keeps data, is listed in the
+   report with what fixing it would take; no `carry_over`, no new row. The person decides: fix by hand, or stage the
+   findings as the next increment in Elixa. Unplanned behaviour that may be wanted is a question in the report.
 6. **Send the record**, then the report. Write `.elixa/sprints/SPRINT/scope-check-N.json`: {kind "scope", sprint,
    at, ok (no partly, missing or harmful unplanned), summary (one sentence), report (its path), counts
-   {implemented, partly, missing, not_checked, unplanned}, carried: [the new row keys]}, then
+   {implemented, partly, missing, not_checked, unplanned}, carried: []}, then
    `python3 SKILL_DIR/scripts/elixa_send.py SPRINT scope-check-N`. It shows in the Build tab's Checks list. Then one
-   **report** notification with the verdict, the counts and the carried rows, and `RUN finish done "<the verdict>"`.
+   **report** notification with the verdict, the counts and the gaps, and `RUN finish done "<the verdict>"`.
 
 ## /builder check quality
 
@@ -316,6 +316,50 @@ way (memory file) once and run again; never change a test or the code to make it
 notification (passed and failed per suite, the failing tests by name from the logs) and `RUN finish done
 "<summary>"`, or `RUN finish failed "<summary>"` when it did not pass. A failure found here is a question for the
 person in that report, not a carried row: they decide whether it is a regression.
+
+**`/builder check tests final`** (the end of a build, started by Elixa's chain once every sprint is approved;
+Elixa docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md section 9.4): the same run, then **fix and run again, at most 3
+rounds in all**, by the sprint test's rules (fix the code, by the row the failing test belongs to; change a test only
+when it is out of date, with the reason, and a person's record as a sprint requires). After round 3, stop: what still
+fails is recorded, not chased; the end review lists it. Each round is its own `full-run-N`. Then one **report**
+notification (passed and failed per round, what is left) and `RUN finish done "<summary>"`.
+
+## /builder check final [code <code project id>]
+
+The end review: the last step of a build, once (Elixa docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md section 9.4).
+It **measures and reports; it changes no code, no test, no row** (Bharath 2026-12-06: "else the process will go on
+for ever"). The person decides afterwards: fix by hand, or stage the findings as the next increment in Elixa.
+`SPRINT` = the latest sprint with rows done (`codeloom_board_get`, no sprint), or `CHECK` when there is none.
+
+0. `RUN start builder "/builder check final …"` as given.
+1. **The code is read.** Elixa has just read the code folder into its Companion project (an ordinary code project
+   with this folder as its local source) and started its deep analysis; the command names it (`code <id>`): write
+   it to builder.json `codeProjectId`. Wait for the analysis as the scope check does (step 2 there, at most 90
+   minutes, then go on and say so).
+2. **Full-test bugs still open:** the newest `full-run-N` of this project (`.elixa/sprints/*/full-run-*.json`):
+   each failing test by suite and name, with its log line. Run nothing.
+3. **Code compare:** the scope check's steps 3 (compare) over every built row: verdicts implemented, partly,
+   missing, not checked, and unplanned behaviour. Write no row.
+4. **Code against the requirements, and gaps:** every requirement of the project, not only the built rows: every
+   board row (`codeloom_board_get`, no sprint: rows in no sprint, parked rows, rows not started), the planning
+   folder's requirement register (`docs/requirements/register.json`) and its non-functional requirements, and for a
+   rewrite the carried criteria (`inputs/companion/brd.md`, BRD-XX-n/AC-m). Per requirement: implemented, partly,
+   missing, not checked, with file and line. Code compare asks "did we build what we said we built?"; this asks "did
+   we build what was asked?". List each gap with what it would take.
+5. **Vulnerabilities and coverage, report only:** `quality_check.py start slice` and wait, `quality_check.py start
+   scan` and wait, then `quality_check.py report report-only` (as `/builder check quality report-only`): no upgrade,
+   no secret moved.
+6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then the five
+   sections in this order: Full-test bugs still open, Code compared with the plan, Code against the requirements and
+   gaps, Vulnerabilities, Code coverage. Each finding: what, where (file and line), why it matters, what fixing it
+   would take. Then how it was done. Commit only the report (and `docs/quality-report.md`).
+7. **Send the record:** `.elixa/sprints/SPRINT/final-N.json` (N counts the project's end reviews): {kind "final",
+   sprint, at, ok (every section ok), summary (one sentence), report "docs/final-report.md", sections: {tests,
+   compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence), counts}}, report_md (the
+   report's full text)}, then `python3 SKILL_DIR/scripts/elixa_send.py SPRINT final-N`. The Build tab shows it whole,
+   with "Make the next increment from these findings".
+8. One **report** notification: the verdict line per section and the report's path, and `RUN finish done
+   "<verdict>"`. A finding never makes the end review fail.
 
 ## /builder status
 
