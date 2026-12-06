@@ -42,6 +42,24 @@ has stories (docs/requirements/register.json, and Elixa's list through `codeloom
   the change only adds to supersedes nothing (`supersedes` empty). An earlier story not built yet is revised in
   place, keeping its id (Elixa asks the BA to approve the new text).
 
+**A rewrite's increment: the documents come from the Code Companion** (Elixa
+docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md section 6). When the increment's documents are under
+`inputs/companion/` (brd.md, and data-requirements.md, environment-and-nfr.md when the old app has them), they say
+WHAT an existing app does, recovered from its code, so a new app can be built to do the same. Then:
+- **Write the new app's stories at your own grain.** The BRD has one story per entry point of the OLD code, often
+  hundreds; do not copy them one for one. One new story may cover several BRD stories, and a BRD story may split.
+  The old app's structure (its programs, screens, batch jobs) is evidence of what users need, never the design.
+- **Name every BRD id a story covers in its `source_ref`**, exactly as written in brd.md: a story id
+  (`BRD-OM-3`) covers all that story's criteria; a criterion id (`BRD-OM-3/AC-2`) covers that one. For example
+  `source_ref`: "brd.md, Order Management: BRD-OM-1, BRD-OM-2/AC-1". Elixa's carry check reads these ids: a carried
+  criterion no story names is shown to the BA as "to decide", and the increment cannot be approved until a person
+  either finds it a story or drops it by design. Do not drop anything yourself; do not cite an id a story does not
+  really cover (the check trusts the citation, the BA reads the story).
+- A BRD story marked "no path in the old code reaches this" is likely dead code: carry it only if the documents
+  give a reason; otherwise leave it uncited and say so in the report, so the BA drops it by design.
+- The data requirements and the environment and NFR map are inputs to the data model and the NFRs, not stories,
+  except a rule users see (a validation, a limit), which belongs in the story that enforces it.
+
 ## 1. Read the documents faithfully, with a script you keep
 Write docs/analysis/build_requirements_documents.py (read every document → write the outputs), so a re-run gives the
 same result and a new document version is a diff, not a rewrite.
