@@ -178,6 +178,11 @@ then what the person chose. `SPRINT` below is the key given.
    defect: fix it (in the row it belongs to, or here) and run the slice check again; when the fix changed code, the
    sprint test runs again first (it counts as a round). Turning a rule off needs the person's yes, asked once in the
    ask notification, with the rule and why.
+   **A finding in `tests/acceptance/` is the blind tester's, never yours:** run
+   `python3 SKILL_DIR/scripts/run_session.py tidy SPRINT` (the tester fixes the static-analysis findings in its own
+   tests, changes no assertion, and its commit is recorded in blind.json like the blind session's), then the slice
+   check again. Never ask a person for it and never edit the tests yourself (Bharath 2026-12-06: "The tester fixes its
+   own", after Study Anchors SL-01 stopped on Ruff findings in its blind tests).
 5. **End.** `RUN check "end check"`, then run `process_check.py end SPRINT` (it reads the board from Elixa again and
    rewrites board.json; never write it yourself). When the layer check (item 20) fails
    because the architecture lists a layer that builder.json `layers` does not record, and the code already has it
@@ -208,6 +213,12 @@ then what the person chose. `SPRINT` below is the key given.
      commits (its end check then passes and it is approved). Never record the change yourself. A **blocker** (the
      stack does not start; a security or money rule broken), or a process check that fails for any reason other than
      the carried rows, still goes to the person as above: full auto stops there.
+     **Screens that differ from the prototype** (Bharath 2026-12-06: "Builder fixes, then carries"): a failing screen
+     comparison is a sprint-test failure like any other: fix it in the rounds (the rows whose screens differ, against
+     their prototype screen), at most 2 fix rounds for the screens. What still differs after them is **carried**: the
+     row is rejected with the note "carried to <next sprint> as <new key>: screen <name> differs from the prototype
+     (<diff>)", and the report notification lists each screen with its images. Never an ask, and never a switch of the
+     check mode (pixels to tokens) to make it pass: a check mode is the planner's (its prototype) to give.
    - Once every row has a decision and none is "changes": `codeloom_board_update` with `approve_sprint` SPRINT and
      by_name the approver. Elixa folds each accepted change row into its requirement (its delta) and records it, so
      the board holds one current version. A refusal names the rows still undecided or sent back: those go back to

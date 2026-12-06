@@ -10,6 +10,8 @@ context small; the board, not a long chat, carries memory from row to row.
     python3 run_session.py row  <KEY> <S-n> [i/n]   build one row (prompts/build-row.md), Stop hook: row_guard.py
     python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row after a sprint test round (same prompt and hook)
     python3 run_session.py blind <S-n>              the blind tester (prompts/blind-tester.md); it may not read the code
+    python3 run_session.py tidy <S-n>               the blind tester fixes static-analysis findings in its own tests
+                                                    (prompts/blind-tidy.md), same limits and record as blind
 
 `i/n` is the row's place in the sprint (3/5): Elixa's Build tab then shows "Now: building RQ-038 (3 of 5)".
 
@@ -135,6 +137,8 @@ def now_note(mode: str, key: str, place: str = "") -> str:
     """The step as Elixa's Now line shows it: "building RQ-038 (3 of 5)", "writing the blind tests"."""
     if mode == "blind":
         return "writing the blind tests"
+    if mode == "tidy":
+        return "the blind tester tidies its tests"
     if mode == "slice":
         return f"building {key}" + (f" ({place} rows)" if place else "")
     i, _, n = place.partition("/")
@@ -364,12 +368,15 @@ def size_warning(rows: list) -> str:
 
 
 def main(argv: list) -> int:
-    base = 2 if argv[:1] in (["blind"], ["slice"]) else 3
-    if not argv or argv[0] not in ("row", "fix", "blind", "slice") or \
-            len(argv) not in (base, base + (argv[0] not in ("blind", "slice"))):
+    # tidy: the blind tester fixes the static-analysis findings in its own tests; nobody else may edit them
+    # (Bharath 2026-12-06: "The tester fixes its own", after Study Anchors SL-01 stopped on Ruff findings there)
+    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"]) else 3
+    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy") or \
+            len(argv) not in (base, base + (argv[0] not in ("blind", "slice", "tidy"))):
         print(__doc__)
         return 2
     mode = argv[0]
+    tester = mode in ("blind", "tidy")          # the blind tester's sessions: no code, its commits recorded
     code = Path.cwd()
     rows = slice_rows(code, argv[1]) if mode == "slice" else []
     if mode == "slice" and not rows:
@@ -380,12 +387,13 @@ def main(argv: list) -> int:
         print(f"WARNING {argv[1]}: {warn}")
     if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode == "slice"
                                          else argv[3] if len(argv) > 3 else "")):
-        print(f"{mode} {argv[1] if mode in ('blind', 'slice') else argv[1].upper()}: not started; a person asked "
+        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy') else argv[1].upper()}: not started; a person asked "
               "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = (None, argv[1]) if mode in ("blind", "slice") else (argv[1].upper(), argv[2])
-    prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "slice": "build-slice.md"}.get(mode, "build-row.md")
+    key, sprint = (None, argv[1]) if mode in ("blind", "slice", "tidy") else (argv[1].upper(), argv[2])
+    prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md",
+                                       "slice": "build-slice.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
@@ -395,7 +403,7 @@ def main(argv: list) -> int:
     lean, mcp_file = lean_args(code)
     cmd = ["claude", "-p", prompt, "--model", profile.get("rowModel", "sonnet"), "--allowedTools", ALLOWED] + lean
     settings = {}
-    if mode == "blind":
+    if tester:
         deny = []
         for d in profile.get("sourceDirs") or []:
             deny += [f"Read(./{d}/**)", f"Grep(./{d}/**)", f"Glob(./{d}/**)"]
@@ -428,17 +436,17 @@ def main(argv: list) -> int:
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(settings, fh)
     cmd += ["--settings", fh.name]
-    who = sprint if mode == "slice" else key or "blind"
+    who = sprint if mode == "slice" else key or mode
     log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{who}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     head_before, started_at = _git(code, "rev-parse", "HEAD"), datetime.now()
-    prefix = "blind tests" if mode == "blind" else sprint if mode == "slice" else key
+    prefix = "blind tests" if tester else sprint if mode == "slice" else key
     rc = run_streamed(cmd, code, log, Activity(code, prefix, rows=[r["key"] for r in rows]))
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
-    if mode == "blind":
+    if tester:
         made = record_blind(code, sprint, head_before, started_at, log)
-        print(f"blind {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
+        print(f"{mode} {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
     if mode == "slice":
         left = [r["key"] for r in rows if not _outcome_written(code, r["key"], started_at)]
         print(f"slice {sprint}: {len(rows) - len(left)} of {len(rows)} rows recorded"

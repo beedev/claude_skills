@@ -15,7 +15,10 @@ write every expected result from the requirements BEFORE anything is run.
    `tests/acceptance/regression/` if they are not there yet.
 4. Run them once to prove they run (failures are expected: nothing may be built yet). A test that cannot run is your
    bug: fix it. Never change an expected value to make a test pass.
-5. Commit: `git add tests/acceptance .elixa/sprints/{SPRINT}/expected.json` and `git commit -m "{SPRINT}: acceptance tests (blind)"`.
+5. Before you commit, run the static analysis commands of `.elixa/builder.json` `quality.static` and fix every
+   finding in **your own** files under `tests/acceptance/` (unused imports, import order, names): the end check fails
+   a sprint on them, and nobody but you may change these files. Change no assertion or expected value to do it.
+6. Commit: `git add tests/acceptance .elixa/sprints/{SPRINT}/expected.json` and `git commit -m "{SPRINT}: acceptance tests (blind)"`.
    Commit inside this session: the script that started you records the commits made during it in
    `.elixa/sprints/{SPRINT}/blind.json`, and that record, not the "(blind)" in the message, is what proves they are
    yours. Do not write blind.json yourself.
