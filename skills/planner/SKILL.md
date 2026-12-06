@@ -141,6 +141,11 @@ Options (all optional, from the person's words): `stage setup`, `stage requireme
 stories source (`jira-export:<file>`, `excel:<file>`), a supplied data
 model, design docs, an NFR file, `skipFigma`, select phases or
 deliverables, `want`, `skip`, `notes`, `egm: false` (cheaper: our reviewer only), `maxRounds`.
+**`redo <ids>`** (Elixa puts it in the command when a person's setup changes wait, 2026-12-06): each id is made again,
+never reused, whatever the inputs' fingerprints say. Its reason in `request.redo` is the person's decisions on it:
+`issue_decisions` with key `setup-item:*` and that target from `codeloom_planner_get_run` of the newest run that
+PRODUCED it (not one that reused it); each note spells out the change (edit, removal or answer). The maker changes
+only what those decisions ask.
 
 0. **The architecture questionnaire**: run `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py architecture`.
    It writes `.elixa/architecture.json` (what the stages read) and `docs/deliverables/architecture-decisions.md` (the
