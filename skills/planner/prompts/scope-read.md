@@ -19,7 +19,7 @@ docs/planning/scope.json and docs/planning/scope.md (same content; the md is for
   document, its `kind`: `use-cases` (a spreadsheet or list of the client's use cases), `requirements`, `design`,
   `nfr`, `design-system` (colours, type, components), or `other`; `why` in one line. Reference documents have kind
   `reference`. The person checks this list before approving the team; the planner reads by kind from it.
-- **questions**: `[{id: "SQ-001"…, text, source}]`: something in a reference document that looks like a requirement,
+- **questions**: `[{id: "SQ-001"…, text, source, recommendation, who}]`: something in a reference document that looks like a requirement,
   or a conflict between documents, for the person.
 - **in**: `[{id: "IN-001"…, what, source, quote}]`: each part of the system the documents put in scope, in the client's
   words. A whole document stated as in scope ("everything in the Final Design") is listed by its parts (its sections
@@ -33,7 +33,7 @@ docs/planning/scope.json and docs/planning/scope.md (same content; the md is for
   scenarios), each once.
 - **design_notes**: `[{id: "DN-…", what, source}]`: statements about HOW to build a part (an implementation idea for
   the architect), kept apart from scope. They never add or remove scope.
-- **conflicts**: `[{id: "CF-001"…, between, what}]`: two documents that disagree on scope or on the client's way.
+- **conflicts**: `[{id: "CF-001"…, between, what, recommendation, who}]`: two documents that disagree on scope or on the client's way.
   Each becomes a question for the person; never pick silently.
 
 Every entry quotes the sentence it rests on. An entry with no quote is not written. Ids are stable across runs.
@@ -43,4 +43,10 @@ Every scope-bearing statement in the documents is in one of the lists or is note
 "Not scope" section; every entry has its source.
 
 Start scope.md with the line "Written by: Product Owner (team v<version>) · Reviewed by: Product Owner (peer)".
+**Every question and conflict carries `recommendation` and `who`** (2026-12-06: full auto has no exceptions).
+`recommendation` is the answer you would give and why, in one or two sentences, never empty; in full auto the Product
+Owner takes it as an ASSUMED answer and the run goes on. `who` is `po` when the documents and good sense settle it,
+`client` when only the client can (a licence, a legal or business fact); a `client` one still goes on as ASSUMED and
+the person is told.
+
 Return: counts per list, the conflicts, and any problem.
