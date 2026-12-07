@@ -337,7 +337,11 @@ person in that report, not a carried row: they decide whether it is a regression
 **`/builder check tests final`** (the end of a build, started by Elixa's chain once every sprint is approved;
 Elixa docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md section 9.4): the same run, then **fix and run again, at most 3
 rounds in all**, by the sprint test's rules (fix the code, by the row the failing test belongs to; change a test only
-when it is out of date, with the reason, and a person's record as a sprint requires). After round 3, stop: what still
+when it is out of date, with the reason, and a person's record as a sprint requires; **in full auto** a test that
+looks wrong goes to the blind tester instead, as in a sprint: write it into the latest sprint's
+`questioned-tests.md` and run `run_session.py review <that sprint>`, then the next round; Bharath 2026-12-06:
+"Tester reviews its own", applied to the full test after Study Anchors' final run stopped on SL-04's `edit_verse`
+helper as "a test change needs a person"). After round 3, stop: what still
 fails is recorded, not chased; the end review lists it. Each round is its own `full-run-N`. Then one **report**
 notification (passed and failed per round, what is left) and `RUN finish done "<summary>"`.
 
