@@ -13,6 +13,7 @@
     "codeloom_get_project_intel",
     "codeloom_get_responses",
     "codeloom_get_source_unit",
+    "codeloom_get_story_context",
     "codeloom_list_projects",
     "codeloom_mark_responses_applied",
     "codeloom_notify",
