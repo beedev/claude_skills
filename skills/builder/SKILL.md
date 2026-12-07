@@ -278,6 +278,11 @@ every built row: does any code actually do this? First done by hand on the CRM A
    **unplanned**: behaviour the code has that no row asks for (U-1, U-2 …; data kept that nothing asks to keep
    counts here: read the schema and every write path, the BRD alone misses it). Check the decision records
    (`codeloom_get_decision_log`) the rows rest on: code that breaks one is a gap even when the criterion passes.
+   **Read the running memory first** (`codeloom_memory_get`): an override there is the agreed truth over the
+   document or decision it names. Code that follows the override is not a gap against that document: list it once
+   under "Agreed overrides" with the entry (M-n), never among the gaps. Code that breaks the memory is a gap (Study
+   Anchors 2026-12-07: scope check 2 reported the Python stack and no sign-in as broken decisions; both are agreed
+   overrides, M-2 and M-3).
 4. **Write the report** `.elixa/sprints/SPRINT/scope-check-N.md` (N counts the project's scope checks,
    `.elixa/sprints/*/scope-check-*.json`), SEDFP: the verdict first, the table of counts, the gaps worst harm first
    (what the plan says, what the code does, with file and line, why it matters), then how it was done. Commit it.
@@ -375,7 +380,8 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    folder's requirement register (`docs/requirements/register.json`) and its non-functional requirements, and for a
    rewrite the carried criteria (`inputs/companion/brd.md`, BRD-XX-n/AC-m). Per requirement: implemented, partly,
    missing, not checked, with file and line. Code compare asks "did we build what we said we built?"; this asks "did
-   we build what was asked?". List each gap with what it would take.
+   we build what was asked?". List each gap with what it would take. A requirement the running memory overrides is
+   judged against the override (name the entry), as in the scope check's step 3.
 5. **Vulnerabilities and coverage, report only:** `quality_check.py start slice` and wait, `quality_check.py start
    scan` and wait, then `quality_check.py report report-only` (as `/builder check quality report-only`): no upgrade,
    no secret moved.
