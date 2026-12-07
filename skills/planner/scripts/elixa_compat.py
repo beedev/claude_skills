@@ -35,7 +35,7 @@ from typing import Dict, Iterable, List, Optional
 
 HERE = Path(__file__).resolve().parent
 SKILLS = HERE.parent.parent                      # .../skills (planner and builder live side by side)
-NAMES = ("planner", "builder")
+NAMES = ("planner", "builder", "resolver")
 CONTRACT = 1                                     # the Elixa contract these skills are written for
 FILE = "elixa-requires.json"
 TOOL = re.compile(r"\bcodeloom_[a-z0-9_]*[a-z0-9]\b")

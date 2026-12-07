@@ -1,0 +1,16 @@
+{
+  "generatedBy": "planner/scripts/elixa_compat.py generate",
+  "contract": 1,
+  "tools": [
+    "codeloom_board_get",
+    "codeloom_board_update",
+    "codeloom_get_decision_log",
+    "codeloom_journal_add",
+    "codeloom_journal_get",
+    "codeloom_memory_add",
+    "codeloom_memory_get",
+    "codeloom_planner_get_run",
+    "codeloom_planner_list_runs",
+    "codeloom_propose_decision"
+  ]
+}
