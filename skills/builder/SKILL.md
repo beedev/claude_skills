@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing) or "/builder status".
+description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -411,6 +411,34 @@ approved sprint, and never under the mark). `RUN start builder "/builder memory 
 
 Keep what a session needs to build the next sprint; nothing is lost (retired entries stay in the archive). Under 100
 lines is the aim, not a rule. `RUN finish done "<n> merged, <n> retired, <lines> lines"`.
+
+## /builder intake <S-n>
+
+The hybrid flow (Elixa docs/elixa/RESOLVER-DESIGN-2026-12-07.md section 11): people enhanced the last sprint by hand
+and merged its pull request; before sprint S-n is built on their version, learn what they changed. Elixa's chain
+starts this; Elixa has already, before you began: checked out `elixa/<S-n>` from the merged base, written the
+people's commits since Elixa's handback to `.elixa/intake/<S-n>.json` (sha, author, subject, body, `changes`: the rows
+a `Changes:` trailer names), and read the code into its Companion project (no deep analysis). With no commits in it,
+nobody edited: `RUN finish done "no human changes"` and stop. Otherwise `RUN start builder "/builder intake <S-n>"`:
+
+1. **Read what they did.** Each commit's message is its handover note; `git show --stat <sha>`, and the diff where the
+   message is weak ("fix", "wip"). Never rewrite their code: it is the base you build on.
+2. **Run every test** against their version: the `/builder check tests` steps (full_test.py start, then wait while it
+   exits 3). Do not fix anything.
+3. **Record what changed**, each through its door, citing the commit (`evidence` [{sha, subject}]):
+   - a failing test whose behaviour a commit changed on purpose (its message says so, or names the row): a **change
+     row** into S-n, `codeloom_board_update` {carry_over: {title, story, acceptance (the new behaviour, WHEN/THEN),
+     slice_id S-n, found_by "intake", changes_key: the row it changes, delta {op changed}, why: the message}}; its
+     superseded criteria are retired when it is approved, never edited;
+   - a failing test with **no stated intent**: the same change row, its title starting "inferred: verify — ". Treating
+     it as a bug would undo the people's work, the bigger deviation of the two;
+   - a new fact the next sessions need (a module moved, a new command, a convention they set): `codeloom_memory_add`
+     {kind how-to | convention | override, now_true, why: the commit, source: the sha, by "builder"};
+   - code added outside every requirement: a scope note, `codeloom_memory_add` {kind decision, subject "scope note",
+     now_true: what was added and where, why "added by hand in <sha>; not adopted or removed"};
+   - a convention their code breaks: a `pitfall` entry, never a refactor.
+4. One **report** notification (commits read, tests passed and failed, change rows made with the inferred ones
+   named, entries added) and `RUN finish done "<n> commits, <n> change rows (<n> inferred), <n> entries"`.
 
 ## /builder status
 
