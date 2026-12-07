@@ -12,6 +12,9 @@ context small; the board, not a long chat, carries memory from row to row.
     python3 run_session.py blind <S-n>              the blind tester (prompts/blind-tester.md); it may not read the code
     python3 run_session.py tidy <S-n>               the blind tester fixes static-analysis findings in its own tests
                                                     (prompts/blind-tidy.md), same limits and record as blind
+    python3 run_session.py review <S-n>             the blind tester reviews the tests the builder questions
+                                                    (.elixa/sprints/<S-n>/questioned-tests.md) against the
+                                                    requirements, never the code (prompts/blind-review.md)
 
 `i/n` is the row's place in the sprint (3/5): Elixa's Build tab then shows "Now: building RQ-038 (3 of 5)".
 
@@ -139,6 +142,8 @@ def now_note(mode: str, key: str, place: str = "") -> str:
         return "writing the blind tests"
     if mode == "tidy":
         return "the blind tester tidies its tests"
+    if mode == "review":
+        return "the blind tester reviews questioned tests"
     if mode == "slice":
         return f"building {key}" + (f" ({place} rows)" if place else "")
     i, _, n = place.partition("/")
@@ -370,13 +375,15 @@ def size_warning(rows: list) -> str:
 def main(argv: list) -> int:
     # tidy: the blind tester fixes the static-analysis findings in its own tests; nobody else may edit them
     # (Bharath 2026-12-06: "The tester fixes its own", after Study Anchors SL-01 stopped on Ruff findings there)
-    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"]) else 3
-    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy") or \
-            len(argv) not in (base, base + (argv[0] not in ("blind", "slice", "tidy"))):
+    # review: the blind tester judges a test the builder says is wrong, from the requirement (Bharath 2026-12-06:
+    # "Tester reviews its own", after Study Anchors SL-04 carried two rows on a test helper that edits nothing)
+    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"]) else 3
+    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy", "review") or \
+            len(argv) not in (base, base + (argv[0] not in ("blind", "slice", "tidy", "review"))):
         print(__doc__)
         return 2
     mode = argv[0]
-    tester = mode in ("blind", "tidy")          # the blind tester's sessions: no code, its commits recorded
+    tester = mode in ("blind", "tidy", "review")          # the blind tester's sessions: no code, its commits recorded
     code = Path.cwd()
     rows = slice_rows(code, argv[1]) if mode == "slice" else []
     if mode == "slice" and not rows:
@@ -387,12 +394,15 @@ def main(argv: list) -> int:
         print(f"WARNING {argv[1]}: {warn}")
     if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode == "slice"
                                          else argv[3] if len(argv) > 3 else "")):
-        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy') else argv[1].upper()}: not started; a person asked "
+        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review') else argv[1].upper()}: not started; a person asked "
               "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = (None, argv[1]) if mode in ("blind", "slice", "tidy") else (argv[1].upper(), argv[2])
-    prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md",
+    key, sprint = (None, argv[1]) if mode in ("blind", "slice", "tidy", "review") else (argv[1].upper(), argv[2])
+    if mode == "review" and not (code / ".elixa" / "sprints" / sprint / "questioned-tests.md").is_file():
+        print(f"review {sprint}: no .elixa/sprints/{sprint}/questioned-tests.md: write the questioned tests first")
+        return 2
+    prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md", "review": "blind-review.md",
                                        "slice": "build-slice.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)

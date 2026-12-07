@@ -160,7 +160,13 @@ then what the person chose. `SPRINT` below is the key given.
    edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
    with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in
    blind.json) or a person changes them. A row that fails on a test it thinks is wrong is marked failed with the
-   test, the reason and a recommendation (build-row.md step 8). Collect every such test of the sprint into **one ask
+   test, the reason and a recommendation (build-row.md step 8). **In full auto** (Bharath 2026-12-06: "Tester reviews
+   its own"), write every such test of the sprint into `.elixa/sprints/SPRINT/questioned-tests.md` (per test the row,
+   `path::name`, what it expects, what the requirement or contract says, the failure, your recommendation) and run
+   `python3 SKILL_DIR/scripts/run_session.py review SPRINT`: the blind tester judges each against the requirement,
+   never the code, and fixes or keeps it (its commit is recorded in blind.json). Then run the next round. A test it
+   keeps is a requirement the build must meet: fix the build, or carry the row. No ask. Otherwise, collect every such
+   test of the sprint into **one ask
    notification** to the person: per test the row, `path::name`, what it expects, what the requirement or contract
    says, and your recommendation. A person who changes a test (or adopts a commit that did) records it in Elixa's
    Build tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
