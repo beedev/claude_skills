@@ -9,6 +9,8 @@
     "codeloom_get_responses",
     "codeloom_list_projects",
     "codeloom_mark_responses_applied",
+    "codeloom_memory_add",
+    "codeloom_memory_get",
     "codeloom_notify",
     "codeloom_planner_event",
     "codeloom_planner_finish",

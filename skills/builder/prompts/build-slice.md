@@ -5,7 +5,9 @@ Why one session for the slice (Elixa tasks/todo.md 5e item 23): the rows of a sl
 services. Planned together they are built once, in an order that suits them; built in separate sessions each row
 re-read the same code and the next row undid or duplicated the last one's choices.
 
-1. Read `.elixa/memory.md`. Then, for every row, `codeloom_builder_story_pack` story <KEY>: the requirement, its
+1. Read the running memory first, in full (`codeloom_memory_get`; where it differs from a planning document, it is
+   true). A fact you learn or decide that the next session needs (a convention, a pitfall, how to run something) goes
+   in through `codeloom_memory_add`, the moment you learn it; never into a file. Then, for every row, `codeloom_builder_story_pack` story <KEY>: the requirement, its
    WHEN/THEN criteria, its story design, the operations, tables, decisions and the prototype screen.
 2. **Plan the slice once**, in a few lines in `.elixa/sprints/{SPRINT}/slice-plan.md`: the order you build the rows
    in (shared parts first), what they share (a table, an API, a screen, a service) and which row builds it, and the

@@ -2,7 +2,6 @@
   "generatedBy": "planner/scripts/elixa_compat.py generate",
   "contract": 1,
   "tools": [
-    "codeloom_blast_radius",
     "codeloom_board_get",
     "codeloom_board_update",
     "codeloom_builder_check",
@@ -16,6 +15,9 @@
     "codeloom_get_story_context",
     "codeloom_list_projects",
     "codeloom_mark_responses_applied",
+    "codeloom_memory_add",
+    "codeloom_memory_consolidate",
+    "codeloom_memory_get",
     "codeloom_notify",
     "codeloom_planner_get_architecture",
     "codeloom_planner_get_decisions",

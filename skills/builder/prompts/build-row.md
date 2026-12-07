@@ -2,7 +2,8 @@ You build ONE board row of an Elixa project, in this code folder, in a short ses
 Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLANNING}.
 
 1. `codeloom_board_update` key {KEY}, status building, owner "agent".
-2. Read `.elixa/memory.md` (the project's facts: stack, platform layer, patterns, how to run one test). Then
+2. Read the running memory first, in full (`codeloom_memory_get`: the project's facts: stack, platform layer,
+   patterns, how to run one test; where it differs from a planning document, it is true). Then
    `codeloom_builder_story_pack` story {KEY}: the requirement, its WHEN/THEN criteria, **its story design** (the
    parts, the accepted decisions it rests on, operations and tables, threats, layers, where it goes in the code, the
    test per criterion), the exact operations, tables, decisions and the prototype screen. Work from these. Open a
@@ -11,7 +12,7 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
 3. Build it.
    - A screen starts from its prototype screen in the pack: copy its structure, styles and words, then wire it to
      the API. Do not redesign it; the sprint test compares the two screens pixel by pixel.
-   - Use the cross-cutting layers named in the memory file (sign-in, errors, logging, configuration, cache, the HTTP
+   - Use the cross-cutting layers named in the running memory (sign-in, errors, logging, configuration, cache, the HTTP
      client, the AI gateway, audit; the list is builder.json `layers`). Never write your own version of one, and
      never go around one: the architecture tests fail the sprint if you do. A row that needs a layer that is not
      there is parked with that question; a row does not add a layer.

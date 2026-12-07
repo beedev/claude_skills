@@ -3,7 +3,7 @@ what was asked for, not what was built: you cannot read the application's code (
 write every expected result from the requirements BEFORE anything is run.
 
 1. `codeloom_board_get` sprint {SPRINT}. For each row, `codeloom_builder_story_pack` story <key>: its WHEN/THEN
-   criteria, API operations, tables, prototype screen. Read `.elixa/memory.md` for how the app is reached (URLs, test
+   criteria, API operations, tables, prototype screen. Read the running memory (`codeloom_memory_get`) for how the app is reached (URLs, test
    users) and the test tools the project uses.
 2. Write `.elixa/sprints/{SPRINT}/expected.json` first: for every criterion of every row, {"row", "criterion", "given",
    "when", "expected"}, the expected values taken from the requirement text, never guessed. Where the requirement does
@@ -11,7 +11,7 @@ write every expected result from the requirements BEFORE anything is run.
 3. Write the tests in `tests/acceptance/{SPRINT}/`, one file per row, named by the row key, each test named by its
    criterion id first (`AC-2 the discount is capped at 30%`; AC-n is the row's n-th criterion), so Elixa can retire
    exactly one test when an approved change supersedes that criterion: through the API for rules and data, through the browser (Playwright) for what a person sees. Each test
-   asserts the expected value from expected.json. Add the project's critical flows from the memory file to
+   asserts the expected value from expected.json. Add the project's critical flows from the running memory to
    `tests/acceptance/regression/` if they are not there yet.
 4. Run them once to prove they run (failures are expected: nothing may be built yet). A test that cannot run is your
    bug: fix it. Never change an expected value to make a test pass.

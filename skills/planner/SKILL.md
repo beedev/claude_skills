@@ -49,7 +49,7 @@ printed reasons word for word (they say what to update) and stop. Exit 2: Elixa 
 advice above applies. `elixa-requires.json` in this skill is generated (`elixa_compat.py generate`): never edit it by
 hand, and run `generate` after adding a call to a new Elixa tool.
 
-## Running the workflow: three rules
+## Running the workflow: the rules
 
 - **Sonnet only.** Every workflow agent runs on Sonnet; `planner.js` forces it and nothing overrides it. The session
   that runs `/planner` should be Sonnet too: in a non-interactive run pass `--model sonnet`; interactively, `/model sonnet`
@@ -67,6 +67,13 @@ hand, and run `generate` after adding a call to a new Elixa tool.
 - **No `VAR=value` before a command.** A run started from Elixa's screen refuses commands that begin with an
   environment assignment. Write `cd <project> && python3 <script>`; the scripts take the project folder from the
   current directory and the project name from `.elixa/planner.json`.
+- **The running memory: read it first, write facts to it** (Elixa, 2026-12-07; RESOLVER-DESIGN section 6.4). Before a
+  plan or a run, read `codeloom_memory_get`: what is true now, one line per fact; where it differs from a document,
+  it is true. When the run settles something every later session must know, add one entry through
+  `codeloom_memory_add` the moment it is settled: a conflict between documents decided (kind `override`, naming the
+  document and section it overrides, e.g. the brief's Python stack over locked answer H1: Study Anchors' Q-012 sat
+  "open" for six sprints because nobody wrote it down), a decision a document leaves open (`decision`), a convention.
+  Approved documents are never edited for this; the entry says what changed. Never write the memory folder's files.
 - **Wait for it.** A plan takes 10 to 20 minutes, a full run hours. In a non-interactive run (`claude -p`), set the
   environment variable `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`; without it Claude Code stops background work 10
   minutes after the last turn.

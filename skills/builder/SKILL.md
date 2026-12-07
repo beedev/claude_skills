@@ -64,14 +64,18 @@ left>"`.
    runner as its exclude filter (Playwright `--grep-invert "$RETIRED_GREP"`, or the runner's equivalent):
    sprint_test.py and full_test.py set it to the tests Elixa retired, and to a pattern that matches nothing when none
    is.
-4. Write `.elixa/memory.md`, at most about 150 lines, facts only: what the system is and for whom; the stack and
+4. Record the project's facts in **the running memory** (Elixa, 2026-12-07; RESOLVER-DESIGN section 6.4), one
+   entry per fact through `codeloom_memory_add` (kind `how-to` or `convention`, subject a short tag, at most 120
+   words; never write the memory folder's files, Elixa generates them): what the system is and for whom; the stack and
    versions; where each cross-cutting layer lives (by the class or file name builder.json `layers` gives) and how a
    feature uses it; conventions; how to start the stack and run one test; test users; the critical
    flows; where the prototype is and how it is served; the stack file's `practice` (its test, coverage and static
    analysis commands, its notes, its Context7 topics, and the parts of a migration lane it names under `lanes`,
    read from `SKILL_DIR/../../commands/migrate/lanes/<lane>.md` and copied in as short rules, never the whole lane:
-   a lane's checklists are about moving old code, most of it does not apply to new code). Sessions read it first;
-   keep it current. Commit.
+   a lane's checklists are about moving old code, most of it does not apply to new code). Every session reads it
+   first (`codeloom_memory_get`: current.md, one line per fact; where it differs from a planning document, it is
+   true). Keep it current: when a fact changes, add an entry that `supersedes` the old one; a decision that changes
+   what a planning document says is an `override` naming the document and section. Commit.
 
 ## /builder sprint <S-n> [paired|autonomous] [auto-approve by "<name>"] [po-decides] [full-auto]
 
@@ -82,7 +86,7 @@ then what the person chose. `SPRINT` below is the key given.
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT` (its first check: the skills and this Elixa fit, see
    the planner's `elixa_compat.py`; on a misfit say its words and stop): it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
-   if Elixa cannot be read the check fails). Fix what you can (configuration, memory file), ask for the rest.
+   if Elixa cannot be read the check fails). Fix what you can (configuration, the running memory), ask for the rest.
    **Every row is built from a written design** (5c item 18): the planner's story design
    (`<planning>/docs/deliverables/feature-designs/index.json` "stories"; board refs `design`), and for a complex
    feature (an outside dependency, AI, money, background work, security) also its feature design (refs `docs`).
@@ -104,8 +108,8 @@ then what the person chose. `SPRINT` below is the key given.
    test (ArchUnit, dependency-cruiser or the stack's equivalent, run by `sprintTest.architecture`), e.g. no
    controller calls an outside HTTP client, only the AI gateway calls a model, no feature reads the environment.
    Record each in builder.json `layers`: `{id, where: [paths], tests: [paths], rules: [{file, name}]}`; a rule
-   that cannot be written is `{none: "<why>", decidedBy: "<person>"}`, only after asking. Name each in the memory
-   file. **The approved version's deployment** (local Docker): an env file (`.env.approved`) with a second set of
+   that cannot be written is `{none: "<why>", decidedBy: "<person>"}`, only after asking. Name each in the running
+   memory. **The approved version's deployment** (local Docker): an env file (`.env.approved`) with a second set of
    ports and its own compose project name, and builder.json `deploy` `{command, health, url, timeoutSec}`, e.g.
    `docker compose -p <app>-approved --env-file .env.approved up -d --build`; prove it once with
    `scripts/deploy_local.py SPRINT` before the sprint ends (scripts/deploy_local.py says what it does). `process_check end`
@@ -124,7 +128,9 @@ then what the person chose. `SPRINT` below is the key given.
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
-   rows `codeloom_blast_radius` says this sprint's changes reach.
+   rows whose code this sprint changed, from git (one commit per story names its row: `git log --format=%s -- <each
+   file this sprint changed>` lists the rows that changed those files before). Elixa does not hold a graph of the code
+   while it is built (Bharath 2026-12-07: code is read into Elixa at the end, not as it is developed).
    **A change row** (kind change, `changes` the story it changes, `supersedes` its criteria AC-n) gets **new** blind
    tests for its own criteria, in its own file, like any row. The tests of the criteria it supersedes are **retired
    by Elixa** when the BA approves the change (codeloom_board_get `retired_tests`, kept in board.json): they are never
@@ -194,7 +200,7 @@ then what the person chose. `SPRINT` below is the key given.
    because the architecture lists a layer that builder.json `layers` does not record, and the code already has it
    (the planner remade the architecture after sprint zero; the CRM App, 2026-12-02: ai-gateway, audit, scheduler,
    idempotency, rate-limit), record it as sprint zero does (`where`, `tests`, `rules`, read from the code and its
-   tests; name it in the memory file) and run the end check again. A layer the code does not have yet, and that a
+   tests; name it in the running memory) and run the end check again. A layer the code does not have yet, and that a
    planned row builds, gets `deferred_to` with that row; one nobody plans is a question for the person.
    The quality gate can be deferred the same way (`quality: {deferred_to}`), when a planned row wires it.
    Then the approval, after `RUN check "waiting for the approval"`
@@ -329,7 +335,7 @@ cannot hold one command that long (the CRM App, 2026-12-03: killed twice at the 
 sprint's acceptance tests and the regression, writes `.elixa/sprints/<latest sprint>/full-run-N.json` (a project
 built without sprints: `.elixa/sprints/CHECK/`, shown in Elixa as the project's own checks) and sends it
 to Elixa (the Build tab's Checks list). The stack must be up: when the start check fails, start it the project's
-way (memory file) once and run again; never change a test or the code to make it pass. Then one **report**
+way (the running memory) once and run again; never change a test or the code to make it pass. Then one **report**
 notification (passed and failed per suite, the failing tests by name from the logs) and `RUN finish done
 "<summary>"`, or `RUN finish failed "<summary>"` when it did not pass. A failure found here is a question for the
 person in that report, not a carried row: they decide whether it is a regression.
@@ -384,6 +390,21 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    with "Make the next increment from these findings".
 8. One **report** notification: the verdict line per section and the report's path, and `RUN finish done
    "<verdict>"`. A finding never makes the end review fail.
+
+## /builder memory tidy
+
+The running memory past its consolidation mark (more than 120 active entries; Elixa's chain starts this after an
+approved sprint, and never under the mark). `RUN start builder "/builder memory tidy"`. Read it whole
+(`codeloom_memory_get`, then the entries it names). Then one `codeloom_memory_consolidate` call:
+
+- **merge** entries on one subject that say parts of one fact (`merges: [{replaces: [...], kind, subject, now_true,
+  overrides, why}]`, two or more each); an override stays an override and names every document the merged entries
+  overrode (Elixa refuses a merge that loses one);
+- **retire** entries that no longer matter, with the reason: a pitfall fixed for good, a how-to for a tool no longer
+  used, a fact the code no longer has (check the code before retiring one).
+
+Keep what a session needs to build the next sprint; nothing is lost (retired entries stay in the archive). Under 100
+lines is the aim, not a rule. `RUN finish done "<n> merged, <n> retired, <lines> lines"`.
 
 ## /builder status
 
