@@ -19,7 +19,8 @@ Write, and change nothing else:
    - **Contract changes**: the API operations this slice adds or changes, with their file; anything that touches a
      locked answer of the questionnaire is NOT planned here: list it under "Needs an unlock" for a person;
    - **Supersedes**: earlier slices' promises this slice legitimately replaces (`{slice, item, reason}`), if any.
-2. **The acceptance cases** of these requirements in docs/deliverables/acceptance-tests.md: replace each requirement's
+2. **The acceptance cases**, only when docs/deliverables/acceptance-tests.md exists (an older project; since 2026-12-08
+   the cases are Elixa's, one per criterion, and the blind tester writes the tests): replace each requirement's
    `### KEY …` section with its cases exactly as decided (accepted ones as they are, edited ones with their new text;
    rejected ones moved under a "Rejected cases" list with the reason; still-proposed ones marked "(proposed)"). Every
    expected value cites its written source.

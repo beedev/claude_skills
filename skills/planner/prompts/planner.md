@@ -47,12 +47,25 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
    - **Only when missing** (`onlyWhenMissing`, e.g. prototype-generate): produce it only when every input it names is
      missing; when they exist it is **skip**, reason "a prototype exists" (or **reuse**, when its own outputs exist and
      the inputs it names are its own approved output, see below).
+   - **Retired by default** (2026-12-08, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3). A catalog
+     deliverable with `retired` is **skip**, reason its `retired` text, unless request.want names it. No other
+     deliverable waits for it: what it held is now in the document its `retired` names.
+   - **The Setup dials** (profile `sprints`, written by Elixa at each launch: Setup, "Sprints and testing").
+     - `prototype` false: prototype-generate, prototype-refresh and demo-script are **skip**, reason "prototype off in
+       Setup"; nothing waits for them (a deliverable that reads the prototype says "no prototype" where it would use it).
+     - `incrementPlanning` "light" (the default) when this is an increment (the project has approved stories and new
+       ones are tagged with a staged increment): the foundation is not reopened. architecture-generate is **reuse**
+       even though the register changed; a new story that needs a pattern the architecture does not have is a question
+       for the architect in questions.json, never a rewrite. data-model-generate and api-contracts are **produce** only
+       when a new or changed story needs a table or an operation they do not have (say which), else **reuse**.
+       feature-designs is **produce** for the new and changed stories only (the stable-ids rule keeps every other
+       section as it is): list them in its reason. "full" plans every deliverable by the ordinary rules.
    - **A generated prototype** (2026-11-16). When request.inputs.prototypeGenerated is true, the prototype input is
      `prototype-generated/`, approved in Elixa by a person: record it as supplied with quality note "generated from the
      requirements by run <run>, approved in Elixa". Then every deliverable marked `notOnGenerated` (prototype-stories,
      req-coverage) is **skip**, reason "circular: the prototype was generated from the requirements, so it cannot
-     check them"; the other deliverables that need the prototype (heuristic review, design spec, demo script, designer
-     report) go ahead as usual.
+     check them"; the other deliverables that need the prototype (the demo script, the feature designs) go ahead as
+     usual.
    - **A generated solution architecture** (2026-11-16, the same way). When request.inputs.architectureGenerated is
      true, the architecture input is `architecture-generated/`, approved in Elixa: record it as supplied with quality
      note "generated from the requirements by run <run>, approved in Elixa"; architecture-generate is then **reuse** (or

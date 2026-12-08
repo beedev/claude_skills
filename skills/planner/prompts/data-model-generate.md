@@ -62,6 +62,11 @@ it for that person: a data modeller or an architect must be able to judge it wit
   own, not chained with `&&` after a removal). Report the result; when PostgreSQL is not available, say so: never claim
   the schema loads without having loaded it.
 - Every Must story is in TRACE.md; every entity has a source; every ASSUMED item is listed once in section 6.
+- **Its own check** (the separate data-model review is retired since 2026-12-08, Elixa
+  docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): every field, status and calculation a Must story needs is
+  in the model (supported, or a question); when a prototype exists, every value a screen shows or enters has its
+  column, and a screen state (draft, approved, refused) its status value. Write the misses into section 6 as
+  questions, never leave them to a later review.
 
 Return: the entity count by service, the Must stories traced, what was left out on purpose and why, the ASSUMED items,
 the open questions that touch the model, and whether schema.sql loaded.

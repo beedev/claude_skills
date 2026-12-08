@@ -2,10 +2,17 @@
 
 Read _shared.md and _stable-ids.md (both in {{PROMPTS}}/). Output folder: architecture-generated/ (never touch a supplied
 architecture document). This runs only when the project has no architecture document. A person approves the result in
-Elixa (the Architecture input card, "Approve it as the architecture") before the review, the API contracts, the threat
-model, the decisions and the architect's report use it, and the builder designs every slice within it. Write it for
-that person: an architect who was not in the room must be able to approve or reject it from this document alone. Never
-copy another project's architecture; build this one from this project's sources.
+Elixa (the Architecture input card, "Approve it as the architecture") before the API contracts, the feature designs and
+the decisions use it, and the builder designs every story within it. Write it for that person: an architect who was
+not in the room must be able to approve or reject it from this document alone. Never copy another project's
+architecture; build this one from this project's sources.
+
+**Patterns only, written once** (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3). This is the
+foundation: it holds what every feature follows, so that a new feature never reopens it. The test: **if a new feature
+means adding a line here, it does not belong here.** So: the stack, the parts, the layers, the technical patterns
+(how ANY request, job, outside call or error moves), the security pattern, deployment, the non-functional baseline,
+the test strategy and the main risks. Never a feature's flow: a feature's call order is in its feature design, and the
+journeys across features are the key-flow list of the design index.
 
 ## Inputs (paths in inputs.json)
 - The stories in effect: docs/requirements/register.json when it exists (with people's answers to the client questions;
@@ -26,8 +33,8 @@ copy another project's architecture; build this one from this project's sources.
     model or holds a key except through it.
   - `engineering` and `nfr` are not architecture: cite them only where a part depends on one.
 - The data model in effect (supplied, or data-model-generated/ when a person approved it, or generated this run), the
-  prototype in effect (its screens and personas), docs/deliverables/nfr-baseline.json, docs/analysis/nfr-persona-gaps.md
-  (who may do what), the customer's documents converted in docs/inputs/*.md (their own architecture statements, flows
+  prototype in effect (its screens and personas), docs/deliverables/nfr-baseline.json, the requirements' "who may do
+  what" (docs/analysis/requirements-documents.md), the customer's documents converted in docs/inputs/*.md (their own architecture statements, flows
   and integrations), and request.notes (standing decisions).
 
 ## Write architecture-generated/ARCHITECTURE.md (SEDFP: plain English, every term explained once)
@@ -43,26 +50,40 @@ copy another project's architecture; build this one from this project's sources.
 4. **Every other component** (database, cache, identity, files, messaging, observability, delivery): its purpose, the
    alternative rejected and why, and its behaviour when it is down. Only components the answers or the stories need.
 5. **The whole picture**: one component diagram.
-6. **The major flows**, each as a sequence diagram plus the steps in words: the flows the stories need most (for a
-   promotion engine typically: author and approve, publish, cart pricing, order redemption, code import or export, the
-   simulator; take them from the stories, not from this example). Each flow names its stories.
+6. **The technical patterns**, each as a sequence diagram plus the steps in words, in terms of the parts and layers,
+   never of a feature: how a request moves (screen → API → the access check → the part → the database → the answer),
+   how an error moves (where it is caught, its one format, what is logged, what the person sees), how background
+   work moves (scheduled or queued: start, lock, retry, failure), how an outside call moves (time-out, retry, what
+   happens while it is down), and any other the answers need (events, file uploads, imports). A feature follows these;
+   it never adds one. Ids P-1, P-2, ...
 7. **Generative AI, when N1 says the system uses it**: the module that calls the model and the only modules that may
    reach it (N4; the deciding path never can); the model client through the OpenAI-compatible API with base URL, key
    and model name from configuration (N2), so the provider (N3) changes by configuration; what is sent and what never
    is (N5), the region and retention (N6); time-out, its own small pool of threads and the behaviour without AI (N7);
    cost limits (N8); structured output validated by the server and the repair limit (N9); prompt and model versions in
-   the audit (N11); the human control (N12); and its flow as a sequence diagram. The quality bar (N10) goes to section 8.
-8. **How each quality is met**: performance, availability (with the recovery answer, even when it is "none": say what
-   that means), security request by request (who calls what, how it is authenticated and authorised, where the
-   permission rules are enforced), traceability ("why did order X get this price?"), observability, resilience.
+   the audit (N11); the human control (N12); and its pattern as a sequence diagram. The quality bar (N10) goes to section 8.
+8. **How each quality is met.** First the **security pattern**, decided now because retrofitting it costs every
+   feature: sign-in and sessions, how authorisation is checked and where the permission rules (the requirements'
+   "who may do what") are enforced, the trust boundaries (what comes from outside and is checked where), secrets
+   (where they live, who reads them), and customer separation (when there is more than one customer or tenant). Then
+   the **non-functional baseline**: each NFR- criterion of docs/deliverables/nfr-baseline.md with the part or pattern
+   that meets it and how it is measured: performance, availability (with the recovery answer, even when it is
+   "none": say what that means), traceability, observability, resilience, accessibility.
 9. **Environments and deployment**, as the answers say.
+9a. **Test strategy**: the levels and who writes each (a unit test per story, including the contracts its design
+   names under "Touches existing code"; the blind tester's integration tests per sprint, through the API or the
+   screen; one smoke test per key flow, at each sprint end and each increment's start; the full suite only on a
+   person's request), the tools for this stack, the fakes for each outside service, and the test data (where it
+   comes from, how it is reset).
+9b. **Main risks**: at most five, the ones that would change the design or the plan (an outside system, a volume, a
+   rule nobody has confirmed), each with what lowers it and the sign that it is happening. No risk register.
 10. **Decisions and open questions**: the design choices made here (D-01…, stable), each with its reason and the answer or
    story it rests on; the open questions with what would change.
 11. **Architecture compliance** (Bharath, 2026-11-17: "anything non-compliant, re-architect or redesign till
    compliant"). One row per binding constraint: every answer with `binding: true` in .elixa/architecture.json, every
    accepted other constraint, and every accepted decision in .elixa/decisions.json the design rests on. Columns: id,
    the constraint (the question and its answer, or the rule), **Compliant** or **Not compliant**, where the design
-   meets it (the section and part, flow or component), and how, in one plain sentence. The design is written so that
+   meets it (the section and part, pattern or component), and how, in one plain sentence. The design is written so that
    every row is Compliant: when a row would not be, change the DESIGN until it is, never the row and never the
    constraint. A constraint that cannot be met without breaking a requirement or another constraint is a
    contradiction: the row says "Conflict" with the question you raise (section 10), never a quiet deviation.
@@ -82,15 +103,15 @@ copy another project's architecture; build this one from this project's sources.
    design has (scheduled jobs and their lock, file storage, idempotency, rate limits). Use these ids; a new layer gets
    a short lowercase id. A layer says where a section of this document already describes it, never a second design.
 
-**Diagrams** are Mermaid code blocks (```mermaid): `flowchart` for components, `sequenceDiagram` for flows. Elixa draws
+**Diagrams** are Mermaid code blocks (```mermaid): `flowchart` for components, `sequenceDiagram` for patterns. Elixa draws
 them in Documents. Keep each one readable: at most about 15 boxes; split a bigger one.
 
 ## Also write
-- architecture-generated/TRACE.md: every Must story → the parts and flows that serve it (one that needs nothing special
+- architecture-generated/TRACE.md: every Must story → the parts and patterns that serve it (one that needs nothing special
   points at the part that holds its rules); every answered architecture question → where it shaped the design; every
   stored-data record and every persona or permission rule → the part that enforces it.
 - architecture-generated/architecture.json: `{parts: [{id, name, job, owns: [tables], operations, calls}], components:
-  [{name, purpose, rejected}], flows: [{id, name, stories, steps}], decisions: [{id, decision, because, sources}],
+  [{name, purpose, rejected}], patterns: [{id, name, steps}], decisions: [{id, decision, because, sources}],
   assumed: [...], open: [...], compliance: [{id, constraint, status: "compliant" | "not_compliant" | "conflict",
   where, how}], layers: [{id, name, needed: true | false, part, job, rule, why, sources}]}` for the stages that
   read it by program. `layers` is section 13 exactly (same ids, same rules); the builder's `layer_check.py` reads it
@@ -104,5 +125,6 @@ valid (balanced, one diagram type per block); section 13 and `layers` in archite
 layers are each decided (a "no" has its why), and every needed layer has a rule a test can check (not "follow the
 pattern", but who may call or import what).
 
-Return: the parts and why that split, the cross-cutting layers (needed and not), the flows drawn, the decisions with their sources, the ASSUMED items, the
+Return: the parts and why that split, the cross-cutting layers (needed and not), the patterns drawn, the security
+pattern, the main risks, the decisions with their sources, the ASSUMED items, the
 questions, and the compliance count (compliant, conflicts).

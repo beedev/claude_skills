@@ -10,11 +10,15 @@ the story to the decision, so each row session worked the design out in its head
 section (prompts/feature-design.md, part A), and this script checks the things a model reviewer checks badly, the same
 way every time:
 
-1. **Every story has a design.** Each story of the register (not removed) is in index.json `stories`, its file
-   exists, the file has a heading naming the story, and the section has the eight parts the prompt asks for. A story
-   of a complex feature (index.json `designs`) names that feature design (FD- id).
-2. **Every id it cites exists**: ADR (decision log), RK (risks), TM (threat model), NFR (NFR baseline), F- (a flow of
-   the architecture), the parts on its `- Parts:` line (architecture.json parts), the operations on its
+1. **Every story has a design, in its tier** (2026-12-08, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section
+   2.3). Each story of the register (not removed) is in index.json `stories`, its file exists, the file has a heading
+   naming the story. A plain story has four parts (where it goes, touches existing code, how it is tested, open
+   questions) in at most 2,500 characters; a story of a complex feature (index.json `designs`) names that feature
+   design (FD- id) and adds "Rests on" and "Flow", and "Threats" when the feature is of kind security, in at most
+   6,000. The index holds the key-flow list (`keyFlows`, 3 to 5 journeys across features: the smoke tests' list).
+2. **Every id it cites exists**: ADR (decision log), NFR (NFR baseline), RK and TM while a risks or threat-model
+   document still exists (they are retired), F- (a flow of a feature design or the architecture), the parts on its
+   `- Parts:` line (architecture.json parts), the operations on its
    `- Operations:` line (an operationId of docs/deliverables/api/*.yaml, or an operation of a part), the tables on its
    `- Tables:` line (schema.sql), the layers on its `- Layers:` line (architecture.json layers, section 13).
 3. **It does not go around an accepted decision.** A design that rests on a superseded or rejected ADR fails. And a
@@ -40,10 +44,12 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set
 
 # the parts of a story design, as `###` headings inside the story's section: (a word the heading holds, its name)
-PARTS = [("parts", "Parts and flows"), ("rests on", "Rests on"), ("operations", "Operations and tables"),
-         ("risk", "Risks and threats"), ("layer", "Layers"), ("where", "Where it goes in the code"),
-         ("test", "How it is tested"), ("open", "Open questions")]
+PLAIN_PARTS = [("where", "Where it goes"), ("touches", "Touches existing code"), ("test", "How it is tested"),
+               ("open", "Open questions")]
+COMPLEX_PARTS = PLAIN_PARTS + [("rests on", "Rests on"), ("flow", "Flow")]
+SECURITY_PART = ("threat", "Threats")
 MAX_CHARS = 6000          # the builder's pack carries a part up to this size (Elixa story_pack.PART_CAP)
+MAX_PLAIN = 2500          # a plain story's design is about 1,000 characters; this is the hard limit
 DEAD = {"superseded", "rejected"}
 GONE = {"removed", "rejected", "withdrawn", "superseded", "deleted"}
 STORY = r"\b[A-Z]{2,3}-\d{3}\b"
@@ -154,7 +160,9 @@ def main() -> None:
     of_story = {e.get("story"): e for e in entries if isinstance(e, dict) and e.get("story")}
     features = [d for d in (idx.get("designs") or []) if isinstance(d, dict)]
     fd_of: Dict[str, str] = {}
+    kinds_of: Dict[str, Set[str]] = {}
     for d in features:
+        kinds_of[d.get("id")] = {str(k).lower() for k in d.get("kinds") or []}
         f = d.get("file") or ""
         if not f or not (root / f).is_file():
             fails.append(f"feature design {d.get('id')}: its file {f!r} does not exist")
@@ -206,9 +214,7 @@ def main() -> None:
     tables = ({t.split(".")[-1].strip('"').lower() for t in
                re.findall(r"CREATE TABLE (?:IF NOT EXISTS )?([\w.\"]+)", schema or "", re.I)}
               if schema is not None else None)
-    for what, val, rel in (("ADR", known["ADR"], a.decisions), ("RK", known["RK"], a.risks),
-                           ("TM", known["TM"], a.threats), ("NFR", known["NFR"], a.nfr),
-                           ("flow", known["F"], doc_rel or "the architecture document"),
+    for what, val, rel in (("ADR", known["ADR"], a.decisions), ("NFR", known["NFR"], a.nfr),
                            ("part", parts, js_rel or "architecture.json"),
                            ("layer", layers, (js_rel or "architecture.json") + " layers"),
                            ("table", tables, a.schema)):
@@ -285,17 +291,23 @@ def main() -> None:
             fails.append(f"{key}: {rel} has no '## ' heading naming {key}")
             continue
         designed += 1
-        if len(sec) > MAX_CHARS:
-            fails.append(f"{key}: its design is {len(sec)} characters; the builder's pack carries {MAX_CHARS} "
-                         "(move the detail to a feature design and point to it)")
+        complex_ = key in fd_of
+        cap = MAX_CHARS if complex_ else MAX_PLAIN
+        if len(sec) > cap:
+            fails.append(f"{key}: its design is {len(sec)} characters; a {'complex' if complex_ else 'plain'} story's "
+                         f"limit is {cap} ({'split the feature design' if complex_ else 'about 1,000 is the aim; the detail of a complex story goes in a feature design'})")
         subs = [h.lower() for h, _ in sections(sec, 3)]
-        for word, name in PARTS:
+        want = (COMPLEX_PARTS + ([SECURITY_PART] if "security" in kinds_of.get(fd_of.get(key), set()) else [])
+                if complex_ else PLAIN_PARTS)
+        for word, name in want:
             if not any(word in h for h in subs):
                 fails.append(f"{key}: the part '{name}' is missing (a '### {name}' heading)")
         part_of = {h.lower(): body for h, body in sections(sec, 3)}
         rests = next((b for h, b in part_of.items() if "rests on" in h), "")
+        m_rest = re.search(r"^\s*[-*]\s*\**Rests on\**\s*:.*$", sec, re.M | re.I)      # a plain story's line
+        rests += "\n" + (m_rest.group(0) if m_rest else "")
         # ids that must exist
-        for prefix in ("ADR", "RK", "TM", "NFR", "F"):
+        for prefix in ("ADR", "RK", "TM", "NFR"):
             if known.get(prefix) is None:
                 continue
             for i in sorted(ids(sec, prefix) - known[prefix]):
@@ -336,6 +348,22 @@ def main() -> None:
             warns.append(f"{key}: index.json says feature {e['feature']}, the designs list says {fd_of.get(key)}")
     for key in sorted(set(of_story) - set(stories)):
         warns.append(f"index.json has a story design for {key}, which is not a story of the register (removed?)")
+
+    # ── the key flows: the journeys across features that define "the app works" (the smoke tests' list) ──
+    kf = idx.get("keyFlows")
+    if not isinstance(kf, list) or not kf:
+        fails.append("index.json has no \"keyFlows\": the 3 to 5 journeys across features the smoke tests check "
+                     "([{id: \"KF-1\", name, stories, steps}])")
+    else:
+        if not 3 <= len(kf) <= 5:
+            warns.append(f"index.json has {len(kf)} key flows; 3 to 5 is the aim (a small app may have fewer)")
+        for f in kf:
+            if not isinstance(f, dict) or not f.get("id") or not f.get("steps"):
+                fails.append(f"key flow {f!r}: each has an id, a name, its stories and its steps")
+                continue
+            for st in f.get("stories") or []:
+                if stories and st not in stories:
+                    fails.append(f"key flow {f['id']} names {st}, which is not a story of the register")
 
     # ── the feature designs: the ids they cite exist ──
     for d in features:

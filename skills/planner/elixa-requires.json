@@ -2,6 +2,7 @@
   "generatedBy": "planner/scripts/elixa_compat.py generate",
   "contract": 1,
   "tools": [
+    "codeloom_blast_radius",
     "codeloom_board_get",
     "codeloom_board_update",
     "codeloom_contract",
@@ -30,6 +31,7 @@
     "codeloom_planner_start_run",
     "codeloom_planner_submit_slice_plan",
     "codeloom_propose_decision",
+    "codeloom_search_codebase",
     "codeloom_skill_run"
   ]
 }

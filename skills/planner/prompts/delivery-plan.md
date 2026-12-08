@@ -1,5 +1,5 @@
 # Deliverable: delivery plan
-Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, sprint ids SL-…, stable) and docs/deliverables/story-order.json. Inputs: docs/requirements/register.json, docs/analysis/traceability-and-gaps.md, docs/deliverables/api/, the decision log (.elixa/decisions.json and docs/deliverables/decision-log.md: an accepted ADR binds, a proposed one is a decision waiting) and docs/deliverables/risks.md.
+Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, sprint ids SL-…, stable) and docs/deliverables/story-order.json. Inputs: docs/requirements/register.json, docs/analysis/traceability-and-gaps.md, docs/deliverables/api/, the decision log (.elixa/decisions.json and docs/deliverables/decision-log.md: an accepted ADR binds, a proposed one is a decision waiting) and the architecture's "Main risks" section (docs/deliverables/risks.md when an older run made it).
 1. Epics: **reuse the Epics the stories already carry** (`epic_key`, `epic_name` in register.json: the BA's story
    tree, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md section 3.3), with the same keys and names, so the board, the
    requirements page and this plan show one Epic per area. Only stories that carry none are grouped by capability

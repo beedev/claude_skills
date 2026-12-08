@@ -24,51 +24,62 @@ never a design you made up. A design that disagrees with an accepted decision is
 wrong, say so as an open question and still design to the decision.
 
 ## Inputs (paths in inputs.json)
-The stories in effect (docs/requirements/register.json when it exists) and the epics of the delivery plan
-(docs/deliverables/delivery-plan.md "Epics"; without a delivery plan, group by the register's `category`), the
-architecture in effect (with architecture-generated/: ARCHITECTURE.md, its flows (section 6), its section 13
-cross-cutting layers, its structure of modules or packages, and architecture.json), the decisions in
-.elixa/decisions.json (accepted ones bind; superseded and rejected ones do not), the API contracts
-docs/deliverables/api/*.yaml, the data model in effect (schema.sql), docs/deliverables/threat-model.md (TM-),
-docs/deliverables/risks.md (RK-), docs/deliverables/nfr-baseline.md (NFR-), docs/deliverables/acceptance-tests.md,
-.elixa/stack.json, the prototype's screens, and any design the customer supplied (docs/inputs/*.md): a supplied
-feature design is the feature design; list it in index.json with its own path and write no second one, only the gaps
-it leaves, as a short file of their own.
+The stories in effect (docs/requirements/register.json when it exists) and their epics (the register's `category`,
+or the delivery plan's "Epics" when it exists), the requirements' "who may do what" (docs/analysis/
+requirements-documents.md), the architecture in effect (with architecture-generated/: ARCHITECTURE.md, its technical
+patterns, its security pattern, its section 13 cross-cutting layers, its structure of modules or packages, and
+architecture.json), the decisions in .elixa/decisions.json (accepted ones bind; superseded and rejected ones do not),
+the API contracts docs/deliverables/api/*.yaml, the data model in effect (schema.sql), docs/deliverables/
+nfr-baseline.md (NFR-), .elixa/stack.json, the prototype's screens and their states, and any design the customer
+supplied (docs/inputs/*.md): a supplied feature design is the feature design; list it in index.json with its own path
+and write no second one, only the gaps it leaves, as a short file of their own.
+**When the code exists** (an increment, or a rewrite: the code folder in .elixa/planner.json `codeFolder`, read into
+Elixa as a Code Companion project): read who uses the code a story changes through Elixa (`codeloom_blast_radius`,
+`codeloom_search_codebase`), then a plain search of the code (`grep -rn`) for what the graph cannot see: names, URLs,
+column names, settings keys, event names.
 
 Read each document once and keep notes; do not read the architecture again for each story. To see which accepted
 decisions bind a story, run `cd {{ROOT}} && python3 {{SCRIPTS}}/design_check.py --brief <story id>` (it prints the
-story's section, when written, and every accepted ADR that names the story or is cited in a flow that carries it,
-with the decision's text).
+story's section, when written, and every accepted ADR that names the story, with the decision's text).
 
-## A. The story design (every story; about 4,000 characters per story section, never over 6,000, because the
-builder's pack carries a part up to that size)
+**Flows live here, not in the architecture** (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3). The
+architecture holds only patterns (how any request, job or error moves); a feature's own flow is its call order in
+its feature design (part B), and a plain story's is one line. The journeys across features are the key-flow list in
+index.json (below), which the smoke tests also use.
+
+## A. The story design (every story, in one of two tiers)
 A story section is short and exact: lists and quoted lines, not essays. SEDFP still holds: each line says what and
-why in plain words. The section has these eight parts, as `###` headings with these names, in this order:
-1. **Parts and flows**: a line `- Parts: <part ids of architecture.json, comma-separated>` and a line
-   `- Flows: <F- ids>`, then one or two sentences on what each part does for this story.
-2. **Rests on**: every accepted decision that binds the story, quoted with its id (`ADR-043: "Only approved contacts
-   are embedded ... into contact_embedding vector(1536) ..."`), the constraints of the architecture questionnaire it
-   rests on (their ids), and the binding versions from .elixa/stack.json it depends on. Cite every ADR the
-   `--brief` lists; one that does not apply is still cited, with one line on why. Never cite a superseded or rejected
-   ADR here.
-3. **Operations and tables**: a line `- Operations: <operationIds from docs/deliverables/api/, or a part's operation
-   from architecture.json>` and a line `- Tables: <tables of schema.sql>`; for each, what this story does with it
-   (calls, reads, writes) in a few words. Only names that exist; a missing one is an open question.
-4. **Risks and threats**: the RK- and TM- ids this story carries and the mitigation the code must hold for each, one
-   line each; the NFR- criteria it must meet. "None" when there is none, with why.
-5. **Layers**: a line `- Layers: <section 13 layer ids>` and how the story uses each (for example: ai-gateway
-   `embed` for the query; audit `record` in the same transaction). It never writes its own version of one.
-6. **Where it goes in the code**: the module, package or folder, by the architecture's structure (its parts and
-   package rules, the stack), the prototype screen it starts from, and the new pieces by kind (a handler, a
-   repository, a migration, a screen). Do not invent file names the architecture does not give; name the place.
-7. **How it is tested**: each acceptance criterion (by its number or its WHEN/THEN text) with the test that proves
-   it (the acceptance case id from acceptance-tests.md, and the kind: unit, API, screen, eval with its pass mark),
-   and the fake used for any outside service.
-8. **Open questions**: what the documents do not settle, each with your recommendation and whether it blocks the
-   story. "None" when there is none.
+why in plain words. Parts are `###` headings with these names, in this order.
+
+**A plain story** (no complex kind, below): about 1,000 characters, never over 2,500. Four parts:
+1. **Where it goes**: the lines `- Parts: <part ids of architecture.json>`, `- Operations: <operationIds from
+   docs/deliverables/api/, or a part's operation>`, `- Tables: <tables of schema.sql>`, `- Layers: <section 13 layer
+   ids>`, `- Rests on: <only the accepted ADRs that bind it, by id>`, then one line on the call order (screen →
+   operation → table) and the place in the code (module or folder by the architecture's structure; never invented
+   file names). Only names that exist; a missing one is an open question.
+2. **Touches existing code**: `none (new code only)`, or for each existing function, endpoint, table, event or
+   setting the story changes: who uses it (each caller, by file and name), what each relies on (a field, a status
+   code, an order, a value), and the unit test that keeps that promise. A use you found by searching, not through
+   the graph, says so. The builder keeps these contracts and a unit test asserts each one; this is what lets the
+   sprint run without a full regression.
+3. **How it is tested**: each acceptance criterion (by number) with its level: `unit` (logic, a rule, a contract of
+   part 2) or `integration` (through the API or the screen, written by the blind tester at the sprint end), and the
+   fake for any outside service.
+4. **Open questions**: what the documents do not settle, each with your recommendation and whether it blocks the
+   story. `none` when there is none.
+
+**A story of a complex feature** (up to about 4,000 characters, never over 6,000): the four parts above, plus
+5. **Rests on**: every accepted decision that binds the story, quoted with its id (`ADR-043: "Only approved contacts
+   are embedded ... into contact_embedding vector(1536) ..."`), the questionnaire constraints it rests on, and the
+   binding versions from .elixa/stack.json. Cite every ADR the `--brief` lists; one that does not apply is cited with
+   one line on why. Never a superseded or rejected ADR.
+6. **Flow**: this story's steps of its feature's call order (FD- id and the step numbers), and what it takes from the
+   feature design.
+7. **Threats** (only when the feature is of kind `security`): each threat this story must stop (a trust boundary, a
+   permission, personal data, a secret), and the check in the code that stops it. Other stories have no threat part:
+   the end review's scan finds what remains.
 A line with nothing on it says `none` (`- Tables: none`), never left out: the check reads a missing line as a part
-not thought about. A story of a complex feature names its feature design (FD- id) in part 1 and keeps the shared
-detail there: the story section says what this story takes from it.
+not thought about.
 
 ## B. The feature design (complex features only; at most about 6,000 characters; split a bigger feature in two)
 
@@ -99,9 +110,11 @@ gap the review will raise.
 6. **The layers it uses**: which cross-cutting layers of section 13 (by id) and how. It never writes its own version
    of one.
 7. **Money and security points** (when those kinds apply): the rounding rule and where it is applied; the grant
-   checked and where; the threats (TM- ids) this design carries.
-8. **How it is tested**: the acceptance criteria it serves, the tests a developer writes first (a fake for the
-   outside service; a measured set for AI, with its pass mark), and what is out of scope.
+   checked and where; the threats it must stop (a trust boundary, a permission, personal data, a secret) and the
+   check that stops each, within the architecture's security pattern.
+8. **How it is tested**: the acceptance criteria it serves, the unit tests a developer writes first (a fake for the
+   outside service; a measured set for AI, with its pass mark), what the sprint's integration tests cover, and what
+   is out of scope.
 9. **Open questions**: what only a person can answer, each with your recommendation; a row waits on a blocking one.
 
 ## index.json
@@ -110,8 +123,16 @@ gap the review will raise.
               "epic": "EP-04", "feature": "FD-02"}],
  "designs": [{"id": "FD-02", "title": "...", "kinds": ["ai", "background"], "stories": ["DR-013"],
               "file": "docs/deliverables/feature-designs/FD-02-smart-search.md", "supplied": false}],
- "notComplex": [{"story": "DR-014", "why": "reads the directory with an existing grant; no outside call"}]}
+ "notComplex": [{"story": "DR-014", "why": "reads the directory with an existing grant; no outside call"}],
+ "keyFlows": [{"id": "KF-1", "name": "A new member signs up and makes a first entry",
+               "stories": ["DR-001", "DR-004", "DR-008"],
+               "steps": ["sign up", "sign in", "open the journal", "save an entry", "see it in the list"]}]}
 ```
+`keyFlows` is the key-flow list: the 3 to 5 journeys across features that the app exists for, each in the words of
+the person who walks it, with the stories it passes through and its steps (a person's actions and what they see).
+It is the one definition of "the app works": the blind tester writes one smoke test per key flow in
+`tests/acceptance/regression/`, run at every sprint end and at each increment's start. Keep the ids stable; change a
+flow only when the requirements change it.
 Paths are relative to the planning folder. `stories` has one entry for every story of the register (`feature` is the
 FD- id, or null). `notComplex` lists every story that looks complex at first sight but is not, with why. When no
 feature is complex, `designs` is `[]`: the builder reads an empty list as a decision, and a missing file as no
@@ -127,7 +148,10 @@ marked "Resolved <date>: <why>", and leaves `stories`.
    operation, table or layer that does not exist). Read each WARN and fix it or say why it stands.
 2. `cd {{ROOT}} && python3 {{SCRIPTS}}/diagram_check.py docs/deliverables/feature-designs/` when a design has a
    diagram.
-3. Every story of a complex kind is in a feature design or in `notComplex`; every layer named is in section 13.
+3. Every story of a complex kind is in a feature design or in `notComplex`; every layer named is in section 13;
+   every story that changes existing code has its users and contracts in "Touches existing code"; `keyFlows` holds
+   3 to 5 journeys.
 
-Return: the story designs (files, stories per file), the feature designs (id, title, kinds, stories), the stories
-judged not complex, the open questions, and the last line of design_check.py.
+Return: the story designs (files, stories per file, plain and complex), the feature designs (id, title, kinds,
+stories), the stories judged not complex, the key flows, the existing code touched (stories and contracts), the open
+questions, and the last line of design_check.py.

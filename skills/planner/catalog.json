@@ -281,12 +281,13 @@
     "Client",
     "QA"
    ],
-   "default": true,
+   "default": false,
    "phase": "analysis",
    "shortTitle": "Process flows",
    "reads": [],
    "build": "context",
-   "buildUse": "background for understanding the order of the work; never a source of rules"
+   "buildUse": "background for understanding the order of the work; never a source of rules",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; a feature's flow is in its feature design; the 3 to 5 journeys across features are the key-flow list of the design index"
   },
   {
    "id": "requirements-validation",
@@ -404,12 +405,13 @@
     "Architect",
     "Designer"
    ],
-   "default": true,
+   "default": false,
    "phase": "analysis",
    "shortTitle": "NFR and persona gaps",
    "reads": [],
    "build": "binding",
-   "buildUse": "who may do what and what is refused (permission rules)"
+   "buildUse": "who may do what and what is refused (permission rules)",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; who may do what is a section of the requirements (stories-from-documents); the non-functional gaps are the NFR baseline's"
   },
   {
    "id": "nfr-baseline",
@@ -423,9 +425,7 @@
     "arch-constraints",
     "scope-documents"
    ],
-   "after": [
-    "nfr-persona-check"
-   ],
+   "after": [],
    "review": "deliverable:nfr-baseline",
    "outputs": [
     "docs/deliverables/nfr-baseline.md",
@@ -464,12 +464,13 @@
     "Designer",
     "BA"
    ],
-   "default": true,
+   "default": false,
    "phase": "analysis",
    "shortTitle": "Heuristic review",
    "reads": [],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the usability check is part of the prototype"
   },
   {
    "id": "architecture-generate",
@@ -484,7 +485,6 @@
     "requirements-intake",
     "stories-from-documents",
     "nfr-baseline",
-    "nfr-persona-check",
     "prototype-generate"
    ],
    "review": "architecture-generated",
@@ -576,14 +576,15 @@
     "Data modeler",
     "Architect"
    ],
-   "default": true,
+   "default": false,
    "phase": "analysis",
    "shortTitle": "Data model review",
    "reads": [
     "arch-constraints"
    ],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the data model carries its own check"
   },
   {
    "id": "architecture-review",
@@ -600,8 +601,6 @@
     "scope-documents"
    ],
    "after": [
-    "data-model-review",
-    "nfr-persona-check",
     "nfr-baseline",
     "architecture-generate"
    ],
@@ -612,14 +611,15 @@
    "readers": [
     "Architect"
    ],
-   "default": true,
+   "default": false,
    "phase": "architecture",
    "shortTitle": "Architecture review",
    "reads": [
     "architecture"
    ],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the architecture has one review, its own, when written or changed"
   },
   {
    "id": "prototype-generate",
@@ -632,7 +632,6 @@
    "needsAny": [],
    "after": [
     "requirements-intake",
-    "nfr-persona-check",
     "nfr-baseline",
     "stories-from-documents",
     "user-personas"
@@ -670,9 +669,7 @@
    ],
    "needsAny": [],
    "after": [
-    "heuristic-review",
-    "req-coverage",
-    "nfr-persona-check"
+    "req-coverage"
    ],
    "review": "deliverable:design-spec",
    "outputs": [
@@ -681,12 +678,13 @@
    "readers": [
     "Designer"
    ],
-   "default": true,
+   "default": false,
    "phase": "design",
    "shortTitle": "Design spec for gaps",
    "reads": [],
    "build": "binding",
-   "buildUse": "the design entries (DS-) for the screens and flows the slice builds"
+   "buildUse": "the design entries (DS-) for the screens and flows the slice builds",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the screens and their states (empty, error, permission denied) are in the prototype"
   },
   {
    "id": "test-strategy",
@@ -701,8 +699,6 @@
    ],
    "after": [
     "nfr-baseline",
-    "risks",
-    "threat-model",
     "user-personas"
    ],
    "review": "deliverable:test-strategy",
@@ -714,12 +710,13 @@
     "BA",
     "Client"
    ],
-   "default": true,
+   "default": false,
    "phase": "planning",
    "shortTitle": "Test strategy",
    "reads": [],
    "build": "context",
-   "buildUse": "how the project is tested and what Elixa hands over; the acceptance cases bind, not this"
+   "buildUse": "how the project is tested and what Elixa hands over; the acceptance cases bind, not this",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the test strategy is a section of the architecture"
   },
   {
    "id": "acceptance-tests",
@@ -734,11 +731,9 @@
    ],
    "after": [
     "requirements-intake",
-    "nfr-persona-check",
     "req-coverage",
     "nfr-baseline",
-    "user-personas",
-    "test-strategy"
+    "user-personas"
    ],
    "review": "deliverable:acceptance-tests",
    "outputs": [
@@ -749,12 +744,13 @@
     "BA",
     "QA"
    ],
-   "default": true,
+   "default": false,
    "phase": "planning",
    "shortTitle": "Acceptance tests",
    "reads": [],
    "build": "binding",
-   "buildUse": "the acceptance cases (AT-) of the slice's stories"
+   "buildUse": "the acceptance cases (AT-) of the slice's stories",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the blind tester writes the real tests from the criteria; Elixa proposes a case per criterion"
   },
   {
    "id": "api-contracts",
@@ -770,8 +766,6 @@
     "scope-documents"
    ],
    "after": [
-    "architecture-review",
-    "data-model-review",
     "architecture-generate"
    ],
    "review": "deliverable:api-contracts",
@@ -792,6 +786,39 @@
    "buildUse": "the operations, statuses, codes and fields the slice implements"
   },
   {
+   "id": "architecture-deck",
+   "title": "Architecture deck (the outline the kit draws as PowerPoint)",
+   "prompt": "architecture-deck.md",
+   "needs": [
+    "requirements-stories"
+   ],
+   "needsAny": [
+    "architecture",
+    "arch-constraints"
+   ],
+   "after": [
+    "architecture-generate",
+    "data-model-generate",
+    "api-contracts"
+   ],
+   "review": "deliverable:architecture-deck",
+   "outputs": [
+    "docs/deliverables/architecture-deck.json"
+   ],
+   "readers": [
+    "Architect",
+    "Client"
+   ],
+   "default": true,
+   "phase": "architecture",
+   "shortTitle": "Architecture deck",
+   "reads": [
+    "architecture"
+   ],
+   "build": "none",
+   "purpose": "The architecture in 5 to 10 slides for the customer (scope, constraints, the diagram, sign-in, scale, extension, deployment, risks, status), made once the architecture is approved; /planner kit draws it as PowerPoint. Replaces the architecture overview (2026-12-08, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3)."
+  },
+  {
    "id": "threat-model",
    "title": "Threat model and security review",
    "purpose": "STRIDE over every flow and trust boundary, mapped to the security and permission stories.",
@@ -802,8 +829,6 @@
     "arch-constraints"
    ],
    "after": [
-    "architecture-review",
-    "nfr-persona-check",
     "api-contracts",
     "nfr-baseline",
     "architecture-generate"
@@ -815,14 +840,15 @@
    "readers": [
     "Architect"
    ],
-   "default": true,
+   "default": false,
    "phase": "architecture",
    "shortTitle": "Threat model",
    "reads": [
     "architecture"
    ],
    "build": "binding",
-   "buildUse": "the threats (TM-) and mitigations the slice's code must carry"
+   "buildUse": "the threats (TM-) and mitigations the slice's code must carry",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the security pattern is in the architecture; feature threats come from the end review's scan and the security stories' designs"
   },
   {
    "id": "feature-designs",
@@ -838,12 +864,8 @@
    ],
    "after": [
     "architecture-generate",
-    "architecture-review",
     "data-model-generate",
     "api-contracts",
-    "threat-model",
-    "risks",
-    "acceptance-tests",
     "delivery-plan"
    ],
    "review": "deliverable:feature-designs",
@@ -881,12 +903,9 @@
    "after": [
     "requirements-validation",
     "req-coverage",
-    "nfr-persona-check",
-    "data-model-review",
-    "architecture-review",
     "stories-from-documents"
    ],
-   "review": "trace",
+   "review": null,
    "outputs": [
     "docs/analysis/traceability-and-gaps.md",
     "docs/requirements/register.json"
@@ -902,7 +921,8 @@
    "shortTitle": "Traceability and gaps",
    "reads": [],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "generated": "2026-12-08 lean build: generated from the reviewed documents, no review loop; its own script checks it"
   },
   {
    "id": "risks",
@@ -915,10 +935,7 @@
     "arch-constraints"
    ],
    "after": [
-    "architecture-review",
-    "data-model-review",
     "traceability-register",
-    "threat-model",
     "architecture-generate"
    ],
    "review": "deliverable:risks",
@@ -929,14 +946,15 @@
     "Architect",
     "BA"
    ],
-   "default": true,
+   "default": false,
    "phase": "architecture",
    "shortTitle": "Risks",
    "reads": [
     "architecture"
    ],
    "build": "context",
-   "buildUse": "risks whose mitigation the code must carry (cite RK- like a threat)"
+   "buildUse": "risks whose mitigation the code must carry (cite RK- like a threat)",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the main risks are a section of the architecture and of the deck"
   },
   {
    "id": "delivery-plan",
@@ -951,10 +969,9 @@
    ],
    "after": [
     "traceability-register",
-    "api-contracts",
-    "risks"
+    "api-contracts"
    ],
-   "review": "deliverable:delivery-plan",
+   "review": null,
    "outputs": [
     "docs/deliverables/delivery-plan.md",
     "docs/deliverables/story-order.json"
@@ -968,7 +985,8 @@
    "shortTitle": "Delivery plan",
    "reads": [],
    "build": "binding",
-   "buildUse": "the slice: its stories, what it proves, needs, done-when, who may do what"
+   "buildUse": "the slice: its stories, what it proves, needs, done-when, who may do what",
+   "generated": "2026-12-08 lean build: generated from the reviewed documents, no review loop; its own script checks it"
   },
   {
    "id": "architecture-overview",
@@ -982,13 +1000,9 @@
    ],
    "after": [
     "delivery-plan",
-    "risks",
-    "threat-model",
     "nfr-baseline",
     "traceability-register",
-    "architecture-review",
     "architecture-generate",
-    "acceptance-tests",
     "feature-designs"
    ],
    "review": "deliverable:architecture-overview",
@@ -1001,14 +1015,15 @@
     "BA",
     "Client"
    ],
-   "default": true,
+   "default": false,
    "phase": "planning",
    "shortTitle": "Architecture overview",
    "reads": [
     "architecture"
    ],
    "build": "context",
-   "buildUse": "orientation only: which parts, decisions, risks and build steps serve a story; the documents it cites bind, the overview does not"
+   "buildUse": "orientation only: which parts, decisions, risks and build steps serve a story; the documents it cites bind, the overview does not",
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the architecture deck (the kit's pptx), made after the architecture is approved"
   },
   {
    "id": "report-architect",
@@ -1021,10 +1036,7 @@
     "arch-constraints"
    ],
    "after": [
-    "architecture-review",
     "api-contracts",
-    "threat-model",
-    "risks",
     "nfr-baseline",
     "architecture-generate"
    ],
@@ -1043,7 +1055,8 @@
    ],
    "build": "context",
    "buildUse": "background for understanding; never a source of rules",
-   "onDemand": true
+   "onDemand": true,
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the role reports rearranged decisions made elsewhere"
   },
   {
    "id": "report-ba",
@@ -1058,8 +1071,7 @@
    ],
    "after": [
     "traceability-register",
-    "delivery-plan",
-    "acceptance-tests"
+    "delivery-plan"
    ],
    "review": "report:ba",
    "outputs": [
@@ -1074,7 +1086,8 @@
    "reads": [],
    "build": "context",
    "buildUse": "background for understanding; never a source of rules",
-   "onDemand": true
+   "onDemand": true,
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the role reports rearranged decisions made elsewhere"
   },
   {
    "id": "report-designer",
@@ -1086,8 +1099,6 @@
    ],
    "needsAny": [],
    "after": [
-    "heuristic-review",
-    "design-spec",
     "traceability-register",
     "prototype-generate"
    ],
@@ -1104,7 +1115,8 @@
    "reads": [],
    "build": "context",
    "buildUse": "background for understanding; never a source of rules",
-   "onDemand": true
+   "onDemand": true,
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the role reports rearranged decisions made elsewhere"
   },
   {
    "id": "report-data-modeler",
@@ -1116,7 +1128,6 @@
    ],
    "needsAny": [],
    "after": [
-    "data-model-review",
     "traceability-register",
     "api-contracts"
    ],
@@ -1135,7 +1146,8 @@
    ],
    "build": "context",
    "buildUse": "background for understanding; never a source of rules",
-   "onDemand": true
+   "onDemand": true,
+   "retired": "2026-12-08 (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): not made by default; the role reports rearranged decisions made elsewhere"
   },
   {
    "id": "demo-script",
@@ -1148,10 +1160,9 @@
    "needsAny": [],
    "after": [
     "traceability-register",
-    "heuristic-review",
     "prototype-generate"
    ],
-   "review": "deliverable:demo-script",
+   "review": null,
    "outputs": [
     "docs/deliverables/demo-script.md"
    ],
@@ -1164,7 +1175,8 @@
    "shortTitle": "Client demo script",
    "reads": [],
    "build": "context",
-   "buildUse": "background for understanding; never a source of rules"
+   "buildUse": "background for understanding; never a source of rules",
+   "generated": "2026-12-08 lean build: generated from the reviewed documents, no review loop; its own script checks it"
   },
   {
    "id": "register",
@@ -1261,16 +1273,14 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run. 2026-12-05 (the BA flow, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md): stage 1 also makes the process flows (one per Feature of the FRD); the foundation makes the test strategy after the risks.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run. 2026-12-05 (the BA flow, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md): stage 1 also makes the process flows (one per Feature of the FRD); the foundation makes the test strategy after the risks. 2026-12-08 (lean build, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): fifteen deliverables are no longer made by default (each says where its content went in `retired`); the register, the traceability, the delivery plan and the demo script are generated without a review loop.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
    "stories-from-documents",
-   "process-flows",
    "requirements-validation",
    "prototype-stories",
    "req-coverage",
-   "nfr-persona-check",
    "nfr-baseline",
    "prototype-generate",
    "traceability-register",
@@ -1279,15 +1289,10 @@
   "foundation": [
    "architecture-generate",
    "data-model-generate",
-   "data-model-review",
-   "architecture-review",
    "api-contracts",
-   "threat-model",
-   "risks",
-   "test-strategy",
+   "architecture-deck",
    "delivery-plan",
    "feature-designs",
-   "design-spec",
    "pack"
   ],
   "setup": [

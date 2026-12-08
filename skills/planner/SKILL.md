@@ -1,6 +1,6 @@
 ---
 name: planner
-description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which of 32 SDLC deliverables can be made and stops for approval in Elixa, then makes the approved ones, each through a review, fix, review-again loop. Use for "/planner init", "/planner plan", "/planner run", "/planner refs", "/planner status", "/planner review <target>" or "/planner kit" (Word, Excel and architecture-deck copies for customers) in a project folder.
+description: AI SDLC Planner for an Elixa project. Takes stock of a project's inputs (stories, customer Excel, data model, architecture constraints, design docs, Figma, prototype), plans which SDLC deliverables can be made (a lean set by default: the requirements, the foundation, the designs; Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md) and stops for approval in Elixa, then makes the approved ones, the real work through a review, fix, review-again loop and the generated ones checked by their scripts. Use for "/planner init", "/planner plan", "/planner run", "/planner refs", "/planner status", "/planner review <target>" or "/planner kit" (Word, Excel and architecture-deck copies for customers) in a project folder.
 ---
 
 # /planner — the AI SDLC Planner
@@ -19,7 +19,7 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 
 | File | What it is |
 |---|---|
-| `catalog.json` | the 13 input types, 8 phases and 32 deliverables |
+| `catalog.json` | the input types, phases and deliverables (15 retired on 2026-12-08: each says where its content went) |
 | `CONTRACT.md` | the JSON shapes of the run files (request, inputs, plan, progress, run) |
 | `planner.js` | the workflow: `mode` plan, run or review |
 | `prompts/` | one prompt per stage, plus `_shared.md`, `review.md` (the full review, round 1), `fix-check.md` (rounds 2 and 3), `fix.md`, `review-targets.md` |
@@ -347,14 +347,10 @@ command: `elixa_run.py start planner "/planner refs"` first and `elixa_run.py fi
 The deliverable kit: Office copies of the planning documents for customers (Markdown and JSON stay the source that
 Elixa, the builder and the planner read; the copies are made fresh each time and never edited, a customer's change
 comes back as feedback and changes the source).
-1. **The architecture deck outline.** When `docs/deliverables/architecture-deck.json` is missing or older than the
-   documents it names, the Architect writes it: 5 to 10 slides, in plain words (SEDFP), covering a brief scope and
-   size, the constraints used, the architecture diagram, login and access, scalability and performance, extensibility,
-   deployment and operations, the main risks with how each is handled, and status and next steps. Every fact comes
-   from the planning documents (architecture, architecture-overview.md, scope, personas, NFR baseline, risks, threat
-   model, delivery plan, decisions) and every slide names its sources; nothing new is designed in the deck. The shape
-   (slide kinds title, points, diagram with nodes, groups and edges, table) is in the header of
-   `scripts/office_kit.py`. It is reviewed like any document (comprehension, zoom-out and design lenses).
+1. **The architecture deck outline** is the foundation deliverable `architecture-deck` (prompts/architecture-deck.md),
+   made and reviewed once the architecture is approved; the kit only draws it. When
+   `docs/deliverables/architecture-deck.json` is missing, the kit says so on its error output and makes no deck: say
+   it in the report (plan the deliverable at the next run), never write the outline here.
 2. **Brand.** `.elixa/kit.json` (product, client, vendor, brand colours, a PNG logo, confidentiality line); ask the
    person once when it is missing, else the script uses neutral defaults.
 3. **Make it:** `cd <project> && python3 SKILL_DIR/scripts/office_kit.py` → `docs/kit/<date>/` (word/, excel/,

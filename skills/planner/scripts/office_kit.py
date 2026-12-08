@@ -839,6 +839,10 @@ def main() -> int:
         dst = out / f"{name(brand.product)}-Architecture.pptx"
         slides = render_deck(json.loads(spec_path.read_text()), dst, brand, a.date)
         made["deck"].append(dst.name); index.append((dst.name, "docs/deliverables/architecture-deck.json"))
+    else:
+        # until 2026-12-08 a missing outline left the deck out without a word (Study Anchors: two kits, no deck)
+        print("no docs/deliverables/architecture-deck.json: the kit has no architecture deck (the planner's "
+              "architecture-deck deliverable makes it once the architecture is approved)", file=sys.stderr)
 
     for d in ("data-model-generated", "data-model"):
         dm = root / d

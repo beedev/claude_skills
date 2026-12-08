@@ -117,11 +117,23 @@ A statement that should be a story and is not, or a story that is really machine
 return.
 Start requirements-documents.md with the line "Written by: BA (team v<version>) · Reviewed by: BA (peer), QA".
 
+## 3a. Who may do what (the permission rules, in this document since 2026-12-08)
+Requirement documents usually describe features and leave out who may not use them. Since the lean build (Elixa
+docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3) this check is part of the requirements, not a separate
+document: for each persona of docs/planning/user-personas.md and each capability the stories give, say who may do
+it, at which scope (their own, their team's, a site, a customer), and what is refused. Segregation of duties (an
+author never approves their own work) and the visibility of what is not yet published are always checked. A missing
+"must not" is a criterion added to the story, marked "(assumed)", or a question when the documents give no hint. The
+architecture's security pattern enforces this table and the feature designs cite it, so it is binding.
+Write it as the section "Who may do what" of requirements-documents.md: one table (persona, capability, scope,
+allowed or refused, source or "assumed"), and in the JSON as `permissions: [{persona, capability, scope, allowed,
+source, stories}]`.
+
 ## 4. The readable view
 docs/analysis/requirements-documents.md: grouped by Epic, then Feature (each heading with its key, name and the
 document section it comes from, or "proposed by the BA"), with counts by priority, the stories written out (story,
-criteria with assumed ones marked "(assumed)", source, questions), then "Questions for the customer" (each once, with
-the stories it affects), then "Changes since the last run".
+criteria with assumed ones marked "(assumed)", source, questions), then "Who may do what" (section 3a), then
+"Questions for the customer" (each once, with the stories it affects), then "Changes since the last run".
 
 Return: documents read (with images looked at), stories by priority (functional, non-functional), assumed criteria,
 questions (blocking / not), coverage counts, conflicts between the documents, and any problem.

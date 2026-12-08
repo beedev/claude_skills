@@ -12,7 +12,7 @@ Placeholders such as {{DATE}}, {{SNAPSHOT}}, {{PREV}} and {{REPORTS}} are filled
 
 **Markers in the prototype.** `data-figma-truncated` = text cut off in our copy of Figma; `data-figma-unverified` = a label we inferred; `data-closure` = a deliberate fix of a Figma design or flow error, with its reason; `gap-link` = a link Figma does not have. Don't report these as design flaws.
 
-**Non-functional areas and persona permissions are always checked** (lessons of 2026-11-13 and 2026-11-14): the requirement stories must cover the non-functional areas (security, performance, availability, accessibility, browsers, audit, operations, compliance) and say, for each persona, who may do what, at which scope (banner, country, site, channel), and what is refused. Where they don't, it is a GAP (docs/analysis/nfr-persona-gaps.md), with a proposed story for the BA, not a separate requirement set.
+**Non-functional areas and persona permissions are always checked** (lessons of 2026-11-13 and 2026-11-14): the requirement stories must cover the non-functional areas (security, performance, availability, accessibility, browsers, audit, operations, compliance) and say, for each persona, who may do what, at which scope (banner, country, site, channel), and what is refused. Where they don't, it is a GAP: a criterion marked "(assumed)" or a question, in the requirements' "Who may do what" section and the NFR baseline (since 2026-12-08 there is no separate gaps document).
 
 **Change log.** Append a short entry for what you changed to docs/changes/CHANGES-{{DATE}}.md (create it if missing; one file per day, append only).
 

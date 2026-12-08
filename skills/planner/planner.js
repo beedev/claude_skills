@@ -209,7 +209,7 @@ function egmLenses(target) {
   if (target === 'architecture-generated') return ['design', 'zoom-out', 'implementation-readiness']
   if (target === 'planner') return ['zoom-out', 'implementation-readiness']
   // a presentation for people who were not in the room: the naive reader, the simplicity lens, the design critic
-  if (target === 'deliverable:architecture-overview') return ['comprehension', 'zoom-out', 'design']
+  if (target === 'deliverable:architecture-overview' || target === 'deliverable:architecture-deck') return ['comprehension', 'zoom-out', 'design']
   if (/architecture-review|api-contracts|threat-model|feature-designs|risks|report:architect/.test(target)) return ['design', 'zoom-out', 'implementation-readiness']
   if (/delivery-plan|acceptance-tests|design-spec|nfr-baseline|demo-script/.test(target)) return ['implementation-readiness', 'comprehension', 'zoom-out']
   return ['comprehension', 'structural', 'style']
