@@ -941,7 +941,7 @@
   {
    "id": "delivery-plan",
    "title": "Delivery plan",
-   "purpose": "Epics, MVP slices in build order, dependencies, rough sizes and risks, ready to turn into sprints.",
+   "purpose": "Epics, the stories' build order with their dependencies, and the sprints packed from it by scripts/pack_sprints.py (up to the sprint size set in Elixa).",
    "prompt": "delivery-plan.md",
    "needs": [],
    "needsAny": [
@@ -956,7 +956,8 @@
    ],
    "review": "deliverable:delivery-plan",
    "outputs": [
-    "docs/deliverables/delivery-plan.md"
+    "docs/deliverables/delivery-plan.md",
+    "docs/deliverables/story-order.json"
    ],
    "readers": [
     "BA",
