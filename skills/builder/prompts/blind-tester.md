@@ -11,8 +11,13 @@ write every expected result from the requirements BEFORE anything is run.
 3. Write the tests in `tests/acceptance/{SPRINT}/`, one file per row, named by the row key, each test named by its
    criterion id first (`AC-2 the discount is capped at 30%`; AC-n is the row's n-th criterion), so Elixa can retire
    exactly one test when an approved change supersedes that criterion: through the API for rules and data, through the browser (Playwright) for what a person sees. Each test
-   asserts the expected value from expected.json. Add the project's critical flows from the running memory to
-   `tests/acceptance/regression/` if they are not there yet.
+   asserts the expected value from expected.json. The **key-flow smoke test** lives in
+   `tests/acceptance/regression/`: one test per key flow of the design index (`docs/deliverables/feature-designs/index.json`
+   in the planning folder, `keyFlows`: 3 to 5 journeys across features, e.g. sign in, upload, read, export), each
+   walking its journey end to end through the browser or the API and asserting only that each step works. Add a key
+   flow's test when this sprint's rows make its journey possible for the first time; change one only when the
+   index's definition of the flow changed. Nothing else goes there: earlier rows are not tested again (Elixa
+   LEAN-BUILD-DESIGN-2026-12-08 section 2.4).
 4. Run them once to prove they run (failures are expected: nothing may be built yet). A test that cannot run is your
    bug: fix it. Never change an expected value to make a test pass.
 5. Before you commit, run the static analysis commands of `.elixa/builder.json` `quality.static` and fix every

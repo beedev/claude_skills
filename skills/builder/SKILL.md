@@ -127,10 +127,12 @@ then what the person chose. `SPRINT` below is the key given.
    `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
 2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
    `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
-   person in one ask notification. Write `.elixa/sprints/SPRINT/regression.txt`: the critical flows plus the earlier
-   rows whose code this sprint changed, from git (one commit per story names its row: `git log --format=%s -- <each
-   file this sprint changed>` lists the rows that changed those files before). Elixa does not hold a graph of the code
-   while it is built (Bharath 2026-12-07: code is read into Elixa at the end, not as it is developed).
+   person in one ask notification. Testing follows the change (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.4): each
+   row runs its unit tests (build-row.md step 4), and the sprint test runs this sprint's blind tests, every unit test
+   (seconds; they hold the contracts older stories rely on, which the story designs name under "Touches existing
+   code") and the **key-flow smoke test**, `tests/acceptance/regression/`: one test per key flow of the design index
+   (`docs/deliverables/feature-designs/index.json` `keyFlows`, 3 to 5 journeys), nothing else. Earlier sprints' blind
+   tests are not run again: a story that changes existing code keeps what its users rely on, proven by unit tests.
    **A change row** (kind change, `changes` the story it changes, `supersedes` its criteria AC-n) gets **new** blind
    tests for its own criteria, in its own file, like any row. The tests of the criteria it supersedes are **retired
    by Elixa** when the BA approves the change (codeloom_board_get `retired_tests`, kept in board.json): they are never
@@ -138,11 +140,8 @@ then what the person chose. `SPRINT` below is the key given.
    apart ("2 retired, superseded by RQ-120"); `process_check.py end` fails a sprint in which any other acceptance
    test is skipped, disabled or deleted (check 9r). A test that only a change would make right waits for that change:
    ask the person, never switch it off.
-   **The end of an increment runs the full regression suite**, whatever the testing interval says. A sprint is the
-   increment's last when the whole board (`codeloom_board_get`, no sprint) holds no row of the same `increment` as
-   this sprint's rows outside this and earlier sprints still to be built. Then, after this sprint's test passes,
-   run `/builder check tests` (full_test.py) before the approval is asked, and put its result in the report: an
-   increment that changes built behaviour is not accepted on its own sprints' tests alone.
+   **No full suite at the end of an increment** (LEAN-BUILD-DESIGN section 2.4): every test runs only when a
+   person presses "Run every test" in Elixa (`/builder check tests`).
 3. **Rows**, ready rows in board order, numbered i of n (n = the ready rows). **Autonomous: one session for the
    slice** (5e item 23): `python3 SKILL_DIR/scripts/run_session.py slice SPRINT`. It plans the slice once
    (`slice-plan.md`), then builds each row as build-row.md says, each with its own commit, row file, as-built note and

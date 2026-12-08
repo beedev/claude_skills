@@ -25,8 +25,12 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    - Tables, API types and stubs come from the planner's `schema.sql` and OpenAPI files; never retype them.
    - Not sure of a library API? Look it up with Context7 at the version in the planning folder's `.elixa/stack.json`.
    - Document the code as `{SKILL_DIR}/prompts/doc-standard.md` says.
-4. Quick check: run only the test that covers this row, against the stack that is already running (seconds). Do
-   not rebuild the stack, do not run the whole suite. Fix until it passes.
+4. Unit tests: write and run this row's unit tests (seconds; the stack is not needed). When the story design has
+   "Touches existing code", also write a unit test for each contract it names (what an older story relies on, e.g.
+   "is_shareable() still returns false for licensed material") and keep it passing: that is how a change to shared
+   code proves it broke nothing, instead of running earlier stories' slow tests. Do not run the blind tests or the
+   whole suite: the sprint test runs them once for the sprint (Elixa LEAN-BUILD-DESIGN-2026-12-08 section 2.4). Fix
+   until they pass.
 5. Commit: `git add` the files you changed, `git commit -m "{KEY}: <title>"`.
 6. Write `.elixa/rows/{KEY}.json` = {"key", "status", "evidence": [{"kind", "ref", "note"}], "quickCheck":
    {"command", "exit"}, "commit", "reason", "asBuilt"} and send the same to `codeloom_board_update` (status,
@@ -59,6 +63,6 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    the requirement or contract says instead, and your recommendation (change the test, or change the requirement).
    Stop there. A person decides, and only a person (or the blind tester) changes the test.
 
-Before you end, check: the row's test ran and passed (or the row is parked/failed with a reason) · a screen matches
+Before you end, check: the row's unit tests (and the named contracts' tests) ran and passed (or the row is parked/failed with a reason) · a screen matches
 its prototype screen · no layer was rewritten or gone around · built to the story design, departures written ·
 committed · row file with its as-built note written · board updated.
