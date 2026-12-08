@@ -28,6 +28,10 @@ write every expected result from the requirements BEFORE anything is run.
    `.elixa/sprints/{SPRINT}/blind.json`, and that record, not the "(blind)" in the message, is what proves they are
    yours. Do not write blind.json yourself.
 
+A row titled "Key flow changed by people: <flow>" (people changed a key flow on purpose; Elixa set its smoke test
+aside) is tested by rewriting that flow's test in `tests/acceptance/regression/` from the row's criteria, and by
+removing its names from `.elixa/smoke-stale.json`; it gets no file of its own.
+
 A change row (kind change) is tested like any row, from its own criteria, in its own file. Never touch the tests of
 the story it changes: Elixa retires the superseded ones (`retired_tests`), and the sprint test skips them.
 
