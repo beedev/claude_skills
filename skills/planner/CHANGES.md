@@ -1,5 +1,22 @@
 # planner skill: changes
 
+## 2026-12-09: the prototype review's blind walk is blind by construction
+- Why: the review was told to walk the scenarios "before reading DESIGN-BRIEF.md"; it read the brief first and re-ran
+  the generator's own walk, so the walk checked the design against itself. Bharath approved making it truly blind.
+- `planner.js`: `blindWalk(round, phaseTitle)` is one more reviewer in `reviewLoop` for `prototype-generated`. A pack
+  agent runs `scripts/blind_walk_pack.py`, which copies only the prototype's own files plus PERSONAS.md and
+  SCENARIOS.md into a folder outside the project; the walker (`prompts/blind-walk.md`) is told only that folder.
+  Its issues are keyed `blind-walk:`.
+- `scripts/proto_walk.py` (new): `look` and `shot` with `--do` actions (click, type, press, choose, scroll) in
+  Playwright's Chromium, over a local address. A blank (one-colour) picture is a FAIL; a screen that scrolls itself
+  is pictured again with `?noscroll`. Found on Study Anchors: the reader draws nothing from file://, and three of
+  the generator's own screenshots were blank without anyone noticing.
+- `prompts/review-targets.md`: check A now belongs to the walker; check D pictures with `proto_walk.py shot`.
+- `prompts/prototype-generate.md`: each screen carries `data-screen="<name>"` (the review service files feedback under
+  it) and honours `?noscroll`; step 10 verifies with `proto_walk.py shot` and treats a blank picture as a failure.
+- Proved: a first walker with a text-only helper reported clipped screens at 390 pixels and missing commentary, which
+  the screens did not have; the helper could not click or choose, so it guessed. The helper now acts like a person.
+
 ## 2026-12-09: the prototype is designed first; the stories are the check
 - Why: the builder builds what the generated prototype shows, and Study Anchors' prototype came out as forms and
   lists (personas that were roles, journeys that were acceptance criteria, story wording as layout, the data model

@@ -226,6 +226,27 @@ const egmPrompt = (target, lens, round, previous) =>
 const redoIssues = (id) => (id && REDO[id]) ? [{ key: `redo:${id}`, severity: 'major', problem: String(REDO[id]),
   fix: 'This deliverable is being redone to fix exactly this; verify it is fixed in the files.' }] : []
 
+// The blind walk of a generated prototype (prompts/blind-walk.md; Elixa docs/elixa/PROTOTYPE-REVIEW-DESIGN-2026-12-09.md).
+// Blind by construction, not by instruction: on 2026-12-09 a reviewer told to walk "before reading DESIGN-BRIEF.md"
+// read it first and re-ran the generator's own walk script. One agent copies only the prototype's own files and the
+// personas and scenarios into a folder outside the project; the walker is told that folder and never the project.
+async function blindWalk(round, phaseTitle) {
+  const packed = await ag(`Run exactly: python3 ${SKILL}/scripts/blind_walk_pack.py ${ROOT}\n` +
+    `It prints one folder path, or a line starting FAIL. Return ok=true and answer=<the folder path>, or ok=false and ` +
+    `answer=<the FAIL line>. Do nothing else.`, { label: `blind-walk-pack#${round}`, phase: phaseTitle, schema: ACK })
+  if (!packed || !packed.ok || !packed.answer) {
+    return { pass: false, summary: 'blind walk could not start', issues: [{ key: 'blind-walk:pack', severity: 'major',
+      file: 'prototype-generated/', location: 'PERSONAS.md, SCENARIOS.md, index.html',
+      problem: `The blind walk could not be set up: ${(packed && packed.answer) || 'the pack step failed'}`,
+      evidence: 'scripts/blind_walk_pack.py', fix: 'Make sure PERSONAS.md, SCENARIOS.md and index.html exist in prototype-generated/.' }] }
+  }
+  const folder = String(packed.answer).trim()
+  return ag(`Read and follow ${SKILL}/prompts/blind-walk.md exactly. Fill its placeholders with:\n` +
+    fill({ FOLDER: folder, SCRIPTS: `${SKILL}/scripts` }) +
+    `\nInclude "round": ${round} and your blocker/major/minor counts in the summary.`,
+    { label: `blind-walk:prototype-generated#${round}`, phase: phaseTitle, schema: REVIEW })
+}
+
 async function reviewLoop(target, phaseTitle, id) {
   let previous = redoIssues(id)
   let fixAnswer = ''
@@ -270,6 +291,7 @@ async function reviewLoop(target, phaseTitle, id) {
         { label: `review-${r}:${target}#${round}`, phase: phaseTitle, schema: REVIEW })),
       ...lenses.map(lens => () => ag(egmPrompt(target, lens, round, previous.filter(i => String(i.key).startsWith(`egm-${lens}:`))),
         { label: `egm-${lens}:${target}#${round}`, phase: phaseTitle, schema: REVIEW, agentType: `egm:egm-${lens}` })),
+      ...(target === 'prototype-generated' ? [() => blindWalk(round, phaseTitle)] : []),
     ]
     const reviews = (await parallel(reviewers)).filter(Boolean)
     if (!reviews.length) { history.push({ round, error: 'all reviewers failed' }); result = { target, converged: false, rounds: round, history, open: [] }; break }

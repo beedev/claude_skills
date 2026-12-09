@@ -76,7 +76,9 @@ Work from the people to the screens, then check against the stories:
    DESIGN-BRIEF.md which and why, and what the others did worse. A person can ask for another in feedback.
 6. **Build**, in the chosen direction: the primary screens first, then the other screens fitted around them. A
    static clickable prototype (index.html, app.js router with plain hash routes, styles.css tokens, screens/*.js), no
-   build step, opens from the file system. **Translate the stories, never transcribe them:** a story says what must
+   build step. Each screen's outer element carries `data-screen="<its name>"` (the name a person would use: "Reader",
+   "Library"); the review service files feedback under it. A screen that scrolls itself (to a chosen item) does not
+   when the address has `?noscroll`, so screenshots show it. **Translate the stories, never transcribe them:** a story says what must
    be possible, not how; "the person picks a category and an item" does not mean a category dropdown and an id box
    when a search box that understands ids and a grid of categories does it better. Secondary tasks go into menus,
    panels and links so the primary screen stays about the core activity.
@@ -99,11 +101,11 @@ Work from the people to the screens, then check against the stories:
    are the user's own, a mistake can be undone). Write the counts and what you kept and why in TRACE.md
    "Usability notes", which the demo script reads. The review then walks it again, blind.
 10. **Verify:** node --check every script; a link audit (every route reachable from the start screen; no dead
-   links); render each screen with headless Chrome (the command in prototype/BUILD-GUIDE.md when it exists;
-   otherwise `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu
-   --hide-scrollbars --window-size=1440,900 --screenshot=<png> file://<path>#<route>`) and look at each PNG once (never
-   re-read one; a fixed screen gets a new file name); render the primary screens again at 390 pixels wide with the
-   longest real content; recompute every money figure.
+   links); picture each screen with `python3 {{SCRIPTS}}/proto_walk.py shot prototype-generated "<route>" <png>
+   [--width 390]` (it serves the folder over a local address: some screens draw nothing from file://) and look at each
+   picture once (never re-read one; a fixed screen gets a new file name). A FAIL line or a blank picture is a failure
+   to fix, never a pass: on 2026-12-09 three of this step's screenshots were blank and nobody noticed. Picture the
+   primary screens again at 390 pixels wide with the longest real content; recompute every money figure.
 Plain, short UI copy (SEDFP for labels: plain words, no jargon). WCAG 2.1 AA contrast; visible focus.
 Return: the core activity, each primary screen with its pattern and chosen direction, the scenarios with their step
 counts, the content source (real or samples), and any problem.

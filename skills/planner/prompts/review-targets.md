@@ -97,12 +97,9 @@ Files: prototype-generated/ (PERSONAS.md, SCENARIOS.md, DESIGN-BRIEF.md, TRACE.m
 styles.css, screens/*.js). A prototype made before 2026-12-09 has JOURNEYS.md and no DESIGN-BRIEF.md: run checks 1 to 6
 only and report "made before the design-first method" as a major issue.
 Checks, the experience first (Elixa docs/elixa/PROTOTYPE-DESIGN-2026-12-09.md):
-A. **Blind walk.** Before you read DESIGN-BRIEF.md or TRACE.md, read only PERSONAS.md and SCENARIOS.md, then play each
-   person: open the prototype at its start screen (headless Chrome, or read the routes and screens) and try to reach
-   each scenario's "done when". Record the steps, every place you had to guess, remember or type what the screen
-   could have shown, and every dead end. A scenario that cannot be finished is a blocker; a main persona's scenario
-   that takes more than twice the steps the generator's "Usability notes" claim, or that needs the person to type an
-   id or pick from a dropdown of every item, is major.
+A. **Blind walk: not yours.** A separate walker does it with only the personas, the scenarios and the prototype's own
+   files (prompts/blind-walk.md, run by the review loop). Do not walk the scenarios and do not re-run the
+   generator's walk; its issues arrive beside yours, keyed "blind-walk:".
 B. **Personas and scenarios are people, not roles.** Each person persona has situation, how often, skill, a good
    session, what makes them give up and a primary screen; each scenario starts from a reason and ends at "done
    when", without the stories' wording. A persona that is only a role and its permissions, or a "scenario" that is
@@ -114,8 +111,9 @@ C. **The design brief holds.** The core activity is one sentence and every kind 
    where its pattern says otherwise is major); the person's model is followed on screen, not the data model's (two
    sources shown where the person sees one thing is major).
 D. **Real content.** When the brief points at real data, screens/content.js is made by tools/build_content.* from it
-   and includes the worst cases (run the script; open the longest item on the primary screen at 1440 and at 390
-   pixels: text cut off, overlapping or unreadable is major). One-line placeholders for long content are major.
+   and includes the worst cases (run the script; picture the longest item on the primary screen at 1440 and at 390
+   pixels with `python3 scripts/proto_walk.py shot` from this skill's folder: text cut off, overlapping or unreadable
+   is major; a FAIL line or a blank picture is a blocker). One-line placeholders for long content are major.
 E. **Directions.** directions/ holds two or three real alternatives of the main primary screen (not colour changes),
    and the brief says which was chosen and why.
 F. **Stories translated, not transcribed.** Pick five stories at random: none of their wording appears as a layout
