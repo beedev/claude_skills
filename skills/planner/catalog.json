@@ -624,7 +624,7 @@
   {
    "id": "prototype-generate",
    "title": "Persona-driven prototype from the requirements",
-   "purpose": "When there is no prototype: a clickable prototype built from the stories, in the project's design system (DESIGN.md): personas and journeys first, a View-as switch, every permission state, and an NFR criteria screen. A person approves it in Elixa before the design deliverables use it.",
+   "purpose": "When there is no prototype: a clickable prototype designed from the people and what they do, then checked against the stories: design personas and scenarios, a design brief (the core activity, the person's model, a UI pattern per primary screen, a reference), real content with its worst cases, two or three directions for the primary screen, then every screen, state and permission (View-as), an NFR criteria screen, and a walk of each scenario; the review walks it again blind. In the project's design system (DESIGN.md). A person approves it in Elixa before the design deliverables use it.",
    "prompt": "prototype-generate.md",
    "needs": [
     "requirements-stories"

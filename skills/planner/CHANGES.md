@@ -1,5 +1,20 @@
 # planner skill: changes
 
+## 2026-12-09: the prototype is designed first; the stories are the check
+- Why: the builder builds what the generated prototype shows, and Study Anchors' prototype came out as forms and
+  lists (personas that were roles, journeys that were acceptance criteria, story wording as layout, the data model
+  on screen, one-line invented content). Bharath asked how Elixa can make good, persona-based prototypes. Design:
+  Elixa docs/elixa/PROTOTYPE-DESIGN-2026-12-09.md.
+- `prompts/prototype-generate.md`: rewritten in ten steps: design personas, scenarios, a design brief (core activity,
+  the person's model, a pattern per primary screen, a reference app), real content with worst cases, two or three
+  directions for the primary screen, build (stories translated, not transcribed), states, coverage as the check, a
+  walk of each scenario, verify (also at 390 pixels). A prototype made before this method is moved to
+  `prototype-generated.prev-<date>/` on a redo and remade. Other prototype folders are not inputs.
+- `docs/patterns/ui-patterns.md` (new): ten UI patterns with layout, conventions, mistakes and reference apps.
+- `prompts/review-targets.md` "prototype-generated": six experience checks first (a blind walk, personas as people,
+  the brief holding on screen, real content, directions, stories translated), then the old coverage checks.
+- `catalog.json`: the prototype's purpose says so.
+
 ## 2026-12-02: board references are not optional; /planner refs
 - `SKILL.md`: the board references step runs before a `done` finish whenever designs or slices changed (Elixa refuses `done` while a designed row in a slice has no references); new `/planner refs` runs that step alone (full auto starts it when it is the only gap). `prompts/board-refs.md`: a row's own design entry comes first, a change row takes its changed story's design only when it has none; a technical row's screen is "none". Why: both CRM runs of the day skipped the step and full auto stopped at "17 rows without a design".
 
