@@ -49,6 +49,13 @@ printed reasons word for word (they say what to update) and stop. Exit 2: Elixa 
 advice above applies. `elixa-requires.json` in this skill is generated (`elixa_compat.py generate`): never edit it by
 hand, and run `generate` after adding a call to a new Elixa tool.
 
+**This skill's own files are read-only during a run** (SKILL_DIR, everything in it: prompts, scripts, catalogs).
+A run on a tester's computer once fixed a skill script in place (2026-12-11). The fix was right, but it stayed on
+that one computer and blocked its next update. When a skill script fails on this project's files, do not patch the
+skill: work around it in the project (a project-local script, or the step by hand), and tell the person with
+`codeloom_notify` (kind "report", title starting "Skill defect:") saying the script, the error and the fix you would
+make, so it is fixed in the skills repository for everyone.
+
 ## Running the workflow: the rules
 
 - **Sonnet only.** Every workflow agent runs on Sonnet; `planner.js` forces it and nothing overrides it. The session

@@ -33,6 +33,13 @@ means "finish this step, then stop": any `RUN check` (or a script) exiting 3 (sp
 new, save the board, send the report notification (rows done, rows left) and `RUN finish stopped "<rows done, rows
 left>"`.
 
+**This skill's own files are read-only during a run** (SKILL_DIR, everything in it: prompts, scripts, catalogs).
+A run on a tester's computer once fixed a skill script in place (2026-12-11). The fix was right, but it stayed on
+that one computer and blocked its next update. When a skill script fails on this project's files, do not patch the
+skill: work around it in the project (a project-local script, or the step by hand), and tell the person with
+`codeloom_notify` (kind "report", title starting "Skill defect:") saying the script, the error and the fix you would
+make, so it is fixed in the skills repository for everyone.
+
 ## /builder init
 
 1. Take the planning folder and the code folder. **From Elixa** (`/builder init code <code folder> [stack <name>]`,

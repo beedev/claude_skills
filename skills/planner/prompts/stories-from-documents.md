@@ -71,7 +71,8 @@ same result and a new document version is a diff, not a rewrite.
   and heading, for example "Final Design, section 'The four modes'".
 
 ## 2. Stories, one need each
-docs/analysis/requirements-documents.json: an array of
+docs/analysis/requirements-documents.json: an object `{"stories": [...], "permissions": [...]}` (permissions:
+section 3a), each story
 `{id, title, story, acceptance:[...], assumed:[indexes into acceptance], priority, persona, category, nfr, source_ref,
 source_quote, questions:[{id, text, blocking, default}], notes, status, last_seen, epic_key, epic_name, feature_key,
 feature_name, tree_from, changes?, supersedes?}` (`changes` and `supersedes` only on a change story, see Increments).

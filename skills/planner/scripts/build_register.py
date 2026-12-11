@@ -72,7 +72,10 @@ def build(date):
     for name in names:
         f = ANA / name
         if f.exists():
-            stories += json.loads(f.read_text())
+            data = json.loads(f.read_text())
+            # requirements-documents.json is an object {"stories": [...], "permissions": [...]}; older sets and the
+            # Excel and persona sets are a bare list (a planner run hit the object and fixed this in place, 2026-12-11)
+            stories += data.get("stories", []) if isinstance(data, dict) else data
     if not stories:
         sys.exit("No requirement set in docs/analysis/ (requirements-excel.json or requirements-documents.json)")
     by_id = {s["id"]: s for s in stories}
