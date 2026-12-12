@@ -76,6 +76,12 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
 9. **Review:** `Workflow({scriptPath, args: {step: "review", root, skillDir}})`. Then fix every finding yourself (in
    the group documents, the decisions or the questions), add `## Review and what changed` to `00-front.md` (each
    finding and the change), and assemble again.
+9b. **Outside review, one round by Codex** (only when Codex is installed): `python3 <planner skill>/scripts/outside_review.py
+   --root <planning folder> --prompt SKILL_DIR/prompts/review.md --out .discovery/outside-review.json --done
+   inputs/discovery/00-front.md` (the planner skill's folder is next to this one). `ok` true: fix each blocker and
+   major as in step 9, add them under `## Review and what changed` as "Outside review", and assemble again. `ok`
+   false with `skipped`: write one line under that heading ("No outside review: <skipped>") and go on. It never
+   stops the run.
 10. **Finish:** `elixa_run.py finish done "<the OK line>"` (or `failed` with the reason). When linked to Elixa, one
     `codeloom_notify` kind report: what was made, the counts, the decisions and blocking questions waiting for the
     customer, and the link `/project/<id>/planner?view=setup&sub=discovery`.

@@ -342,7 +342,13 @@ then approve the team: planning starts after that."
       review targets of its ids (null left out), previous: its redo points as issues}`. Then ONE step `fix` with
       `fixes` = each area's blockers and majors (plus the scripts' FAIL lines above). A finding left `disputed` or
       `not-fixed` is open: `codeloom_planner_save_issues` with its target and those issues, as today. An area is
-      converged when no blocker or major is left open.
+      converged when no blocker or major is left open. Do the save_issues after g2.
+   g2. **Outside review, one round by Codex** (only when Codex is installed): `python3 SKILL_DIR/scripts/outside_review.py
+      --root <project folder> --prompt SKILL_DIR/prompts/areas/review.md --fill AREA=all --fill "TARGETS=<every
+      target of g>" --fill PREVIOUS= --out <runs>/<run_key>/outside-review.json --done docs/reviews/<run_key>`.
+      `ok` true: ONE step `fix` with each area's blockers and majors from it (the area is the one whose target the
+      finding names), then the save_issues of g for what is still open, Claude's and Codex's together. `ok` false
+      with `skipped`: say so in the run's README in one line and go on. It never stops the run.
    h. **Finish each deliverable**: `python3 SKILL_DIR/scripts/build_register.py <run_key>` and
       `python3 SKILL_DIR/scripts/elixa_upload.py register --run <planner_run_id> docs/requirements/register.json`
       (when `register` is planned or the stories changed); then for each made id `codeloom_planner_event` `done` with
