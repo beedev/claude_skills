@@ -96,6 +96,8 @@ feature_name, tree_from, changes?, supersedes?}` (`changes` and `supersedes` onl
 - priority: the document's word (must, required, POC, phase 2, out of scope) mapped to Must / Should / Future; where
   it gives none, "Should" and say so in notes.
 - source_ref: document short name + heading (+ table row or list item); source_quote: the sentence it rests on.
+  A discovery BRD (inputs/discovery/brd.md) already gives each requirement an id and its sources: keep that id in
+  source_ref ("brd.md, Enrolment: ENR-04") so every story traces back through it to the customer's own words.
 - questions: what the text leaves open for THIS story, as a decision request: `text` (a question), `blocking` (true when
   the story cannot be built or tested without the answer), `default` (what the build assumes if nobody answers). Every
   "to confirm", "assumption", "TBD", "proposal" in the documents becomes a question on the stories it affects. Ids

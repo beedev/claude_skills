@@ -180,7 +180,8 @@ only what those decisions ask.
    on an input's card in Elixa ("What we have"). Apply it before building the request: `profile_paths` override the
    profile's `paths`, `figma` overrides the profile's `figma`, `request_inputs` fill `request.inputs`. Order of
    precedence: an option written into this `/planner plan` command, then these locations, then `.elixa/planner.json`,
-   then what the folder search finds. Report each one in inputs.json with origin `supplied`. A location that does not
+   then what the folder search finds. Report each one in inputs.json with the origin Elixa gives it (`supplied`, or
+   `discovery` for what /discovery made from the customer's material). A location that does not
    exist is reported as missing with a note naming it ("given in Elixa: docs/nfr.xlsx, not found"); never replace it
    silently with something else.
    When `prototype_generated` is true (a person approved the generated prototype on the Clickable prototype card),

@@ -1,0 +1,8 @@
+{
+  "generatedBy": "planner/scripts/elixa_compat.py generate",
+  "contract": 1,
+  "tools": [
+    "codeloom_notify",
+    "codeloom_planner_get_input_locations"
+  ]
+}
