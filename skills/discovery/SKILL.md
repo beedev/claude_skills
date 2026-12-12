@@ -65,13 +65,19 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
      `inputs/discovery/groups/`); a contradiction between groups becomes a decision;
    - write `.discovery/decisions.json`: the decision register, `[{id: "D-01", title, sides: [{says, source}],
      baseline, proposal, owner, affects: [requirement ids], status}]`, every conflict from every group, and set those
-     requirements to priority D in their groups;
+     requirements to priority D in their groups (name the decision as `D-nn` in the requirement); give a decision
+     `group` when it belongs to one area;
    - write `.discovery/questions.json`: every question, merged, ranked by what blocks the most work, `[{id: "Q-01",
      rank, group, text, to, disposition (open, data-request, scope, answered, proposed), blocks_signoff}]`;
    - write `inputs/discovery/00-front.md`: the title and what the document is; how to read it (the source codes with
-     their authority, the priority codes, the baseline rule); the module map as a table (module, area, requirement
-     ids, main sources); the decision register; the top 30 questions (the rest are in the workbook).
-8. **Assemble:** `python3 SKILL_DIR/scripts/assemble.py --root <planning folder>`. Print its OK line; any unmapped
+     their authority, the priority codes, every technical term explained, the baseline rule); then three markers on
+     lines of their own, under headings of yours: `<!-- module-map -->`, `<!-- decision-register -->`,
+     `<!-- top-questions -->`. Never type those tables: the assembly script prints them from plan.json and the
+     registers, and prints each area's decisions and questions where its writer left `<!-- register -->`. The
+     registers are the one copy; to change a decision or a question, change the register and assemble again.
+8. **Assemble:** `python3 SKILL_DIR/scripts/assemble.py --root <planning folder>`. Print its OK line. REFERENCE
+   PROBLEMS (in manifest.json `reference_problems`: an id named in a document that no register holds, or one id
+   used twice) are fixed in the registers or the documents now, and assembled again; any unmapped
    section is read now and added to a module's evidence or listed in the front part as not used, with the reason.
 9. **Review:** `Workflow({scriptPath, args: {step: "review", root, skillDir}})`. Then fix every finding yourself (in
    the group documents, the decisions or the questions), add `## Review and what changed` to `00-front.md` (each

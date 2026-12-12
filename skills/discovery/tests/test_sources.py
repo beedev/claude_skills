@@ -148,3 +148,34 @@ def test_assemble_builds_the_brd_from_the_lead_and_the_writers(tmp_path):
     assert man["scanned_at"] == inv["scanned_at"] and (out / "brd.xlsx").exists()
     rc = json.loads((work / "reverse-check.json").read_text())
     assert rc["used"] == len(cited) and all(s.startswith(excel["id"]) for s in rc["unmapped"])
+
+
+def test_the_registers_are_the_one_copy_of_every_decision_and_question(tmp_path):
+    """What Codex found in the LMS run (2026-12-12): an area document kept its own stale conflict section, a module
+    range typed by hand was wrong, and an id was used for a decision that did not exist. The script now prints those
+    sections from the registers and checks every reference."""
+    root = tmp_path / "plan"
+    work, out = root / ".discovery", root / "inputs" / "discovery"
+    (work / "groups").mkdir(parents=True)
+    (out / "groups").mkdir(parents=True)
+    (work / "plan.json").write_text(json.dumps({"groups": [{"id": "A", "title": "Users", "file": "A.md", "technical": False,
+        "modules": [{"code": "USR", "title": "User accounts", "covers": ""}]}]}))
+    (out / "00-front.md").write_text("# Requirements\n\n## Module map\n<!-- module-map -->\n\n## Decisions\n<!-- decision-register -->\n\n"
+                                     "## Top questions\n<!-- top-questions -->\n")
+    (out / "groups" / "A.md").write_text("# Users\n\nUSR-16 waits on D-28 and D-99.\n\n## Gaps, conflicts and open questions\n"
+                                         "1. OLD: keep the DMS out (stale proposal)\n\n## Next area\ntext\n")
+    (work / "groups" / "A.json").write_text(json.dumps({"requirements": [
+        {"id": f"USR-{n:02d}", "module": "USR", "title": "t", "priority": "M"} for n in range(1, 17)]}))
+    (work / "decisions.json").write_text(json.dumps([{"id": "D-28", "title": "DMS in scope", "baseline": "the scope sheet: MVP",
+        "owner": "Jose", "affects": ["USR-16"], "sides": [{"says": "MVP", "source": "scope sheet"}]}]))
+    (work / "questions.json").write_text(json.dumps([{"id": "Q-01", "rank": 1, "group": "A", "text": "Who owns accounts?",
+        "to": "Apollo IT", "blocks_signoff": True}]))
+    r = subprocess.run([sys.executable, str(ASSEMBLE), "--root", str(root)], capture_output=True, text=True)
+    assert "1 REFERENCE PROBLEMS" in r.stdout, r.stdout + r.stderr
+    brd = (out / "brd.md").read_text()
+    assert "OLD: keep the DMS out" not in brd and "## Next area" in brd           # the stale copy is gone, the rest kept
+    assert "| D-28 | DMS in scope | the scope sheet: MVP | Jose |" in brd and "| Q-01 | 1 | Who owns accounts?" in brd
+    assert "USR-01 to USR-16 (16)" in brd                                          # counted, not typed
+    assert "OLD:" not in (out / "groups" / "A.md").read_text()                    # the group file agrees with the BRD
+    man = json.loads((out / "manifest.json").read_text())
+    assert man["reference_problems"] == ["D-99 is named in the documents but is in no register"]

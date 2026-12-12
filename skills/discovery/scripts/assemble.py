@@ -49,6 +49,93 @@ def _ids(text: str) -> Set[str]:
     return out
 
 
+REF = re.compile(r"\b([DQ])-(\d{2,3})\b")
+GAPS = re.compile(r"^## (Gaps, conflicts and open questions|Decisions and open questions)[^\n]*\n.*?(?=^## |\Z)",
+                  re.M | re.S)
+
+
+def _cell(v: Any) -> str:
+    return str(_value(v) if v is not None else "").replace("|", "/").replace("\n", " ")
+
+
+def _id_range(ids: List[str]) -> str:
+    """"USR-01 to USR-16 (16)", from the ids themselves (a range typed by hand was wrong once, 2026-12-12)."""
+    def num(i: str) -> int:
+        m = re.search(r"(\d+)$", i)
+        return int(m.group(1)) if m else 0
+    ids = sorted(set(ids), key=num)
+    if not ids:
+        return "none yet"
+    return ids[0] if len(ids) == 1 else f"{ids[0]} to {ids[-1]} ({len(ids)})"
+
+
+def _register_md(decisions: List[Dict[str, Any]], questions: List[Dict[str, Any]], title: str) -> str:
+    """The decisions and questions of one area, printed from the registers: the registers are the one copy."""
+    out = [f"## Decisions and open questions for {title}", ""]
+    if decisions:
+        out += ["Decisions waiting for the customer (the full record is in the decision register on the front page):",
+                "", "| Id | Decision | What stands until it is decided | Who decides |", "|---|---|---|---|"]
+        out += [f"| {_cell(d.get('id'))} | {_cell(d.get('title'))} | {_cell(d.get('baseline'))} | {_cell(d.get('owner'))} |"
+                for d in decisions]
+        out.append("")
+    if questions:
+        out += ["Open questions (ranked across the whole BRD; the full list is in the workbook):", "",
+                "| Id | Rank | Question | Asked of | Blocks sign-off |", "|---|---|---|---|---|"]
+        out += [f"| {_cell(q.get('id'))} | {_cell(q.get('rank'))} | {_cell(q.get('text'))} | {_cell(q.get('to'))} | "
+                f"{'yes' if q.get('blocks_signoff') else 'no'} |" for q in questions]
+        out.append("")
+    if not decisions and not questions:
+        out += ["Nothing waits on the customer in this area.", ""]
+    return "\n".join(out) + "\n"
+
+
+def _with_register(md: str, section: str) -> str:
+    """Put the generated section where the writer's own was (or the marker), never beside a stale copy."""
+    if "<!-- register -->" in md:
+        return md.replace("<!-- register -->", section.rstrip() + "\n")
+    if GAPS.search(md):
+        return GAPS.sub(lambda m: section + "\n", md, count=1)
+    return md.rstrip() + "\n\n" + section
+
+
+def _front(front: str, groups, modules, reqs, decisions, questions) -> str:
+    gtitle = {g["id"]: g.get("title", g["id"]) for g in groups}
+    if "<!-- module-map -->" in front:
+        rows = ["| Module | Area | Requirements |", "|---|---|---|"]
+        for m in modules:
+            ids = [r["id"] for r in reqs if r.get("module") == m.get("code")]
+            rows.append(f"| {_cell(m.get('code'))} {_cell(m.get('title'))} | {_cell(gtitle.get(m['group']))} | {_id_range(ids)} |")
+        front = front.replace("<!-- module-map -->", "\n".join(rows))
+    if "<!-- decision-register -->" in front:
+        rows = ["| Id | Decision | What each side said | What stands until decided | Our proposal | Who decides | Status |",
+                "|---|---|---|---|---|---|---|"]
+        for d in decisions:
+            sides = "; ".join(f"{x.get('says', '')} ({x.get('source', '')})" for x in d.get("sides") or [])
+            rows.append("| " + " | ".join(_cell(v) for v in (d.get("id"), d.get("title"), sides, d.get("baseline"),
+                                                            d.get("proposal"), d.get("owner"), d.get("status"))) + " |")
+        front = front.replace("<!-- decision-register -->", "\n".join(rows))
+    if "<!-- top-questions -->" in front:
+        top = sorted(questions, key=lambda q: (q.get("rank") or 9999))[:30]
+        rows = ["| Rank | Id | Question | Asked of | Blocks sign-off |", "|---|---|---|---|---|"]
+        rows += [f"| {_cell(q.get('rank'))} | {_cell(q.get('id'))} | {_cell(q.get('text'))} | {_cell(q.get('to'))} | "
+                 f"{'yes' if q.get('blocks_signoff') else 'no'} |" for q in top]
+        front = front.replace("<!-- top-questions -->", "\n".join(rows))
+    return front
+
+
+def _ref_problems(texts: List[str], decisions, questions) -> List[str]:
+    """Every D- and Q- id named anywhere exists in its register, and each register id is used once."""
+    probs = []
+    for kind, reg in (("D", decisions), ("Q", questions)):
+        ids = [str(x.get("id")) for x in reg]
+        probs += [f"{i} appears twice in the {'decision' if kind == 'D' else 'question'} register"
+                  for i in sorted({i for i in ids if ids.count(i) > 1})]
+    known = {str(x.get("id")) for x in list(decisions) + list(questions)}
+    named = {f"{m.group(1)}-{m.group(2)}" for t in texts for m in REF.finditer(t)}
+    probs += [f"{i} is named in the documents but is in no register" for i in sorted(named - known)]
+    return probs
+
+
 def assemble(root: Path) -> str:
     work, out = root / ".discovery", root / "inputs" / "discovery"
     out.mkdir(parents=True, exist_ok=True)
@@ -62,19 +149,29 @@ def assemble(root: Path) -> str:
     missing: List[str] = []
     reqs: List[Dict[str, Any]] = []
     rules: List[Dict[str, Any]] = []
+    decisions = _load(work / "decisions.json", [])
+    questions = _load(work / "questions.json", [])
+    modules = [dict(m, group=g["id"]) for g in groups for m in g.get("modules", [])]
+    for g in groups:
+        idx = _load(work / "groups" / f"{g['id']}.json", {})
+        reqs += [dict(r, group=g["id"]) for r in idx.get("requirements", [])]
+        rules += [dict(r, group=g["id"]) for r in idx.get("rules", [])]
     for g in groups:
         md = out / "groups" / g["file"]
         if not md.exists():
             missing.append(g["id"])
             continue
-        (tech if g.get("technical") else parts).append(md.read_text())
-        idx = _load(work / "groups" / f"{g['id']}.json", {})
-        reqs += [dict(r, group=g["id"]) for r in idx.get("requirements", [])]
-        rules += [dict(r, group=g["id"]) for r in idx.get("rules", [])]
-    decisions = _load(work / "decisions.json", [])
-    questions = _load(work / "questions.json", [])
-    modules = [dict(m, group=g["id"]) for g in groups for m in g.get("modules", [])]
+        mine = {r["id"] for r in reqs if r.get("group") == g["id"]}
+        gd = [d for d in decisions if d.get("group") == g["id"] or mine & set(d.get("affects") or [])]
+        gq = [q for q in questions if q.get("group") == g["id"]]
+        text = _with_register(md.read_text(), _register_md(gd, gq, g.get("title", g["id"])))
+        md.write_text(text)                       # the group file says the same as the BRD
+        (tech if g.get("technical") else parts).append(text)
+    if parts and front.exists():
+        parts[0] = _front(parts[0], groups, modules, reqs, decisions, questions)
     (out / "brd.md").write_text("\n\n".join(p.strip() for p in parts) + "\n")
+    design_text = (out / "design.md").read_text() if (out / "design.md").exists() else ""
+    problems = _ref_problems(parts + tech + [design_text], decisions, questions)
     if tech:
         (out / "technical-requirements.md").write_text("\n\n".join(p.strip() for p in tech) + "\n")
     brd = {"requirements": reqs, "rules": rules, "decisions": decisions, "questions": questions,
@@ -105,7 +202,7 @@ def assemble(root: Path) -> str:
               "decisions": len(decisions), "questions": len(questions),
               "open_questions": sum(1 for q in questions if q.get("disposition", "open") in ("open", "data-request", "scope")),
               "blocks_signoff": sum(1 for q in questions if q.get("blocks_signoff")),
-              "unmapped_sections": len(unmapped)}
+              "unmapped_sections": len(unmapped), "reference_problems": len(problems)}
     pc = prev.get("counts", {})
     changed = {k: counts[k] - pc.get(k, 0) for k in counts if pc and counts[k] != pc.get(k, 0)}
     man = {"generated_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
@@ -113,12 +210,14 @@ def assemble(root: Path) -> str:
            "source_counts": inv.get("counts", {}), "counts": counts, "changed_since_last": changed,
            "outputs": [{"file": f"inputs/discovery/{fn}", "input_type": t, "title": title}
                        for fn, t, title in OUTPUTS if (out / fn).exists()],
+           "reference_problems": problems,
            "extras": [f"inputs/discovery/{fn}" for fn in ("brd.xlsx", "brd.json", "sources.md") if (out / fn).exists()]}
     (out / "manifest.json").write_text(json.dumps(man, indent=1))
     c = counts
     return (f"OK {c['groups']} groups, {c['modules']} modules, {c['requirements']} requirements, {c['rules']} rules, "
             f"{c['decisions']} decisions, {c['questions']} questions ({c['blocks_signoff']} block sign-off); "
             f"sections {rc['used']} cited, {rc['no_content']} empty, {len(unmapped)} unmapped"
+            + (f"; {len(problems)} REFERENCE PROBLEMS (manifest.json reference_problems)" if problems else "")
             + (f"; MISSING groups {', '.join(missing)}" if missing else "") + (f"; {xlsx_note}" if xlsx_note else ""))
 
 
