@@ -45,4 +45,8 @@ for the customer's people: their words, short, never ours.
     under them. Every button and field is at least 44 px high. The first view is the person's work (what is due,
     what to do next), not a profile card; their name and ship fit on one line. Body text 15 to 16 px; section titles
     17 to 20 px. A grouped tab already shows its sister screens as sub-tabs, so a screen does not repeat that list.
-    The PHONE check fails emoji, small tap targets and link lists on every phone persona's screen.
+    A filter form on a phone is one search field, then the drop-downs side by side, labels hidden from sight (kept
+    for screen readers), no Search button: never a desktop form stacked into half the screen before the list.
+    The PHONE check fails emoji, small tap targets and link lists on every phone persona's screen; the first view
+    and the filter forms are judged by eye, so the lead looks at each phone persona's home and lists at 390 px
+    before the fix pass and puts what is wrong in `layout` work.
