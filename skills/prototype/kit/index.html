@@ -9,18 +9,24 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="bar">
-  <span class="brand"></span>
-  <span class="proto-note">Prototype · sample data</span>
-  <span class="bar-tools">
+<div class="proto-bar" aria-label="Prototype controls">
+  <button class="proto-toggle" data-act="__proto" aria-label="Prototype controls">Prototype ▾</button>
+  <span class="proto-tools">
+    <span class="proto-note">PROTOTYPE · sample data</span>
     <label>View as <select id="role" aria-label="View as"></select></label>
+    <span id="device" class="segs"></span>
+    <label id="conn" hidden>Connection <select id="conn-select" aria-label="Connection"></select></label>
     <button class="btn ghost" data-act="__footers" aria-label="Show requirement ids">Requirement ids</button>
     <button class="btn ghost" data-act="__reset">Reset sample data</button>
   </span>
-</header>
-<div class="layout">
-  <nav id="nav" aria-label="Main"></nav>
-  <main id="main"></main>
+</div>
+<div class="app">
+  <header class="bar"><span class="brand"></span></header>
+  <div class="layout">
+    <nav id="nav" aria-label="Main"></nav>
+    <main id="main"></main>
+  </div>
+  <nav id="tabs" class="tabs" aria-label="Main" hidden></nav>
 </div>
 <div id="modal" class="modal" hidden><div class="modal-card"><button class="modal-x" data-act="__close" aria-label="Close">×</button><div class="modal-body"></div></div></div>
 <div id="toast" class="toast" role="status" hidden></div>

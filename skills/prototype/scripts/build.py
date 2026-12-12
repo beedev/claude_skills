@@ -10,7 +10,7 @@ init copies the kit (index.html, core.js, kit.css) into a new folder with empty 
 screens/; an existing folder is never overwritten. copy makes the working copy of a supplied prototype (the original
 is never touched). index writes the screens' script tags into index.html and decisions.js from the requirements'
 decision register (the "Proposed - not approved" banners read it). bundle writes prototype.html, one self-contained
-file anybody can open from an e-mail. refresh-kit copies the skill's current core.js and kit.css over a prototype's
+file anybody can open from an e-mail. refresh-kit copies the skill's current core.js, kit.css and page structure over a prototype's
 (nobody edits them; a resumed run takes the kit's fixes this way).
 """
 import argparse
@@ -76,7 +76,17 @@ def refresh_kit(out: Path) -> int:
         return 2
     for f in ("core.js", "kit.css"):
         shutil.copy(KIT / f, out / f)
-    print(f"OK kit refreshed in {out}")
+    # the kit's page structure too (the prototype controls, the app frame, the tab bar), keeping this prototype's
+    # list of screens and its decisions
+    old = (out / "index.html").read_text() if (out / "index.html").is_file() else ""
+    new = (KIT / "index.html").read_text()
+    m = re.search(r"<!--SCREENS-->.*?<!--/SCREENS-->", old, flags=re.S)
+    if m:
+        new = new.replace("<!--SCREENS-->", m.group(0))
+    if 'src="decisions.js"' in old:
+        new = new.replace('<script src="data.js"></script>', '<script src="data.js"></script>\n<script src="decisions.js"></script>')
+    (out / "index.html").write_text(new)
+    print(f"OK kit refreshed in {out} (core.js, kit.css, the page structure; screens kept)")
     return 0
 
 

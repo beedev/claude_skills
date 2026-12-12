@@ -72,11 +72,15 @@ def test_supplied_prototype_is_checked_updated_in_a_copy_and_logged(tmp_path):
     (proto / "tests" / "orders.json").write_text((proto / "tests" / "orders.json").read_text().replace(
         '"start": "#/chat"', '"start": "#/orders"').replace('see:Not available for Manager', 'see:Orders'))
 
+    # the lead's frame: each persona's device and menu (the MENU check fails a role without one)
+    dj = proto / "data.js"
+    dj.write_text(dj.read_text().replace('{id: "clerk", name: "Clerk"}', '{id: "clerk", name: "Clerk", menu: [{label: "Orders", to: "orders"}]}')
+                  .replace('{id: "manager", name: "Manager"}', '{id: "manager", name: "Manager", menu: [{label: "Orders", to: "orders"}, {label: "Weekly report", to: "report"}]}'))
     assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
     assert run(S / "merge_tests.py", proto).returncode == 0
     assert run(S / "crawl.py", proto).returncode == 0, "crawl after the update"
     a = run(S / "assertions.py", proto)
-    assert a.returncode == 0, a.stdout
+    assert a.returncode == 0, a.stdout + a.stderr[-1500:]
     cov = run(S / "coverage.py", "--root", root, "--proto", proto, "--label", "after")
     assert cov.returncode == 0, cov.stdout
     after = json.loads((root / ".prototype" / "coverage-after.json").read_text())
@@ -149,3 +153,96 @@ def test_scoped_crawl_brand_menu_order_and_never_shown_rule(tmp_path):
     a = run(S / "assertions.py", proto)
     res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
     assert not res["NS-01"]["pass"] and "Weekly report (clerk)" in res["NS-01"]["detail"]
+
+
+def test_form_factor_per_persona_menu_rules_and_everywhere_requirements(tmp_path):
+    """A clerk on a phone and a manager on a desktop. The clerk's prototype opens as a phone (bottom tabs, no side
+    menu, drawn in a frame on a laptop window, full screen on a phone); the manager's as a desktop with a side menu.
+    A badly designed menu fails MENU; a screen too wide for a phone fails LAYOUT, and the mobile-first requirement it
+    proves shows FAILING, never Shown; an everywhere requirement with no check is MISSING even though a screen names it."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    reqs = json.loads((root / "inputs" / "requirements.json").read_text())
+    reqs += [{"id": "ORD-04", "module": "ORD", "who": "Clerk", "need": "mobile first: works on the clerk's phone with no sideways scrolling", "priority": "M"},
+             {"id": "ORD-05", "module": "ORD", "who": "Clerk", "need": "a menu in the clerk's own words", "priority": "S"},
+             {"id": "ORD-06", "module": "ORD", "who": "Everyone", "need": "the company's own name everywhere", "priority": "S"}]
+    (root / "inputs" / "requirements.json").write_text(json.dumps(reqs))
+    assert run(S / "requirements.py", "collect", "--root", root).returncode == 0
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    for f in ("chat.js",):
+        (proto / "screens" / f).unlink(missing_ok=True)
+    (proto / "screens" / "report.js").write_text("""P.screen({id: 'report', title: 'Weekly report', route: '/report', roles: ['manager'],
+  reqs: ['ORD-03', 'ORD-06'], render() { return '<h1>Weekly report</h1>'; }});
+""")
+    good = '''window.ROLES = [
+  {id: "clerk", name: "Clerk", device: "phone", devices: ["phone", "desktop"],
+   menu: [{label: "Orders", icon: "#", to: "orders"}, {label: "More", icon: "=", items: ["orders", {screen: "order", label: "An order"}]}]},
+  {id: "manager", name: "Manager", device: "desktop",
+   menu: [{label: "Orders", to: "orders"}, {label: "Weekly report", to: "report"}]}];
+window.EVERYWHERE = ["ORD-04", "ORD-05", "ORD-06"]; window.LAYOUT_REQS = ["ORD-04"]; window.MENU_REQS = ["ORD-05"];'''
+    data = (proto / "data.js").read_text()
+    data = data[:data.index("window.ROLES")] + good + data[data.index("window.SEED"):]
+    (proto / "data.js").write_text(data)
+    (proto / "screens" / "order.js").write_text("")   # the fixture's broken link is not this test's subject
+    src = (proto / "screens")
+    orders = next(p for p in src.glob("*.js") if "id: 'orders'" in p.read_text())
+    orders.write_text(orders.read_text().replace('<button class="btn secondary">Export</button>', '').replace(
+        "P.screen({id: 'order',", "P.screen({id: 'order-old',"))
+    (src / "order2.js").write_text("""P.screen({id: 'order', title: 'Order', route: '/orders/:id', roles: ['clerk', 'manager'], reqs: ['ORD-01'],
+  render(p) { return '<h1>Order ' + P.esc(p.id) + '</h1><a href="#/orders">Back to orders</a>'; }});
+""")
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+
+    from playwright.sync_api import sync_playwright
+    sys.path.insert(0, str(S))
+    from common import serve, set_role
+    base, srv = serve(proto)
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page(viewport={"width": 1360, "height": 900})
+        set_role(page, base, "clerk")
+        st = page.evaluate("() => ({d: document.body.dataset.device, f: document.body.dataset.framed, w: document.querySelector('.app').getBoundingClientRect().width, "
+                           "tabs: getComputedStyle(document.getElementById('tabs')).display, side: getComputedStyle(document.getElementById('nav')).display, "
+                           "labels: [...document.querySelectorAll('#tabs a')].map(a => a.innerText.replace(/\\s+/g, ' ').trim())})")
+        assert st["d"] == "phone" and st["f"] == "1" and st["w"] == 410, st      # a phone in its frame on a laptop
+        assert st["tabs"] == "flex" and st["side"] == "none" and st["labels"] == ["# Orders", "= More"], st
+        page.click("#tabs a >> nth=1")                                          # More opens the kit's list page
+        page.wait_for_timeout(150)
+        assert "An order" in page.inner_text("main")
+        page.click("[data-act=__device][data-device=desktop]")                  # the clerk also uses a desktop
+        page.wait_for_timeout(150)
+        assert page.evaluate("document.body.dataset.device") == "desktop" and page.is_visible("#nav")
+        set_role(page, base, "manager")
+        assert page.evaluate("document.body.dataset.device") == "desktop"
+        assert page.locator("[data-act=__device]").count() == 0                 # only the role's own devices
+        phone = b.new_page(viewport={"width": 390, "height": 800})
+        set_role(phone, base, "manager")
+        assert phone.evaluate("document.body.dataset.device + document.body.dataset.framed") == "phone0"  # a real phone
+        b.close()
+    srv.shutdown()
+
+    crawl = run(S / "crawl.py", proto, "--role", "clerk")
+    assert json.loads((proto / "results" / "crawl-clerk.json").read_text())["device"] == "phone", crawl.stdout
+
+    a = run(S / "assertions.py", proto)
+    res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
+    assert res["MENU"]["pass"] and res["LAYOUT"]["pass"], a.stdout
+    cov = run(S / "coverage.py", "--root", root, "--proto", proto, "--label", "good")
+    rows = {r["id"]: r for r in json.loads((proto / "coverage.json").read_text())["rows"]}
+    assert rows["ORD-04"]["status"] == "Rule proven" and rows["ORD-05"]["status"] == "Rule proven"
+    assert rows["ORD-06"]["status"] == "MISSING", rows["ORD-06"]              # a screen names it: proves nothing
+
+    # a bad menu and a screen too wide for a phone
+    bad = data.replace(good.split("\n")[2], '''   menu: [{label: "Work", items: ["orders"]}, {label: "Sign out", to: "orders"}, {label: "A", to: "orders"}, {label: "B", to: "orders"}, {label: "C", to: "orders"}, {label: "D", to: "report"}]},''')
+    (proto / "data.js").write_text(bad)
+    orders.write_text(orders.read_text().replace("<h1>Orders</h1>", '<h1>Orders</h1><div style="width:900px">wide</div>'))
+    a = run(S / "assertions.py", proto)
+    res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
+    d = res["MENU"]["detail"]
+    assert not res["MENU"]["pass"] and "6 top entries on a phone" in d and "one item" in d and "Sign out" in d and "may not open" in d, d
+    assert not res["LAYOUT"]["pass"] and "Orders (clerk, phone)" in res["LAYOUT"]["detail"], res["LAYOUT"]
+    cov = run(S / "coverage.py", "--root", root, "--proto", proto, "--label", "bad")
+    rows = {r["id"]: r for r in json.loads((proto / "coverage.json").read_text())["rows"]}
+    assert cov.returncode == 1 and rows["ORD-04"]["status"] == "FAILING" and rows["ORD-05"]["status"] == "FAILING", cov.stdout

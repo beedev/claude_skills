@@ -25,5 +25,16 @@ for the customer's people: their words, short, never ours.
    supplied".
 8. **Every screen has its states:** empty, loading, error (the kit gives defaults; give your own when the screen's
    empty state needs words of its own), and the refused state for roles that may not use it.
-9. **Accessible:** labels on every field, WCAG 2.1 AA contrast, visible focus, works at 390 pixels wide.
+9. **Accessible:** labels on every field, WCAG 2.1 AA contrast, visible focus.
 10. Nothing is sent to any outside service. Work only inside the folders named in your prompt.
+11. **The form factor belongs to the persona.** Each role in data.js names the device its people mainly use
+    (`device`) and the others they use (`devices`). Build each screen for the device of the people who use it, that
+    device first: for phone people one column, the main task at the top, targets at least 44 pixels, lists as cards
+    (a table only when it scrolls inside its own card), nothing that needs hovering; for desktop people dense tables
+    and side panels are fine. A screen used on several devices works on each of them.
+12. **Lay out by the app's width, never the window's.** The prototype shows a phone inside a laptop window, so a
+    `@media` rule would give the phone the laptop's layout. Responsive CSS uses `@container app (max-width: 640px)`
+    (phone) and `@container app (max-width: 900px)` (tablet). No `@media` for layout.
+13. **The frame is the lead's.** The menu of each role, the header and the device frame are designed by the lead in
+    data.js and the kit draws them. A screen does not add its own menu, tab bar or sign-out; it leaves `nav` out of
+    `P.screen` unless the lead's plan asks for it.

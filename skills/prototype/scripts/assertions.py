@@ -11,7 +11,9 @@ Tests are in <prototype folder>/tests/assertions.json, written by the test write
               "count:<css>=<n>"]}]
 Every test starts from a fresh store (Reset). A see/not/js/count step that fails, or an action that cannot be done,
 fails the test. Only kind "rule" with "full" makes a requirement "rule proven"; partial says what is left.
-Added automatically: a layout test (no sideways scroll on any screen at 390, 768 and 1360 pixels wide), and one
+Added automatically: LAYOUT (no sideways scroll on any screen, for each role in each device it uses; it proves the
+ids in window.LAYOUT_REQS), MENU (each role's designed menu fits its device and its people; it proves
+window.MENU_REQS), and one
 "never shown" test per entry of window.NEVER_SHOW in data.js ([{id, words, roles, req, why}]: a requirement that holds
 on every screen, such as "tenant users never see the vendor's name"): every screen and the browser title, for each of
 those roles, must not contain the words. It maps its requirement "full" as a rule.
@@ -111,24 +113,68 @@ def run_test(page, base, t):
     return ""
 
 
+WIDTH = {"phone": 390, "tablet": 820, "desktop": 1360}
+
+
 def layout(page, base):
-    """No sideways scroll on any screen at three widths (Chromium only)."""
+    """No sideways scroll on any screen, for each role in each of its devices (data.js ROLES device/devices)."""
     problems = []
     set_role(page, base, page.evaluate("P.role().id"))
-    screens = registry(page)
-    for role in page.evaluate("(window.ROLES||[]).map(r=>r.id)"):
-        page.evaluate("(r) => P.setRole(r)", role)
-        for s in screens:
-            if s["roles"] and role not in s["roles"]:
-                continue
-            route = "#" + re.sub(r":\w+", "1", s["route"])
-            for w in (390, 768, 1360):
-                page.set_viewport_size({"width": w, "height": 900})
-                page.evaluate("(h) => { location.hash = h; P.rerender(); }", route)
+    screens = [s for s in registry(page) if not s["id"].startswith("__")]
+    roles = page.evaluate("(window.ROLES||[]).map(r => ({id: r.id, devices: (r.devices && r.devices.length) ? r.devices : [r.device || 'desktop']}))")
+    for r in roles:
+        page.evaluate("(r) => P.setRole(r)", r["id"])
+        for d in r["devices"]:
+            page.set_viewport_size({"width": WIDTH.get(d, 1360), "height": 900})
+            page.evaluate("(d) => P.setDevice && P.setDevice(d)", d)
+            for s in screens:
+                if s["roles"] and r["id"] not in s["roles"]:
+                    continue
+                page.evaluate("(h) => { location.hash = h; P.rerender(); }", "#" + re.sub(r":\w+", "1", s["route"]))
                 page.wait_for_timeout(30)
                 if page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"):
-                    problems.append(f"{s['title']} ({role}) at {w}px")
+                    problems.append(f"{s['title']} ({r['id']}, {d})")
     page.set_viewport_size({"width": 1360, "height": 900})
+    return problems
+
+
+HEADER_ITEMS = re.compile(r"^(sign ?out|log ?out|notifications?|alerts?|profile|my profile)$", re.I)
+
+
+def menu_rules(page, base):
+    """Each role's menu, as its people meet it: designed for the role, small enough for its device, nothing twice."""
+    problems = []
+    set_role(page, base, page.evaluate("P.role().id"))
+    reg = {s["id"]: s for s in registry(page)}
+    programs = page.evaluate("window.PROGRAM_NAMES || []")
+    for r in page.evaluate("(window.ROLES||[]).map(r => ({id: r.id, device: r.device || 'desktop', menu: r.menu || null}))"):
+        rid, menu = r["id"], r["menu"]
+        if not menu:
+            problems.append(f"{rid}: no menu designed for this role")
+            continue
+        cap = 5 if r["device"] in ("phone", "tablet") else 8
+        if len(menu) > cap:
+            problems.append(f"{rid}: {len(menu)} top entries on a {r['device']} (at most {cap})")
+        for e in menu:
+            items = [e["to"]] if e.get("to") else [(i if isinstance(i, str) else i.get("screen")) for i in e.get("items", [])]
+            labels = [e.get("label", "")] + [(i.get("label", "") if isinstance(i, dict) else (reg.get(i, {}).get("title", ""))) for i in e.get("items", [])]
+            if not e.get("to") and len(items) == 1:
+                problems.append(f"{rid}: group '{e.get('label')}' has one item (make it a direct entry)")
+            if not e.get("to") and not items:
+                problems.append(f"{rid}: group '{e.get('label')}' is empty")
+            for sid in items:
+                s = reg.get(sid)
+                if not s:
+                    problems.append(f"{rid}: '{e.get('label')}' points to a screen that does not exist ({sid})")
+                elif s["roles"] and rid not in s["roles"]:
+                    problems.append(f"{rid}: '{e.get('label')}' points to {s['title']}, which this role may not open")
+            for lb in labels:
+                if HEADER_ITEMS.match((lb or "").strip()):
+                    problems.append(f"{rid}: '{lb}' is in the menu; it belongs in the header")
+            for pn in programs:
+                subs = [e.get("sub")] + [i.get("sub") for i in e.get("items", []) if isinstance(i, dict) and pn.lower() in (i.get("label") or "").lower()]
+                if any(pn.lower() in (lb or "").lower() for lb in labels) and not any(subs):
+                    problems.append(f"{rid}: '{pn}' in the menu without a plain subtitle")
     return problems
 
 
@@ -196,11 +242,21 @@ def main():
             for r in never_shown(page, base):
                 results.append(r)
                 print(f"{'PASS' if r['pass'] else 'FAIL'} {r['id']} {r['name']}" + (f": {r['detail']}" if r["detail"] else ""))
+            # the checks that prove requirements holding everywhere: the lead links them in data.js
+            lay_reqs = page.evaluate("window.LAYOUT_REQS || []")
+            men_reqs = page.evaluate("window.MENU_REQS || []")
             lp = layout(page, base)
-            results.append({"id": "LAYOUT", "name": "No sideways scroll at 390, 768 and 1360 pixels", "kind": "layout",
-                            "verifies": "every screen, every role, three widths, Chromium only", "maps": {},
-                            "pass": not lp, "detail": "; ".join(lp[:20]) + (f" (+{len(lp) - 20} more)" if len(lp) > 20 else "")})
-            print(f"{'PASS' if not lp else 'FAIL'} LAYOUT" + (f": {len(lp)} screen widths scroll sideways" if lp else ""))
+            results.append({"id": "LAYOUT", "name": "No sideways scroll on any screen, for each persona in each of its devices",
+                            "kind": "rule", "verifies": "every screen, every role, each device the role uses (phone 390, tablet 820, desktop 1360)",
+                            "maps": {r: "full" for r in lay_reqs}, "pass": not lp,
+                            "detail": "; ".join(lp[:20]) + (f" (+{len(lp) - 20} more)" if len(lp) > 20 else "")})
+            print(f"{'PASS' if not lp else 'FAIL'} LAYOUT" + (f": {len(lp)} screens scroll sideways" if lp else ""))
+            mp = menu_rules(page, base)
+            results.append({"id": "MENU", "name": "Each persona has a menu designed for it and its device", "kind": "rule",
+                            "verifies": "a menu per role; at most 5 top entries on phone or tablet, 8 on desktop; no one-item group; "
+                                        "nothing that belongs in the header; program names explained; every entry opens",
+                            "maps": {r: "full" for r in men_reqs}, "pass": not mp, "detail": "; ".join(mp[:20])})
+            print(f"{'PASS' if not mp else 'FAIL'} MENU" + (f": {'; '.join(mp[:5])}" if mp else ""))
         browser.close()
     srv.shutdown()
     passed = sum(r["pass"] for r in results)

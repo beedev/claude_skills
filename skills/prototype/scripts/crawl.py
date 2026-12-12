@@ -31,7 +31,7 @@ CONTROLS = """() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
     return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
   const inModal = (e) => !!e.closest('#modal');
-  const bar = (e) => !!e.closest('header.bar');
+  const bar = (e) => !!e.closest('header.bar, .proto-bar');
   const out = [];
   document.querySelectorAll('[data-act]').forEach((e, i) => { if (vis(e) && !bar(e) && !inModal(e)) out.push({kind: 'act', key: e.getAttribute('data-act'), i,
       text: (e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 60)}); });
@@ -63,6 +63,8 @@ def visit(page, hash_):
     page.wait_for_timeout(40)
 
 
+WIDTH = {"phone": 390, "tablet": 820, "desktop": 1360}
+
 SCREEN_OF = """(h) => { const p = h.slice(1).split('?')[0]; const s = P.screens.find(s => s.rx.test(p));
   return s ? s.id + (h.includes('state=') ? ':state' : '') : 'none:' + p; }"""
 
@@ -71,6 +73,10 @@ def crawl_role(page, base, role, max_pages, routes=None, progress=None, per_scre
     errors = []
     page.on("pageerror", lambda e: errors.append({"page": page.evaluate("location.hash"), "message": str(e)[:300]}))
     set_role(page, base, role)
+    # crawl as the persona uses it: in its own device (phone people get the bottom tabs, not the side menu)
+    device = page.evaluate("P.role().device || 'desktop'")
+    page.set_viewport_size({"width": WIDTH.get(device, 1360), "height": 900})
+    page.evaluate("P.rerender()")
     home = page.evaluate("P.home()")
     prefixes = ["#" + r if not r.startswith("#") else r for r in (routes or [])]
     inside = (lambda h: any(h.startswith(p) for p in prefixes)) if prefixes else (lambda h: True)
@@ -180,7 +186,7 @@ def crawl_role(page, base, role, max_pages, routes=None, progress=None, per_scre
             clicks += 1
             if page.evaluate("P.acted") == b0:
                 dead.append({"page": h, "control": "field " + ch["key"], "why": "changing it ran nothing"})
-    return {"pages": pages, "screens": len(per), "skippedSame": skipped[0], "sameActionSkipped": same_skipped[0], "pagesFoundOnlyAfterActions": len(after_action), "clicks": clicks, "formSubmits": submits,
+    return {"device": device, "pages": pages, "screens": len(per), "skippedSame": skipped[0], "sameActionSkipped": same_skipped[0], "pagesFoundOnlyAfterActions": len(after_action), "clicks": clicks, "formSubmits": submits,
             "notFound": not_found, "dead": dead, "errors": errors, "denied": denied}
 
 
@@ -207,7 +213,7 @@ def main():
             r = crawl_role(page, base, role, a.max_pages, a.routes, folder / "results" / f"crawl-{role}.progress.json", a.per_screen)
             out = {"kind": "smoke test (links resolve, controls act, no crash); not a business-rule test", "role": role,
                    "date": datetime.datetime.now().isoformat(timespec="seconds"), "sha256": sha,
-                   "browser": "Chromium (Playwright), 1360x900", **r}
+                   "browser": f"Chromium (Playwright), the persona's device ({r['device']})", **r}
             name = f"crawl-{role}.json" if not a.routes else f"crawl-{role}-part.json"   # a part never replaces the whole
             write_json(folder / "results" / name, out)
             (folder / "results" / f"crawl-{role}.progress.json").unlink(missing_ok=True)

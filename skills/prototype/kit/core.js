@@ -34,9 +34,36 @@
     const id = sessionStorage.getItem(KEY + ':role') || (P.roles()[0] || {}).id;
     return P.roles().find((r) => r.id === id) || P.roles()[0];
   };
-  P.setRole = (id) => { sessionStorage.setItem(KEY + ':role', id); P.go(P.home()); };
+  P.setRole = (id) => { sessionStorage.setItem(KEY + ':role', id); sessionStorage.removeItem(KEY + ':device'); P.go(P.home()); };
+
+  // ---------- the form factor belongs to the persona ----------
+  // Each role in data.js names the device its people mainly use (`device`: phone | tablet | desktop) and the ones they
+  // also use (`devices`). A role opens in its own device; the Device switch shows only that role's devices. On a real
+  // phone (a window under 600 px) it is always the phone layout. Phone and tablet are drawn in a device frame when the
+  // window is wide enough, so a reviewer on a laptop sees what the crew member sees.
+  const DEV = { phone: { w: 390, label: 'Phone' }, tablet: { w: 820, label: 'Tablet' }, desktop: { w: 1360, label: 'Desktop' } };
+  P.devices = () => { const r = P.role(); const own = r.device || 'desktop';
+    return (r.devices && r.devices.length ? r.devices : [own]).filter((d) => DEV[d]); };
+  P.device = () => {
+    if (window.innerWidth < 600) return 'phone';
+    const d = sessionStorage.getItem(KEY + ':device');
+    return P.devices().includes(d) ? d : (P.role().device || 'desktop');
+  };
+  P.setDevice = (d) => { sessionStorage.setItem(KEY + ':device', d); render(); };
+  function applyDevice() {
+    const d = P.device(), b = document.body;
+    b.dataset.device = d;
+    b.dataset.framed = d !== 'desktop' && window.innerWidth >= DEV[d].w + 80 ? '1' : '0';
+  }
+
+  // ---------- the connection switch (only when the requirements make offline work normal) ----------
+  // window.CONNECTIONS = [{id, label, note}] in data.js; the first is the default. Screens read P.connection().
+  P.connections = () => window.CONNECTIONS || [];
+  P.connection = () => { const c = sessionStorage.getItem(KEY + ':conn'); const all = P.connections();
+    return (all.find((x) => x.id === c) || all[0] || { id: 'online' }).id; };
+  P.setConnection = (id) => { sessionStorage.setItem(KEY + ':conn', id); render(); };
   P.can = (roles) => !roles || !roles.length || roles.includes(P.role().id);
-  P.home = () => { const s = P.screens.find((x) => x.home && P.can(x.roles)) || P.screens.find((x) => P.can(x.roles)); return '#' + (s ? s.route.replace(/:\w+/g, '1') : '/'); };
+  P.home = () => { const s = P.screens.find((x) => x.home && !x.kit && P.can(x.roles)) || P.screens.find((x) => !x.kit && P.can(x.roles)); return '#' + (s ? s.route.replace(/:\w+/g, '1') : '/'); };
 
   // ---------- registering screens ----------
   P.screen = (def) => {
@@ -72,6 +99,37 @@
     for (const s of P.screens) { const m = path.match(s.rx); if (m) { const params = {}; s.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1]))); return { s, params, query }; } }
     return null;
   }
+  // ---------- the menu: designed by the lead per role (ROLES[i].menu), around what that person does ----------
+  // menu: [{label, icon, sub, to: '<screen id>'} | {label, icon, sub, items: ['<screen id>' | {screen, label, sub}]}]
+  // Desktop: a side menu (an entry with items is a group). Phone and tablet: a bottom tab bar, one tab per entry; a tab
+  // with items opens the kit's list page /menu/<n> (like "More").
+  const byId = (id) => P.screens.find((x) => x.id === id);
+  const hrefOf = (id) => { const s = byId(id); return '#' + (s ? s.route.replace(/:\w+/g, '1') : '/missing/' + id); };
+  const itemOf = (i) => (typeof i === 'string' ? { screen: i } : i);
+  const labelOf = (it) => { const s = byId(it.screen); return it.label || (s && s.nav && s.nav.label) || (s ? s.title : it.screen); };
+  P.menu = () => P.role().menu || null;
+  P.menuScreens = (e) => (e.to ? [e.to] : (e.items || []).map((i) => itemOf(i).screen));
+  function currentId() { return current && current.s ? current.s.id : ''; }
+  function sideMenu(menu) {
+    const here = currentId();
+    return menu.map((e) => e.to
+      ? `<div class="nav-group"><a href="${hrefOf(e.to)}" class="${here === e.to ? 'on' : ''}">${e.icon ? `<span class="ico">${P.esc(e.icon)}</span>` : ''}${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</a></div>`
+      : `<div class="nav-group"><div class="nav-title">${P.esc(e.label)}</div>${(e.items || []).map(itemOf).map((it) =>
+          `<a href="${hrefOf(it.screen)}" class="${here === it.screen ? 'on' : ''}">${P.esc(labelOf(it))}${it.sub ? `<small>${P.esc(it.sub)}</small>` : ''}</a>`).join('')}</div>`).join('');
+  }
+  function tabs(menu) {
+    const here = currentId(), path = (location.hash || '').slice(1).split('?')[0];
+    // one tab is lit: the list page itself, else the first entry that holds this screen
+    const lit = path.startsWith('/menu/') ? +path.slice(6) : menu.findIndex((e) => P.menuScreens(e).includes(here));
+    return menu.map((e, n) => { const on = n === lit;
+      return `<a href="${e.to ? hrefOf(e.to) : '#/menu/' + n}" class="${on ? 'on' : ''}"><span class="ico">${P.esc(e.icon || '•')}</span><span>${P.esc(e.label)}</span></a>`; }).join('');
+  }
+  P.screen({ id: '__menu', kit: true, title: 'Menu', route: '/menu/:n', render(params) {
+    const e = (P.menu() || [])[+params.n];
+    if (!e) return '<div class="state"><h2>Nothing here</h2></div>';
+    return `<h1>${P.esc(e.label)}</h1>${e.sub ? `<p class="muted">${P.esc(e.sub)}</p>` : ''}<div class="menu-list">${(e.items || []).map(itemOf).map((it) =>
+      `<a class="menu-row" href="${hrefOf(it.screen)}"><b>${P.esc(labelOf(it))}</b>${it.sub ? `<span>${P.esc(it.sub)}</span>` : ''}</a>`).join('')}</div>`; } });
+
   function nav() {
     const groups = {};
     P.screens.filter((s) => s.nav && P.can(s.roles)).forEach((s) => { (groups[s.nav.group || ''] = groups[s.nav.group || ''] || []).push(s); });
@@ -98,7 +156,18 @@
     const bn = document.querySelector('.bar .brand'); if (bn) bn.textContent = P.brand();
     const m = match();
     const main = document.getElementById('main');
-    document.getElementById('nav').innerHTML = nav();
+    applyDevice();
+    const menu = P.menu();
+    document.getElementById('nav').innerHTML = menu ? sideMenu(menu) : nav();
+    document.getElementById('nav').classList.toggle('fallback', !menu);
+    const tb = document.getElementById('tabs'); if (tb) { tb.innerHTML = menu ? tabs(menu) : ''; tb.hidden = !menu; }
+    const dv = document.getElementById('device');
+    if (dv) dv.innerHTML = P.devices().length > 1 ? `<span class="lbl">Device</span>` + P.devices().map((d) =>
+      `<button class="seg ${d === P.device() ? 'on' : ''}" data-act="__device" data-device="${d}">${DEV[d].label}</button>`).join('') : `<span class="lbl">Device</span> <b>${DEV[P.device()].label}</b>`;
+    const cn = document.getElementById('conn');
+    if (cn) { cn.hidden = !P.connections().length; cn.querySelector('select').innerHTML = P.connections().map((c) =>
+      `<option value="${P.esc(c.id)}" ${c.id === P.connection() ? 'selected' : ''}>${P.esc(c.label)}</option>`).join(''); }
+    document.body.dataset.connection = P.connection();
     document.getElementById('role').innerHTML = P.roles().map((r) => `<option value="${P.esc(r.id)}" ${r.id === P.role().id ? 'selected' : ''}>${P.esc(r.name)}</option>`).join('');
     if (!m) { if ((location.hash || '#/') === '#/' || location.hash === '') { location.replace(P.home()); return; } current = null; main.innerHTML = `<section data-screen="Not found" class="state"><h1>Page not found</h1><p>This address is not part of the prototype.</p><a class="btn" href="${P.home()}">Go to the start</a></section>`; return; }
     const { s, params, query } = m;
@@ -113,6 +182,8 @@
     } else {
       try { body = s.render(params, query); } catch (e) { console.error(e); body = `<div class="state error"><h2>This screen failed</h2><pre>${P.esc(e.message)}</pre></div>`; }
     }
+    document.getElementById('nav').innerHTML = menu ? sideMenu(menu) : nav();
+    if (tb && menu) tb.innerHTML = tabs(menu);
     main.innerHTML = `<section data-screen="${P.esc(s.title)}" data-screen-id="${P.esc(s.id)}">${banners(s)}${body}${footer(s)}</section>`;
     document.title = s.title + ' · ' + P.brand();
     if (s.after) try { s.after(params, query); } catch (e) { console.error(e); }
@@ -126,7 +197,8 @@
     if (!el) return;
     ev.preventDefault();
     const act = el.getAttribute('data-act');
-    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => document.body.classList.toggle('show-reqs') };
+    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => document.body.classList.toggle('show-reqs'),
+      __device: () => P.setDevice(el.dataset.device), __proto: () => document.querySelector('.proto-bar').classList.toggle('open') };
     const fn = kit[act] || (current && current.s.actions && current.s.actions[act]);
     if (!fn) { console.warn('dead control: ' + act); el.setAttribute('data-dead', '1'); return; }
     P.acted++;
@@ -146,6 +218,7 @@
   });
   document.addEventListener('change', (ev) => {
     if (ev.target.id === 'role') return P.setRole(ev.target.value);
+    if (ev.target.id === 'conn-select') return P.setConnection(ev.target.value);
     const el = ev.target.closest('[data-change]');
     if (!el) return;
     const fn = current && current.s.actions && current.s.actions[el.getAttribute('data-change')];
@@ -154,5 +227,6 @@
     if (fn(el.value, current.params, el) !== false) render();
   });
   window.addEventListener('hashchange', render);
+  window.addEventListener('resize', () => { const d = document.body.dataset.device; applyDevice(); if (d !== document.body.dataset.device) render(); });
   window.addEventListener('DOMContentLoaded', () => { P.store.load(); render(); });
 })();

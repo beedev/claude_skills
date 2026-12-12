@@ -8,6 +8,8 @@ It holds, from the coverage, crawl, tests and walks:
 - `missing`: requirements of your group with no screen: add them to the right screen (or a new screen of your
   group), named in its `reqs`;
 - `remove`: screens or capabilities no requirement asks for: remove them, and every link to them in your files;
+- `layout`: screens of yours that scroll sideways for a persona's device: these are Must failures (they break the
+  mobile-first requirements); lay the screen out by rules 11 and 12 until it fits;
 - `dead`, `failing`, `findings`: fix each (a failing test whose screen is right: fix the test).
 
 Every change is logged in `{{ROOT}}/.prototype/decisions/{{GROUP_ID}}.json`, a JSON list:
