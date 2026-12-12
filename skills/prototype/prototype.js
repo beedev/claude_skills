@@ -3,21 +3,25 @@ export const meta = {
   description: 'Prototype stage: one builder per screen group with its test writer, blind walkers per role, one fixer per group',
   whenToUse: 'Started by the /prototype skill, never by hand: step "build", "walk" or "fix" (the lead works between them).',
   phases: [
-    { title: 'Build', detail: 'one builder per screen group, then that group\'s test writer' },
+    { title: 'Build', detail: 'one builder per screen group, then that group\'s test writer', model: 'sonnet' },
     { title: 'Walk', detail: 'one blind walker per role' },
-    { title: 'Fix', detail: 'one fixer per group: add what is missing, remove what no requirement asks for, log each' },
+    { title: 'Fix', detail: 'one fixer per group: add what is missing, remove what no requirement asks for, log each', model: 'sonnet' },
   ],
 }
 
 // args: { step: 'build'|'walk'|'fix', root, skillDir, proto (prototype folder),
 //         groups (build: .prototype/plan.json groups), roles (walk: [{id, name, what, situations}]),
-//         work (fix: [{group, work}]), done (resume: ids already finished) }
+//         work (fix: [{group, work}]), done (resume: ids already finished), hands (model, default sonnet) }
 const A = (typeof args === 'string' ? JSON.parse(args) : args) || {}
 if (!A.root || !A.skillDir || !A.proto) throw new Error('args.root, args.skillDir and args.proto are required')
 const DONE = new Set(A.done || [])
 const step = (file, vars) => `Read and follow ${A.skillDir}/prompts/${file}. In it, read each {{NAME}} as this value: ` +
   JSON.stringify({ SKILL: A.skillDir, ROOT: A.root, PROTO: A.proto, ...(vars || {}) })
 const ANY = { type: 'object', properties: {}, additionalProperties: true }
+// One mind judges, many hands write: the lead (the session, Opus) designs and decides; the builders, test writers and
+// fixers carry out an exact plan, which is build work, on Sonnet (Bharath, 12 Dec). The blind walkers judge the
+// prototype as a person would, so they stay on the session's model.
+const HANDS = A.hands || 'sonnet'
 
 if (A.step === 'build') {
   const groups = [].concat(A.groups || [])
@@ -26,9 +30,9 @@ if (A.step === 'build') {
   // each group's tests start as soon as its screens exist, without waiting for the other groups
   const out = await pipeline(groups,
     g => DONE.has('build:' + g.id) ? { reused: true } :
-      agent(step('screens.md', { GROUP_ID: g.id, GROUP: JSON.stringify(g) }), { label: `build:${g.id}`, phase: 'Build', schema: ANY }),
+      agent(step('screens.md', { GROUP_ID: g.id, GROUP: JSON.stringify(g) }), { label: `build:${g.id}`, phase: 'Build', schema: ANY, model: HANDS }),
     (built, g) => DONE.has('tests:' + g.id) ? { built, reused: true } :
-      agent(step('tests.md', { GROUP_ID: g.id, GROUP: JSON.stringify(g) }), { label: `tests:${g.id}`, phase: 'Build', schema: ANY })
+      agent(step('tests.md', { GROUP_ID: g.id, GROUP: JSON.stringify(g) }), { label: `tests:${g.id}`, phase: 'Build', schema: ANY, model: HANDS })
         .then(tests => ({ built, tests })))
   const failed = groups.filter((g, i) => !out[i]).map(g => g.id)
   if (failed.length) log(`groups that failed: ${failed.join(', ')}`)
@@ -46,7 +50,7 @@ if (A.step === 'walk') {
 if (A.step === 'fix') {
   const work = [].concat(A.work || []).filter(w => !DONE.has('fix:' + w.group))
   const out = await parallel(work.map(w => () => agent(step('fix.md', { GROUP_ID: w.group, WORK: JSON.stringify(w.work) }),
-    { label: `fix:${w.group}`, phase: 'Fix', schema: ANY })))
+    { label: `fix:${w.group}`, phase: 'Fix', schema: ANY, model: HANDS })))
   return { fixes: work.map((w, i) => ({ group: w.group, result: out[i] })) }
 }
 
