@@ -45,8 +45,9 @@ with who can override). A role that may see a page but not act sees the controls
 
 **Check before you return:** `node --check` each file you wrote. Then
 `python3 {{SKILL}}/scripts/build.py index --root {{ROOT}} --out {{PROTO}}` and
-`python3 {{SKILL}}/scripts/crawl.py {{PROTO}} --max-pages 400` and fix every dead control, not-found link and script
-error on YOUR screens (others' are theirs). Look at your primary screen once:
+`python3 {{SKILL}}/scripts/crawl.py {{PROTO}} --routes <each of your route prefixes> --role <one role your screens
+serve>` (once more for a second role if your screens differ by role; never the whole prototype: it takes too long)
+and fix every dead control, not-found link and script error it reports. Look at your primary screen once:
 `python3 {{SKILL}}/../planner/scripts/proto_walk.py shot {{PROTO}} "#<route>" {{ROOT}}/.prototype/shots/{{GROUP_ID}}.png`.
 
 Return: the screens you built (id, route, reqs), requirement ids of your group you could not place and why, and

@@ -11,7 +11,10 @@ Tests are in <prototype folder>/tests/assertions.json, written by the test write
               "count:<css>=<n>"]}]
 Every test starts from a fresh store (Reset). A see/not/js/count step that fails, or an action that cannot be done,
 fails the test. Only kind "rule" with "full" makes a requirement "rule proven"; partial says what is left.
-A layout test is added automatically: no sideways scroll on any screen at 390, 768 and 1360 pixels wide.
+Added automatically: a layout test (no sideways scroll on any screen at 390, 768 and 1360 pixels wide), and one
+"never shown" test per entry of window.NEVER_SHOW in data.js ([{id, words, roles, req, why}]: a requirement that holds
+on every screen, such as "tenant users never see the vendor's name"): every screen and the browser title, for each of
+those roles, must not contain the words. It maps its requirement "full" as a rule.
 Writes <prototype folder>/results/assertions.json and prints one line per test. Exit 1 when any test fails.
 """
 import argparse
@@ -128,6 +131,31 @@ def layout(page, base):
     return problems
 
 
+def never_shown(page, base):
+    """Each NEVER_SHOW entry, checked on every screen each named role can open, with the browser title."""
+    out = []
+    set_role(page, base, page.evaluate("P.role().id"))
+    entries = page.evaluate("() => window.NEVER_SHOW || []")
+    screens = registry(page)
+    for n in entries:
+        bad = []
+        for role in n.get("roles") or page.evaluate("(window.ROLES||[]).map(r=>r.id)"):
+            page.evaluate("(r) => P.setRole(r)", role)
+            for s in screens:
+                if s["roles"] and role not in s["roles"]:
+                    continue
+                page.evaluate("(h) => { location.hash = h; P.rerender(); }", "#" + re.sub(r":\w+", "1", s["route"]))
+                page.wait_for_timeout(20)
+                txt = page.evaluate("document.body.innerText + ' ' + document.title").lower()
+                if n["words"].lower() in txt:
+                    bad.append(f"{s['title']} ({role})")
+        out.append({"id": n.get("id", "NEVER-" + n["words"]), "name": f"'{n['words']}' is never shown", "kind": "rule",
+                    "verifies": n.get("why", f"no screen or page title shows '{n['words']}' to {', '.join(n.get('roles') or ['anyone'])}"),
+                    "maps": {n["req"]: "full"} if n.get("req") else {}, "pass": not bad,
+                    "detail": "; ".join(bad[:20]) + (f" (+{len(bad) - 20} more)" if len(bad) > 20 else "")})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
@@ -156,6 +184,9 @@ def main():
             results.append({**{k: t.get(k) for k in ("id", "name", "kind", "verifies", "maps")}, "pass": not why, "detail": why})
             print(f"{'PASS' if not why else 'FAIL'} {t['id']} {t.get('name', '')}" + (f": {why}" if why else ""))
         if not a.only:
+            for r in never_shown(page, base):
+                results.append(r)
+                print(f"{'PASS' if r['pass'] else 'FAIL'} {r['id']} {r['name']}" + (f": {r['detail']}" if r["detail"] else ""))
             lp = layout(page, base)
             results.append({"id": "LAYOUT", "name": "No sideways scroll at 390, 768 and 1360 pixels", "kind": "layout",
                             "verifies": "every screen, every role, three widths, Chromium only", "maps": {},

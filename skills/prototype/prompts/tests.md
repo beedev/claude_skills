@@ -18,7 +18,7 @@ A test proves behaviour a person can check by clicking, from a fresh store. Writ
 otherwise `"partial: <what is not tested>"`. A requirement that is back end only (sync, migration, performance) is
 never mapped as a rule: the prototype cannot prove it.
 
-Run only your tests: `python3 {{SKILL}}/scripts/merge_tests.py {{PROTO}}` (it gathers every group's file into
+Never run crawl.py over the whole prototype (the lead does that once). Run only your tests: `python3 {{SKILL}}/scripts/merge_tests.py {{PROTO}}` (it gathers every group's file into
 `tests/assertions.json`), then `python3 {{SKILL}}/scripts/assertions.py {{PROTO}} --only <your ids, comma separated>`.
 A failing test means the test is wrong or the screen breaks the rule: fix the one that is wrong (a screen of your
 group only), never weaken the test until it passes by checking less.

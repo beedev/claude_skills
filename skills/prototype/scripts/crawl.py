@@ -1,6 +1,11 @@
 """Smoke test, per role: open every screen the role can reach, click every control, submit every form.
 
-    python3 crawl.py <prototype folder> [--role <id> ...] [--max-pages 1500]
+    python3 crawl.py <prototype folder> [--role <id> ...] [--routes <prefix> ...] [--max-pages 1500]
+
+--routes limits the crawl to addresses starting with one of the prefixes (a builder crawls its own screens only:
+`--routes /reviews --routes /goals`); it starts from those screens and follows only their links. A whole-prototype
+crawl of 70 screens and 7 roles takes a long time: never run it to check one group. While it runs it writes
+results/crawl-<role>.progress.json every 25 pages, so a long crawl is never mistaken for a stuck session.
 
 Writes <prototype folder>/results/crawl-<role>.json and prints one line per role. It shows that links resolve,
 controls do something and nothing crashes. It does not prove a business rule (that is assertions.py).
@@ -53,17 +58,23 @@ def visit(page, hash_):
     page.wait_for_timeout(40)
 
 
-def crawl_role(page, base, role, max_pages):
+def crawl_role(page, base, role, max_pages, routes=None, progress=None):
     errors = []
     page.on("pageerror", lambda e: errors.append({"page": page.evaluate("location.hash"), "message": str(e)[:300]}))
     set_role(page, base, role)
     home = page.evaluate("P.home()")
-    queue, seen, after_action = deque([home]), {home}, set()
+    prefixes = ["#" + r if not r.startswith("#") else r for r in (routes or [])]
+    inside = (lambda h: any(h.startswith(p) for p in prefixes)) if prefixes else (lambda h: True)
+    starts = [home] if not prefixes else [s for s in page.evaluate(
+        "() => P.screens.filter(s => P.can(s.roles) && !s.route.includes(':')).map(s => '#' + s.route)") if inside(s)]
+    queue, seen, after_action = deque(starts), set(starts), set()
     pages = clicks = submits = 0
     dead, not_found, denied = [], [], []
 
     def enqueue(h, from_action=False):
         h = h.split("&state=")[0]
+        if not inside(h):
+            return
         if h not in seen and len(seen) < max_pages:
             seen.add(h)
             queue.append(h)
@@ -75,6 +86,8 @@ def crawl_role(page, base, role, max_pages):
         visit(page, h)
         info = page.evaluate(CONTROLS)
         pages += 1
+        if progress and pages % 25 == 0:
+            write_json(progress, {"role": role, "pages": pages, "clicks": clicks, "dead": len(dead), "queue": len(queue)})
         if info["screen"] == "Not found":
             not_found.append(h)
             continue
@@ -147,6 +160,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
     ap.add_argument("--role", action="append")
+    ap.add_argument("--routes", action="append")
     ap.add_argument("--max-pages", type=int, default=1500)
     a = ap.parse_args()
     folder = Path(a.folder).resolve()
@@ -161,11 +175,13 @@ def main():
         page.wait_for_function("() => window.P && P.screens && P.screens.length > 0", timeout=10000)
         for role in a.role or all_roles(page):
             page = browser.new_page(viewport={"width": 1360, "height": 900})
-            r = crawl_role(page, base, role, a.max_pages)
+            r = crawl_role(page, base, role, a.max_pages, a.routes, folder / "results" / f"crawl-{role}.progress.json")
             out = {"kind": "smoke test (links resolve, controls act, no crash); not a business-rule test", "role": role,
                    "date": datetime.datetime.now().isoformat(timespec="seconds"), "sha256": sha,
                    "browser": "Chromium (Playwright), 1360x900", **r}
-            write_json(folder / "results" / f"crawl-{role}.json", out)
+            name = f"crawl-{role}.json" if not a.routes else f"crawl-{role}-part.json"   # a part never replaces the whole
+            write_json(folder / "results" / name, out)
+            (folder / "results" / f"crawl-{role}.progress.json").unlink(missing_ok=True)
             per = len(r["dead"]) / max(r["pages"], 1)
             print(f"{role}: {r['pages']} pages ({r['pagesFoundOnlyAfterActions']} found after actions), {r['clicks']} clicks, "
                   f"{r['formSubmits']} forms, {len(r['notFound'])} not found, {len(r['dead'])} dead ({per:.2f} a page), "

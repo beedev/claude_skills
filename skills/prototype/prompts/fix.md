@@ -16,5 +16,6 @@ requirement: "<id>, required for add", why: "one plain sentence", screens: ["<ti
 removed precisely enough to bring back.
 
 Then `python3 {{SKILL}}/scripts/build.py index --root {{ROOT}} --out {{PROTO}}`, `node --check` each file you
-changed, and `python3 {{SKILL}}/scripts/crawl.py {{PROTO}} --max-pages 400` for your screens. Return: the counts of
+changed, and `python3 {{SKILL}}/scripts/crawl.py {{PROTO}} --routes <each of your route prefixes> --role <a role your screens serve>`
+(never the whole prototype: the lead runs that once). Return: the counts of
 additions, removals and changes, and anything you could not close with the reason.

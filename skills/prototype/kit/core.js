@@ -76,7 +76,10 @@
     const groups = {};
     P.screens.filter((s) => s.nav && P.can(s.roles)).forEach((s) => { (groups[s.nav.group || ''] = groups[s.nav.group || ''] || []).push(s); });
     const here = (location.hash || '#/').slice(1).split('?')[0];
-    return Object.entries(groups).map(([g, list]) => `<div class="nav-group">${g ? `<div class="nav-title">${P.esc(g)}</div>` : ''}${list.map((s) =>
+    // the lead's menu order (window.NAV_ORDER: group names); groups it does not name follow in load order
+    const order = window.NAV_ORDER || [];
+    const rank = (g) => { const i = order.indexOf(g); return i < 0 ? order.length : i; };
+    return Object.entries(groups).sort((a, b) => rank(a[0]) - rank(b[0])).map(([g, list]) => `<div class="nav-group">${g ? `<div class="nav-title">${P.esc(g)}</div>` : ''}${list.map((s) =>
       `<a href="#${s.route}" class="${here === s.route ? 'on' : ''}">${P.esc(s.nav.label || s.title)}</a>`).join('')}</div>`).join('');
   }
   function banners(s) {
@@ -87,8 +90,12 @@
     if (!s.reqs.length) return '';
     return `<footer class="req-footer"><b>Requirements on this screen:</b> ${s.reqs.map((r) => `<span class="req-id">${P.esc(r)}</span>`).join(' ')}</footer>`;
   }
+  // the name people see in the bar and the browser title: the current company's brand when the project defines
+  // window.brandName (white label: a tenant's people never see the vendor's name), else APP_NAME
+  P.brand = () => { try { return (window.brandName && window.brandName(P)) || window.APP_NAME || 'Prototype'; } catch (e) { return window.APP_NAME || 'Prototype'; } };
   function render() {
     P.store.data || P.store.load();
+    const bn = document.querySelector('.bar .brand'); if (bn) bn.textContent = P.brand();
     const m = match();
     const main = document.getElementById('main');
     document.getElementById('nav').innerHTML = nav();
@@ -107,7 +114,7 @@
       try { body = s.render(params, query); } catch (e) { console.error(e); body = `<div class="state error"><h2>This screen failed</h2><pre>${P.esc(e.message)}</pre></div>`; }
     }
     main.innerHTML = `<section data-screen="${P.esc(s.title)}" data-screen-id="${P.esc(s.id)}">${banners(s)}${body}${footer(s)}</section>`;
-    document.title = s.title + ' · ' + (window.APP_NAME || 'Prototype');
+    document.title = s.title + ' · ' + P.brand();
     if (s.after) try { s.after(params, query); } catch (e) { console.error(e); }
     window.scrollTo(0, 0);
   }

@@ -100,3 +100,52 @@ def test_supplied_prototype_is_checked_updated_in_a_copy_and_logged(tmp_path):
 def test_no_requirements_means_no_prototype(tmp_path):
     r = run(S / "requirements.py", "collect", "--root", tmp_path)
     assert r.returncode == 2 and "discovery" in r.stdout
+
+
+def test_scoped_crawl_brand_menu_order_and_never_shown_rule(tmp_path):
+    """A builder's crawl stays inside its routes; the bar shows the company's brand, never the vendor's; the menu
+    follows the lead's order; a NEVER_SHOW rule is checked on every screen and fails when one screen breaks it."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    data = (proto / "data.js").read_text()
+    data = data.replace('window.APP_NAME = "Orders";', 'window.APP_NAME = "VendorCo Orders";\n'
+                        'window.NAV_ORDER = ["Reports", "Work"];\n'
+                        'window.brandName = (P) => P.role().id === "manager" ? "Acme Orders" : "Acme Desk";\n'
+                        'window.NEVER_SHOW = [{id: "NS-01", words: "VendorCo", roles: ["clerk", "manager"], req: "ORD-01", why: "white label"}];')
+    (proto / "data.js").write_text(data)
+    (proto / "screens" / "report.js").write_text("""P.screen({id: 'report', title: 'Weekly report', route: '/report', roles: ['clerk', 'manager'],
+  reqs: ['ORD-03'], nav: {group: 'Reports', label: 'Weekly report'}, render() { return '<h1>Weekly report</h1>'; }});
+""")
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+
+    r = run(S / "crawl.py", proto, "--routes", "/report", "--role", "clerk")
+    part = json.loads((proto / "results" / "crawl-clerk-part.json").read_text())
+    assert part["pages"] == 1 and part["notFound"] == [] and not part["dead"], r.stdout
+    assert not (proto / "results" / "crawl-clerk.json").exists()          # a part never replaces the whole crawl
+
+    from playwright.sync_api import sync_playwright
+    sys.path.insert(0, str(S))
+    from common import serve, set_role
+    base, srv = serve(proto)
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        page = b.new_page()
+        set_role(page, base, "clerk")
+        assert page.inner_text(".bar .brand") == "Acme Desk" and "VendorCo" not in page.title()
+        assert page.eval_on_selector_all("nav .nav-title", "els => els.map(e => e.innerText)")[:2] == ["REPORTS", "WORK"] or \
+            page.eval_on_selector_all("nav .nav-title", "els => els.map(e => e.textContent)")[:2] == ["Reports", "Work"]
+        b.close()
+    srv.shutdown()
+
+    a = run(S / "assertions.py", proto)
+    res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
+    assert res["NS-01"]["pass"], a.stdout
+    # one screen that breaks it is found
+    (proto / "screens" / "report.js").write_text((proto / "screens" / "report.js").read_text().replace(
+        "<h1>Weekly report</h1>", "<h1>Weekly report</h1><p>Powered by VendorCo</p>"))
+    a = run(S / "assertions.py", proto)
+    res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
+    assert not res["NS-01"]["pass"] and "Weekly report (clerk)" in res["NS-01"]["detail"]

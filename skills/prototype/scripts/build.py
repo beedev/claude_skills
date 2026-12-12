@@ -4,12 +4,14 @@
     python3 build.py copy --from <supplied prototype> --out <prototype folder>
     python3 build.py index --root <planning folder> --out <prototype folder>
     python3 build.py bundle --out <prototype folder>
+    python3 build.py refresh-kit --out <prototype folder>
 
 init copies the kit (index.html, core.js, kit.css) into a new folder with empty data.js, tokens.css, app.css and
 screens/; an existing folder is never overwritten. copy makes the working copy of a supplied prototype (the original
 is never touched). index writes the screens' script tags into index.html and decisions.js from the requirements'
 decision register (the "Proposed - not approved" banners read it). bundle writes prototype.html, one self-contained
-file anybody can open from an e-mail.
+file anybody can open from an e-mail. refresh-kit copies the skill's current core.js and kit.css over a prototype's
+(nobody edits them; a resumed run takes the kit's fixes this way).
 """
 import argparse
 import json
@@ -68,6 +70,16 @@ def index(root: Path, out: Path) -> int:
     return 0
 
 
+def refresh_kit(out: Path) -> int:
+    if not (out / "core.js").is_file():
+        print(f"NO KIT in {out} (not a prototype built on the kit)")
+        return 2
+    for f in ("core.js", "kit.css"):
+        shutil.copy(KIT / f, out / f)
+    print(f"OK kit refreshed in {out}")
+    return 0
+
+
 def bundle(out: Path) -> int:
     html = (out / "index.html").read_text()
 
@@ -91,7 +103,7 @@ def bundle(out: Path) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["init", "copy", "index", "bundle"])
+    ap.add_argument("cmd", choices=["init", "copy", "index", "bundle", "refresh-kit"])
     ap.add_argument("--root", default=".")
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", default="Prototype")
@@ -101,4 +113,5 @@ if __name__ == "__main__":
     if not out.is_absolute():
         out = root / out
     sys.exit({"init": lambda: init(root, out, a.name), "copy": lambda: copy(Path(a.src), out),
-              "index": lambda: index(root, out), "bundle": lambda: bundle(out)}[a.cmd]())
+              "index": lambda: index(root, out), "bundle": lambda: bundle(out),
+              "refresh-kit": lambda: refresh_kit(out)}[a.cmd]())

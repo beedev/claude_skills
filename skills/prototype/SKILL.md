@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: The prototype stage of an Elixa project, after Inputs and before the planner. Makes a clickable prototype from the requirements in effect (a discovery BRD, stories, a customer Excel or a supplied requirements file) when none exists, or takes the supplied one; checks every prototype against the requirements in both directions; updates it with no confirmation (adds what the requirements need, removes what none asks for; a supplied one in a copy); proves it with a crawler per role and assertion tests per rule; logs every decision. Use for "/prototype run", "/prototype status" or "/prototype stale" in a planning folder.
+description: The prototype stage of an Elixa project, after Inputs and before the planner. Makes a clickable prototype from the requirements in effect (a discovery BRD, stories, a customer Excel or a supplied requirements file) when none exists, or takes the supplied one; checks every prototype against the requirements in both directions; updates it with no confirmation (adds what the requirements need, removes what none asks for; a supplied one in a copy); proves it with a crawler per role and assertion tests per rule; logs every decision. Use for "/prototype run", "/prototype resume" (go on from a stopped run's files), "/prototype status" or "/prototype stale" in a planning folder.
 ---
 
 # /prototype: the requirements made clickable, and checked
@@ -67,7 +67,12 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
      names, built once so every group uses the same ones);
    - `PROTO/data.js`: `APP_NAME`, `ROLES` (`[{id, name}]`, one per kind of person, plus an admin when the
      requirements have one) and `SEED`: every record the screens share, real in shape (rule 6), with the worst
-     cases on purpose (the longest name, an overdue item, an empty list) and an `activity` list;
+     cases on purpose (the longest name, an overdue item, an empty list) and an `activity` list; `NAV_ORDER` (the
+     menu's group names in the order a person expects, their own area first); when the requirements give each
+     customer company its own brand or forbid the vendor's name (white label), `brandName(P)` returning the current
+     user's company platform name; and `NEVER_SHOW`, one entry per requirement that must hold on every screen and can
+     be read on it (`[{id, words, roles, req, why}]`, e.g. the vendor's name for tenant roles): the tests check every
+     screen for it;
    - `.prototype/plan.json`: `groups` (4 to 8, as a person would split the product, each `{id (short, lower-case),
      title, modules, screens: [{id, title, route, roles, reqs, decisions, purpose}]}`), with every requirement of
      priority M, S, D or A on a screen; a requirement no screen can show (back end, sync, migration, performance,
@@ -76,7 +81,7 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
 5. **Build:** `Workflow({scriptPath: "SKILL_DIR/prototype.js", args: {step: "build", root, skillDir: SKILL_DIR, proto:
    PROTO, groups}})`. Each builder builds its group; its test writer follows.
 6. **Check, before:** run, one per call: `build.py index --root <root> --out PROTO`, `merge_tests.py PROTO`,
-   `crawl.py PROTO`, `assertions.py PROTO`, `coverage.py --root <root> --proto PROTO --label before`. For a supplied
+   `crawl.py PROTO` (the one whole-prototype crawl), `assertions.py PROTO`, `coverage.py --root <root> --proto PROTO --label before`. For a supplied
    prototype not built on the kit, crawl and tests do not apply (say so in the report); write
    `.prototype/screen-map.json` (`[{id, title, route, roles, reqs}]`, from walking it) for the coverage.
 7. **Walk:** `Workflow({scriptPath, args: {step: "walk", root, skillDir, proto: PROTO, roles: <people.json>}})`.
@@ -94,6 +99,16 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
 
 **Speed.** Builders and their test writers run in parallel; walkers in parallel; fixers in parallel. You write the
 design, the data and the plan, not the screens. Do not add steps or loops.
+
+## /prototype resume
+
+A run that stopped part-way (the watcher stops a session silent for 15 minutes; a usage limit) goes on from its
+files. Step 1, then `build.py refresh-kit --out PROTO` (the kit's fixes reach the prototype; screens are kept). Then
+skip what exists: requirements and people (step 2), DESIGN.md, data.js and plan.json (step 4: read them; add
+`NAV_ORDER`, `brandName` and `NEVER_SHOW` to data.js when they are missing). Step 5 with `done`: `build:<group>` for
+each group with files in `screens/` named after it, `tests:<group>` for each with `tests/<group>.json`. Then step 6
+unless `.prototype/coverage-before.json` exists; step 7 for the roles without `.prototype/walk-<role>.md`; step 8 with
+`done` `fix:<group>` for each `.prototype/decisions/<group>.json`; steps 9 and 10. Nothing written is redone.
 
 ## /prototype status
 
