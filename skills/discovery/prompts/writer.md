@@ -16,7 +16,9 @@ Write `{{ROOT}}/inputs/discovery/groups/{{FILE}}`:
   `| Id | Requirement | Priority | Sources |` with ids `<CODE>-01`…, the requirement as **bold short name**: one to
   three plain sentences, the priority code (M required, S improvement the customer asked for, C nice to have,
   A assumption to confirm, D waits on a decision, X not needed, P after the MVP) and readable cites. Then
-  **Business rules** (`<CODE>-BR-01`…): the exact rules (thresholds, bands, sequences, who may do what), cited.
+  **Business rules** (`<CODE>-BR-01`…), as a table `| Id | Rule | Sources |`: the exact rules (thresholds, bands,
+  sequences, who may do what), every one with its source; a rule only our pre-sales documents state is not a rule
+  but a requirement marked A.
 - **Priority follows what is settled.** M only when a customer or decided source settles the whole requirement. If any
   part is still open (undefined, assumed, proposed only by us), split it: the settled outcome keeps its priority, the
   open part is its own row, D (waits on a decision) or A (our proposal to confirm).

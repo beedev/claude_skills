@@ -54,6 +54,15 @@ GAPS = re.compile(r"^## (Gaps, conflicts and open questions|Decisions and open q
                   re.M | re.S)
 
 
+ROW = re.compile(r"^\|\s*([A-Z][A-Z0-9]{1,5}-(?:BR-)?\d{2,3})\s*\|(.*)\|\s*$", re.M)
+
+
+def _table_rows(md: str) -> Dict[str, List[str]]:
+    """id -> the other cells of its table row, from the markdown master (requirements: text, priority, sources;
+    rules: text, sources). The workbook and brd.json carry the words and the sources, not only ids (2026-12-12)."""
+    return {m.group(1): [c.strip() for c in m.group(2).split("|")] for m in ROW.finditer(md)}
+
+
 def _cell(v: Any) -> str:
     return str(_value(v) if v is not None else "").replace("|", "/").replace("\n", " ")
 
@@ -109,11 +118,18 @@ def _front(front: str, groups, modules, reqs, decisions, questions) -> str:
     if "<!-- decision-register -->" in front:
         rows = ["| Id | Decision | What each side said | What stands until decided | Our proposal | Who decides | Status |",
                 "|---|---|---|---|---|---|---|"]
-        for d in decisions:
+        for d in [d for d in decisions if d.get("status") != "settled"]:
             sides = "; ".join(f"{x.get('says', '')} ({x.get('source', '')})" for x in d.get("sides") or [])
             rows.append("| " + " | ".join(_cell(v) for v in (d.get("id"), d.get("title"), sides, d.get("baseline"),
                                                             d.get("proposal"), d.get("owner"), d.get("status"))) + " |")
         front = front.replace("<!-- decision-register -->", "\n".join(rows))
+    if "<!-- settled -->" in front:
+        done = [d for d in decisions if d.get("status") == "settled"]
+        rows = ["| Id | What disagreed | What stands, and the source that settles it | What changes in our documents |",
+                "|---|---|---|---|"]
+        rows += [f"| {_cell(d.get('id'))} | {_cell(d.get('title'))} | {_cell(d.get('baseline'))} | {_cell(d.get('proposal'))} |"
+                 for d in done] if done else ["| | Nothing | | |"]
+        front = front.replace("<!-- settled -->", "\n".join(rows))
     if "<!-- top-questions -->" in front:
         top = sorted(questions, key=lambda q: (q.get("rank") or 9999))[:30]
         rows = ["| Rank | Id | Question | Asked of | Blocks sign-off |", "|---|---|---|---|---|"]
@@ -154,15 +170,23 @@ def assemble(root: Path) -> str:
     modules = [dict(m, group=g["id"]) for g in groups for m in g.get("modules", [])]
     for g in groups:
         idx = _load(work / "groups" / f"{g['id']}.json", {})
-        reqs += [dict(r, group=g["id"]) for r in idx.get("requirements", [])]
-        rules += [dict(r, group=g["id"]) for r in idx.get("rules", [])]
+        md = out / "groups" / g["file"]
+        rows = _table_rows(md.read_text()) if md.exists() else {}
+        for r in idx.get("requirements", []):
+            cells = rows.get(r.get("id"), [])
+            reqs.append(dict(r, group=g["id"], text=r.get("text") or (cells[0] if cells else ""),
+                             sources=r.get("sources") or (cells[-1] if len(cells) >= 3 else "")))
+        for r in idx.get("rules", []):
+            cells = rows.get(r.get("id"), [])
+            rules.append(dict(r, group=g["id"], sources=r.get("sources") or (cells[-1] if len(cells) >= 2 else "")))
     for g in groups:
         md = out / "groups" / g["file"]
         if not md.exists():
             missing.append(g["id"])
             continue
         mine = {r["id"] for r in reqs if r.get("group") == g["id"]}
-        gd = [d for d in decisions if d.get("group") == g["id"] or mine & set(d.get("affects") or [])]
+        gd = [d for d in decisions if d.get("status") != "settled"
+              and (d.get("group") == g["id"] or mine & set(d.get("affects") or []))]
         gq = [q for q in questions if q.get("group") == g["id"]]
         text = _with_register(md.read_text(), _register_md(gd, gq, g.get("title", g["id"])))
         md.write_text(text)                       # the group file says the same as the BRD
@@ -199,7 +223,8 @@ def assemble(root: Path) -> str:
 
     prev = _load(out / "manifest.json", {})
     counts = {"groups": len(groups), "modules": len(modules), "requirements": len(reqs), "rules": len(rules),
-              "decisions": len(decisions), "questions": len(questions),
+              "decisions": sum(1 for d in decisions if d.get("status") != "settled"),
+              "settled": sum(1 for d in decisions if d.get("status") == "settled"), "questions": len(questions),
               "open_questions": sum(1 for q in questions if q.get("disposition", "open") in ("open", "data-request", "scope")),
               "blocks_signoff": sum(1 for q in questions if q.get("blocks_signoff")),
               "unmapped_sections": len(unmapped), "reference_problems": len(problems)}
@@ -234,8 +259,8 @@ def _workbook(b: Dict[str, Any], path: Path) -> str:
     except ImportError:
         return "brd.xlsx skipped: openpyxl not installed"
     wb = Workbook()
-    tabs = [("Requirements", ["id", "group", "module", "title", "priority"], b["requirements"]),
-            ("Business rules", ["id", "group", "text"], b["rules"]),
+    tabs = [("Requirements", ["id", "group", "module", "title", "text", "priority", "sources"], b["requirements"]),
+            ("Business rules", ["id", "group", "text", "sources"], b["rules"]),
             ("Decisions", ["id", "title", "sides", "baseline", "proposal", "owner", "affects", "status"], b["decisions"]),
             ("Questions", ["id", "rank", "group", "text", "to", "disposition", "blocks_signoff"], b["questions"]),
             ("Modules", ["code", "title", "group", "covers"], b["modules"])]
@@ -258,7 +283,7 @@ HEADINGS = {"id": "Id", "group": "Area", "module": "Module", "title": "Title",
             "text": "What it says", "sides": "What each side said", "baseline": "What stands until decided",
             "proposal": "Our proposal", "owner": "Who decides", "affects": "What it affects", "status": "Status",
             "rank": "Rank", "to": "Asked of", "disposition": "Until answered", "blocks_signoff": "Blocks sign-off",
-            "code": "Code", "covers": "What it covers"}
+            "code": "Code", "covers": "What it covers", "sources": "Sources (workshop, minute, speaker)"}
 
 
 def main() -> int:

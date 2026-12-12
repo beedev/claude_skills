@@ -63,6 +63,11 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
 7. **You consolidate.** Read each `.discovery/groups/<id>.json` (not the whole documents). Then:
    - the same need written in two groups: keep it in the owner, edit the other to refer to it (`Edit` in
      `inputs/discovery/groups/`); a contradiction between groups becomes a decision;
+   - a conflict the authority order settles (the higher source wins, nothing for the customer to choose) is NOT a
+     decision for the customer: record it with `status: "settled"`, `baseline` = what stands and the source that
+     settles it, `proposal` = what changes in our documents; it is printed in its own table, kept out of the
+     register. Only what the customer must choose is a decision (on the LMS run, 70 of 121 "decisions" were our own
+     corrections, which made the register too long to discuss in a meeting);
    - write `.discovery/decisions.json`: the decision register, `[{id: "D-01", title, sides: [{says, source}],
      baseline, proposal, owner, affects: [requirement ids], status}]`, every conflict from every group, and set those
      requirements to priority D in their groups (name the decision as `D-nn` in the requirement); give a decision
@@ -72,7 +77,8 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
    - write `inputs/discovery/00-front.md`: the title and what the document is; how to read it (the source codes with
      their authority, the priority codes, every technical term explained, the baseline rule); then three markers on
      lines of their own, under headings of yours: `<!-- module-map -->`, `<!-- decision-register -->`,
-     `<!-- top-questions -->`. Never type those tables: the assembly script prints them from plan.json and the
+     `<!-- top-questions -->`, `<!-- settled -->`; and a short glossary of every abbreviation and technical term the
+     documents use (MVP, SOW, RPO, P95, the product names), one plain line each. Never type those tables: the assembly script prints them from plan.json and the
      registers, and prints each area's decisions and questions where its writer left `<!-- register -->`. The
      registers are the one copy; to change a decision or a question, change the register and assemble again.
 8. **Assemble:** `python3 SKILL_DIR/scripts/assemble.py --root <planning folder>`. Print its OK line. REFERENCE

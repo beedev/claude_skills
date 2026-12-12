@@ -161,13 +161,15 @@ def test_the_registers_are_the_one_copy_of_every_decision_and_question(tmp_path)
     (work / "plan.json").write_text(json.dumps({"groups": [{"id": "A", "title": "Users", "file": "A.md", "technical": False,
         "modules": [{"code": "USR", "title": "User accounts", "covers": ""}]}]}))
     (out / "00-front.md").write_text("# Requirements\n\n## Module map\n<!-- module-map -->\n\n## Decisions\n<!-- decision-register -->\n\n"
-                                     "## Top questions\n<!-- top-questions -->\n")
-    (out / "groups" / "A.md").write_text("# Users\n\nUSR-16 waits on D-28 and D-99.\n\n## Gaps, conflicts and open questions\n"
+                                     "## Top questions\n<!-- top-questions -->\n\n## Settled\n<!-- settled -->\n")
+    (out / "groups" / "A.md").write_text("# Users\n\nUSR-16 waits on D-28 and D-99.\n\n| USR-02 | **Sign-in.** Crew sign in with MFA. | M | 2D 50:25 Gabriele [F057-020] |\n\n## Gaps, conflicts and open questions\n"
                                          "1. OLD: keep the DMS out (stale proposal)\n\n## Next area\ntext\n")
     (work / "groups" / "A.json").write_text(json.dumps({"requirements": [
         {"id": f"USR-{n:02d}", "module": "USR", "title": "t", "priority": "M"} for n in range(1, 17)]}))
     (work / "decisions.json").write_text(json.dumps([{"id": "D-28", "title": "DMS in scope", "baseline": "the scope sheet: MVP",
-        "owner": "Jose", "affects": ["USR-16"], "sides": [{"says": "MVP", "source": "scope sheet"}]}]))
+        "owner": "Jose", "affects": ["USR-16"], "sides": [{"says": "MVP", "source": "scope sheet"}]},
+        {"id": "D-30", "title": "Password expiry", "status": "settled", "baseline": "60 days (workshop 2D)",
+         "proposal": "our pre-sales said 90: corrected"}]))
     (work / "questions.json").write_text(json.dumps([{"id": "Q-01", "rank": 1, "group": "A", "text": "Who owns accounts?",
         "to": "Apollo IT", "blocks_signoff": True}]))
     r = subprocess.run([sys.executable, str(ASSEMBLE), "--root", str(root)], capture_output=True, text=True)
@@ -179,3 +181,8 @@ def test_the_registers_are_the_one_copy_of_every_decision_and_question(tmp_path)
     assert "OLD:" not in (out / "groups" / "A.md").read_text()                    # the group file agrees with the BRD
     man = json.loads((out / "manifest.json").read_text())
     assert man["reference_problems"] == ["D-99 is named in the documents but is in no register"]
+    # a conflict the authority order settles is not a decision for the customer: its own table, not the register
+    assert "| D-30 | Password expiry | 60 days (workshop 2D) |" in brd and man["counts"]["decisions"] == 1
+    assert brd.count("D-30") == 1 and man["counts"]["settled"] == 1
+    r2 = next(r for r in json.loads((out / "brd.json").read_text())["requirements"] if r["id"] == "USR-02")
+    assert r2["text"].startswith("**Sign-in.**") and r2["sources"] == "2D 50:25 Gabriele [F057-020]"
