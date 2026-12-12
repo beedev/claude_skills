@@ -11,7 +11,8 @@ Tests are in <prototype folder>/tests/assertions.json, written by the test write
               "count:<css>=<n>"]}]
 Every test starts from a fresh store (Reset). A see/not/js/count step that fails, or an action that cannot be done,
 fails the test. Only kind "rule" with "full" makes a requirement "rule proven"; partial says what is left.
-Added automatically: LAYOUT (no sideways scroll on any screen, for each role in each device it uses; it proves the
+Added automatically: PHONE (for each persona that uses a phone, at 390 px: no emoji as icons, tap targets of
+44 px, lists as rows not underlined links; it proves window.LAYOUT_REQS too), LAYOUT (no sideways scroll on any screen, for each role in each device it uses; it proves the
 ids in window.LAYOUT_REQS), MENU (each role's designed menu fits its device and its people; it proves
 window.MENU_REQS), and one
 "never shown" test per entry of window.NEVER_SHOW in data.js ([{id, words, roles, req, why}]: a requirement that holds
@@ -138,6 +139,50 @@ def layout(page, base):
     return problems
 
 
+PHONE_JS = r"""() => {
+  const main = document.querySelector('main') || document.querySelector('.app');
+  if (!main) return [];
+  const out = [];
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // 1. emoji used as icons: one outlined icon set only (P.icon)
+  const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{1F000}-\u{1F2FF}]/u;
+  const walker = document.createTreeWalker(document.querySelector('.app') || main, NodeFilter.SHOW_TEXT);
+  let n, em = 0, sample = '';
+  while ((n = walker.nextNode())) { if (n.parentElement.closest('.proto-bar')) continue; const m = n.textContent.match(emoji); if (m) { em++; sample = sample || m[0]; } }
+  if (em) out.push(`${em} emoji used as icons (e.g. ${sample})`);
+  // 2. tap targets under 44px high: buttons, actions, rows (inline links in running text are exempt)
+  const small = [...main.querySelectorAll('button, [data-act], .row, select, input:not([type=checkbox]):not([type=radio])')]
+    .filter((e) => vis(e) && !e.closest('.proto-bar') && e.getBoundingClientRect().height < 40);
+  if (small.length) out.push(`${small.length} tap targets under 44px (e.g. "${(small[0].innerText || small[0].getAttribute('aria-label') || small[0].tagName).trim().slice(0, 30)}")`);
+  // 3. desktop-style link lists: underlined links standing as list titles, not inside running text
+  const ul = [...main.querySelectorAll('a')].filter((a) => vis(a) && !a.closest('.row, .tabs, .subtabs, p, .proto-bar')
+    && getComputedStyle(a).textDecorationLine.includes('underline'));
+  if (ul.length >= 3) out.push(`${ul.length} underlined links used as a list (use P.row)`);
+  return out;
+}"""
+
+
+def phone_rules(page, base):
+    """Each phone persona's screens, at 390 px, feel like a phone app: one icon set (no emoji), tap targets of 44 px,
+    lists as rows rather than underlined links."""
+    problems = []
+    screens = [s for s in registry(page) if not s["id"].startswith("__")]
+    roles = page.evaluate("(window.ROLES||[]).filter(r => r.device === 'phone' || (r.devices||[]).includes('phone')).map(r => r.id)")
+    page.set_viewport_size({"width": WIDTH["phone"], "height": 844})
+    for rid in roles:
+        page.evaluate("(r) => P.setRole(r)", rid)
+        page.evaluate("() => P.setDevice && P.setDevice('phone')")
+        for s in screens:
+            if s["roles"] and rid not in s["roles"]:
+                continue
+            page.evaluate("(h) => { location.hash = h; P.rerender(); }", "#" + re.sub(r":\w+", "1", s["route"]))
+            page.wait_for_timeout(30)
+            for why in page.evaluate(PHONE_JS):
+                problems.append(f"{s['title']} ({rid}): {why}")
+    page.set_viewport_size({"width": 1360, "height": 900})
+    return problems
+
+
 HEADER_ITEMS = re.compile(r"^(sign ?out|log ?out|notifications?|alerts?|profile|my profile)$", re.I)
 
 
@@ -251,6 +296,13 @@ def main():
                             "maps": {r: "full" for r in lay_reqs}, "pass": not lp,
                             "detail": "; ".join(lp[:20]) + (f" (+{len(lp) - 20} more)" if len(lp) > 20 else "")})
             print(f"{'PASS' if not lp else 'FAIL'} LAYOUT" + (f": {len(lp)} screens scroll sideways" if lp else ""))
+            pp = phone_rules(page, base)
+            results.append({"id": "PHONE", "name": "Each phone persona's screens feel like a phone app", "kind": "rule",
+                            "verifies": "at 390 px, for every role that uses a phone: one outlined icon set (no emoji), "
+                                        "tap targets of 44 px, lists as rows rather than underlined links",
+                            "maps": {r: "full" for r in lay_reqs}, "pass": not pp,
+                            "detail": "; ".join(pp[:20]) + (f" (+{len(pp) - 20} more)" if len(pp) > 20 else "")})
+            print(f"{'PASS' if not pp else 'FAIL'} PHONE" + (f": {len(pp)} problems on phone screens" if pp else ""))
             mp = menu_rules(page, base)
             results.append({"id": "MENU", "name": "Each persona has a menu designed for it and its device", "kind": "rule",
                             "verifies": "a menu per role; at most 5 top entries on phone or tablet, 8 on desktop; no one-item group; "

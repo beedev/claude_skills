@@ -90,6 +90,73 @@
   P.close = () => { document.getElementById('modal').hidden = true; };
   P.decision = (id) => (window.DECISIONS || []).find((d) => d.id === id);
 
+  // ---------- icons: one outlined line style (like Material Symbols Outlined), drawn inline so it works offline ----------
+  // P.icon('school') returns an inline SVG at 1em; never use emoji as icons (the PHONE check fails them).
+  const I = {
+    home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    task: 'M4 4h16v16H4zM8 12l3 3 5-6',
+    school: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6',
+    book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7',
+    sail: 'M12 3v14M12 4l7 11h-7M12 7l-5 8h5M3 19c3 2 15 2 18 0',
+    anchor: 'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 8v13M5 13a7 7 0 0 0 14 0M8 11h8',
+    career: 'M4 18l6-6 4 4 6-8M14 8h6v6',
+    trending: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+    star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
+    file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+    sign: 'M3 17c3-1 4-6 6-6s1 5 3 5 3-3 4-3 2 2 5 2M3 21h18',
+    calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+    clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3',
+    bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+    award: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 14 7 22l5-3 5 3-1.5-8',
+    message: 'M4 5h16v11H8l-4 4z',
+    survey: 'M9 4h6v3H9zM6 5h3M15 5h3v16H6V5M9 12h6M9 16h4',
+    user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6',
+    users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 0 1 0 7.5M18 15c2.5.6 4 2.6 4 6',
+    team: 'M12 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5 12a2.5 2.5 0 1 0 0-5M19 12a2.5 2.5 0 1 0 0-5M7 20c0-3 2-5 5-5s5 2 5 5M1 19c0-2 1.5-3.5 4-3.5M23 19c0-2-1.5-3.5-4-3.5',
+    chart: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
+    report: 'M5 3h14v18H5zM9 16v-3M12 16V9M15 16v-5',
+    shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+    check: 'M5 12l5 5L20 7',
+    'check-circle': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
+    info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+    warning: 'M12 3l10 18H2zM12 10v5M12 18h.01',
+    error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6',
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
+    plus: 'M12 5v14M5 12h14',
+    close: 'M6 6l12 12M18 6 6 18',
+    edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+    trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
+    upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+    download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+    filter: 'M3 5h18l-7 8v6l-4 2v-8z',
+    settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
+    menu: 'M4 6h16M4 12h16M4 18h16',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    chevron: 'M9 6l6 6-6 6',
+    back: 'M15 6l-6 6 6 6',
+    'wifi-off': 'M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2.2-1.6M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.6 5M12 20h.01',
+    cloud: 'M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8z',
+    sync: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
+    lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+    flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+    building: 'M4 21V5l8-2v18M12 7h8v14M7 8h2M7 12h2M7 16h2M15 11h2M15 15h2M2 21h20',
+    ship: 'M3 15h18l-2 5H5zM6 15V9h12v6M12 9V4M9 6h6',
+  };
+  P.icons = Object.keys(I);
+  P.icon = (name, cls) => I[name] ? `<svg class="icon ${cls || ''}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[name]}"/></svg>` : '';
+  // the lead's menu may name an icon or (older data) an emoji: emoji map to the set, so the tab bar stays one style
+  const EMOJI = { '🏠': 'home', '✅': 'task', '☑': 'task', '☑️': 'task', '🎓': 'school', '📚': 'book', '⛵': 'sail', '↗': 'career', '📈': 'trending',
+    '⭐': 'star', '★': 'star', '📄': 'file', '📝': 'edit', '📅': 'calendar', '🗓': 'calendar', '🗓️': 'calendar', '🔔': 'bell', '🏅': 'award', '🎖': 'award',
+    '💬': 'message', '👤': 'user', '👥': 'users', '📊': 'chart', '📋': 'survey', '⚙': 'settings', '⚙️': 'settings', '☰': 'menu', '≡': 'menu', '•••': 'more',
+    '🛡': 'shield', '🏢': 'building', '🚢': 'ship', '⚓': 'anchor', '🔒': 'lock', '🔍': 'search', '#': 'menu', '=': 'menu' };
+  P.menuIcon = (v) => P.icon(I[v] ? v : (EMOJI[v] || EMOJI[(v || '').trim()] || 'more'));
+  // a phone list row: the whole row is one tap target; title, one meta line, then a status or a chevron
+  P.row = ({ href, act, data, title, meta, status, icon, tone }) => {
+    const attrs = act ? `data-act="${P.esc(act)}" ${Object.entries(data || {}).map(([k, v]) => `data-${k}="${P.esc(v)}"`).join(' ')}` : `href="${P.esc(href || '#')}"`;
+    const tag = act ? 'button type="button"' : 'a';
+    return `<${tag} class="row ${tone ? 'row-' + tone : ''}" ${attrs}>${icon ? `<span class="row-ico">${P.icon(icon)}</span>` : ''}<span class="row-main"><span class="row-title">${P.esc(title)}</span>${meta ? `<span class="row-meta">${P.esc(meta)}</span>` : ''}</span>${status ? `<span class="row-status">${status}</span>` : `<span class="row-go">${P.icon('chevron')}</span>`}</${act ? 'button' : 'a'}>`;
+  };
+
   // ---------- rendering ----------
   let current = null;
   function match() {
@@ -113,16 +180,34 @@
   function sideMenu(menu) {
     const here = currentId();
     return menu.map((e) => e.to
-      ? `<div class="nav-group"><a href="${hrefOf(e.to)}" class="${here === e.to ? 'on' : ''}">${e.icon ? `<span class="ico">${P.esc(e.icon)}</span>` : ''}${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</a></div>`
+      ? `<div class="nav-group"><a href="${hrefOf(e.to)}" class="${here === e.to ? 'on' : ''}">${e.icon ? `<span class="ico">${P.menuIcon(e.icon)}</span>` : ''}${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</a></div>`
       : `<div class="nav-group"><div class="nav-title">${P.esc(e.label)}</div>${(e.items || []).map(itemOf).map((it) =>
           `<a href="${hrefOf(it.screen)}" class="${here === it.screen ? 'on' : ''}">${P.esc(labelOf(it))}${it.sub ? `<small>${P.esc(it.sub)}</small>` : ''}</a>`).join('')}</div>`).join('');
   }
-  function tabs(menu) {
+  const isList = (e) => e.list === true || /^more$/i.test(e.label || '');
+  // on phone and tablet, a screen inside a grouped tab (not "More") shows its sister screens as sub-tabs at the top
+  function subtabs() {
+    const menu = P.menu(); if (!menu || P.device() === 'desktop') return '';
+    const here = currentId();
+    const e = menu[litIndex(menu)];
+    if (!e || e.to || isList(e)) return '';
+    if (!e || (e.items || []).length < 2) return '';
+    return `<nav class="subtabs" aria-label="${P.esc(e.label)}">${(e.items || []).map(itemOf).map((it) =>
+      `<a href="${hrefOf(it.screen)}" class="${it.screen === here ? 'on' : ''}">${P.esc(labelOf(it))}</a>`).join('')}</nav>`;
+  }
+  // one tab is lit: the list page itself, else the tab last tapped if it holds this screen, else the first that does
+  function litIndex(menu) {
     const here = currentId(), path = (location.hash || '').slice(1).split('?')[0];
-    // one tab is lit: the list page itself, else the first entry that holds this screen
-    const lit = path.startsWith('/menu/') ? +path.slice(6) : menu.findIndex((e) => P.menuScreens(e).includes(here));
+    if (path.startsWith('/menu/')) return +path.slice(6);
+    const last = +sessionStorage.getItem('proto-tab');
+    if (menu[last] && P.menuScreens(menu[last]).includes(here)) return last;
+    return menu.findIndex((e) => P.menuScreens(e).includes(here));
+  }
+  function tabs(menu) {
+    const lit = litIndex(menu);
     return menu.map((e, n) => { const on = n === lit;
-      return `<a href="${e.to ? hrefOf(e.to) : '#/menu/' + n}" class="${on ? 'on' : ''}"><span class="ico">${P.esc(e.icon || '•')}</span><span>${P.esc(e.label)}</span></a>`; }).join('');
+      const href = e.to ? hrefOf(e.to) : isList(e) ? '#/menu/' + n : hrefOf(itemOf((e.items || [])[0] || '').screen);
+      return `<a href="${href}" class="${on ? 'on' : ''}" data-tab="${n}"><span class="ico">${P.menuIcon(e.icon)}</span><span>${P.esc(e.label)}</span></a>`; }).join('');
   }
   P.screen({ id: '__menu', kit: true, title: 'Menu', route: '/menu/:n', render(params) {
     const e = (P.menu() || [])[+params.n];
@@ -184,7 +269,7 @@
     }
     document.getElementById('nav').innerHTML = menu ? sideMenu(menu) : nav();
     if (tb && menu) tb.innerHTML = tabs(menu);
-    main.innerHTML = `<section data-screen="${P.esc(s.title)}" data-screen-id="${P.esc(s.id)}">${banners(s)}${body}${footer(s)}</section>`;
+    main.innerHTML = `<section data-screen="${P.esc(s.title)}" data-screen-id="${P.esc(s.id)}">${subtabs()}${banners(s)}${body}${footer(s)}</section>`;
     document.title = s.title + ' · ' + P.brand();
     if (s.after) try { s.after(params, query); } catch (e) { console.error(e); }
     window.scrollTo(0, 0);
@@ -193,6 +278,12 @@
 
   // ---------- one event handler for every control ----------
   document.addEventListener('click', (ev) => {
+    const tab = ev.target.closest('#tabs a[data-tab]');
+    if (tab) {   // remember the tapped tab; the same address does not re-render by itself
+      sessionStorage.setItem('proto-tab', tab.dataset.tab);
+      if (tab.getAttribute('href') === location.hash) { ev.preventDefault(); render(); }
+      return;
+    }
     const el = ev.target.closest('[data-act]');
     if (!el) return;
     ev.preventDefault();

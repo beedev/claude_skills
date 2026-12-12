@@ -38,3 +38,11 @@ for the customer's people: their words, short, never ours.
 13. **The frame is the lead's.** The menu of each role, the header and the device frame are designed by the lead in
     data.js and the kit draws them. A screen does not add its own menu, tab bar or sign-out; it leaves `nav` out of
     `P.screen` unless the lead's plan asks for it.
+14. **A phone screen is a phone app, not a squeezed page.** On a phone persona's screens: icons come from
+    `P.icon(name)` (one outlined set; `P.icons` lists the names), never emoji. A list of things to open is
+    `<div class="rows">${items.map(x => P.row({href, title, meta, status, icon}))}</div>`: the whole row is one tap
+    target with a plain title, one meta line and a status or chevron, never underlined links with an "Open" button
+    under them. Every button and field is at least 44 px high. The first view is the person's work (what is due,
+    what to do next), not a profile card; their name and ship fit on one line. Body text 15 to 16 px; section titles
+    17 to 20 px. A grouped tab already shows its sister screens as sub-tabs, so a screen does not repeat that list.
+    The PHONE check fails emoji, small tap targets and link lists on every phone persona's screen.

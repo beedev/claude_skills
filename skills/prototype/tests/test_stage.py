@@ -178,7 +178,7 @@ def test_form_factor_per_persona_menu_rules_and_everywhere_requirements(tmp_path
 """)
     good = '''window.ROLES = [
   {id: "clerk", name: "Clerk", device: "phone", devices: ["phone", "desktop"],
-   menu: [{label: "Orders", icon: "#", to: "orders"}, {label: "More", icon: "=", items: ["orders", {screen: "order", label: "An order"}]}]},
+   menu: [{label: "Orders", icon: "#", to: "orders"}, {label: "Work", icon: "task", items: ["orders", {screen: "order", label: "An order"}]}, {label: "More", icon: "=", items: ["orders", {screen: "order", label: "An order"}]}]},
   {id: "manager", name: "Manager", device: "desktop",
    menu: [{label: "Orders", to: "orders"}, {label: "Weekly report", to: "report"}]}];
 window.EVERYWHERE = ["ORD-04", "ORD-05", "ORD-06"]; window.LAYOUT_REQS = ["ORD-04"]; window.MENU_REQS = ["ORD-05"];'''
@@ -207,8 +207,14 @@ window.EVERYWHERE = ["ORD-04", "ORD-05", "ORD-06"]; window.LAYOUT_REQS = ["ORD-0
                            "tabs: getComputedStyle(document.getElementById('tabs')).display, side: getComputedStyle(document.getElementById('nav')).display, "
                            "labels: [...document.querySelectorAll('#tabs a')].map(a => a.innerText.replace(/\\s+/g, ' ').trim())})")
         assert st["d"] == "phone" and st["f"] == "1" and st["w"] == 410, st      # a phone in its frame on a laptop
-        assert st["tabs"] == "flex" and st["side"] == "none" and st["labels"] == ["# Orders", "= More"], st
-        page.click("#tabs a >> nth=1")                                          # More opens the kit's list page
+        assert st["tabs"] == "flex" and st["side"] == "none" and st["labels"] == ["Orders", "Work", "More"], st
+        assert page.locator("#tabs a svg.icon").count() == 3                   # the menu's emoji map to the one icon set
+        page.click("#tabs a >> nth=1")                                          # a grouped tab opens its first screen
+        page.wait_for_timeout(150)
+        assert page.evaluate("document.querySelector('main section').dataset.screenId") == "orders"
+        assert page.locator(".subtabs a").all_inner_texts() == ["Orders", "An order"]   # with its sister screens on top
+        assert page.locator("#tabs a.on").all_inner_texts()[0].strip() == "Work"
+        page.click("#tabs a >> nth=2")                                          # More opens the kit's list page
         page.wait_for_timeout(150)
         assert "An order" in page.inner_text("main")
         page.click("[data-act=__device][data-device=desktop]")                  # the clerk also uses a desktop
@@ -229,6 +235,7 @@ window.EVERYWHERE = ["ORD-04", "ORD-05", "ORD-06"]; window.LAYOUT_REQS = ["ORD-0
     a = run(S / "assertions.py", proto)
     res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
     assert res["MENU"]["pass"] and res["LAYOUT"]["pass"], a.stdout
+    assert res["PHONE"]["pass"], res["PHONE"]
     cov = run(S / "coverage.py", "--root", root, "--proto", proto, "--label", "good")
     rows = {r["id"]: r for r in json.loads((proto / "coverage.json").read_text())["rows"]}
     assert rows["ORD-04"]["status"] == "Rule proven" and rows["ORD-05"]["status"] == "Rule proven"
@@ -237,12 +244,15 @@ window.EVERYWHERE = ["ORD-04", "ORD-05", "ORD-06"]; window.LAYOUT_REQS = ["ORD-0
     # a bad menu and a screen too wide for a phone
     bad = data.replace(good.split("\n")[2], '''   menu: [{label: "Work", items: ["orders"]}, {label: "Sign out", to: "orders"}, {label: "A", to: "orders"}, {label: "B", to: "orders"}, {label: "C", to: "orders"}, {label: "D", to: "report"}]},''')
     (proto / "data.js").write_text(bad)
-    orders.write_text(orders.read_text().replace("<h1>Orders</h1>", '<h1>Orders</h1><div style="width:900px">wide</div>'))
+    orders.write_text(orders.read_text().replace("<h1>Orders</h1>", '<h1>Orders</h1><div style="width:900px">wide</div>'
+        '<div>\U0001F4C4 Docs</div><a href="#/orders">One</a><a href="#/orders">Two</a><a href="#/orders">Three</a>'))
     a = run(S / "assertions.py", proto)
     res = {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]}
     d = res["MENU"]["detail"]
     assert not res["MENU"]["pass"] and "6 top entries on a phone" in d and "one item" in d and "Sign out" in d and "may not open" in d, d
     assert not res["LAYOUT"]["pass"] and "Orders (clerk, phone)" in res["LAYOUT"]["detail"], res["LAYOUT"]
+    pd = res["PHONE"]["detail"]
+    assert not res["PHONE"]["pass"] and "emoji used as icons" in pd and "underlined links used as a list" in pd, pd
     cov = run(S / "coverage.py", "--root", root, "--proto", proto, "--label", "bad")
     rows = {r["id"]: r for r in json.loads((proto / "coverage.json").read_text())["rows"]}
     assert cov.returncode == 1 and rows["ORD-04"]["status"] == "FAILING" and rows["ORD-05"]["status"] == "FAILING", cov.stdout

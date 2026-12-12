@@ -35,7 +35,7 @@ and spells out the rule, for the planner and builder to test properly.
 | `scripts/requirements.py` | `collect` the requirements in effect; `check` them before anything is designed |
 | `scripts/build.py` | `init` (lay down the kit), `copy` (working copy of a supplied prototype), `index`, `bundle` (one file) |
 | `scripts/crawl.py` | per role, in the role's own device: every screen, every control, every form; dead controls, broken links, script errors |
-| `scripts/assertions.py`, `merge_tests.py` | the checks of the whole app: LAYOUT (each persona in each of its devices), MENU (each persona's menu), NEVER_SHOW; plus any tests in `tests/` |
+| `scripts/assertions.py`, `merge_tests.py` | the checks of the whole app: LAYOUT (each persona in each of its devices), PHONE (phone personas' screens feel like a phone app), MENU (each persona's menu), NEVER_SHOW; plus any tests in `tests/` |
 | `scripts/coverage.py` | requirement → screen and screen → requirement: COVERAGE.md, coverage.json, coverage.xlsx |
 | `scripts/finish.py` | `time` (a step starts), `log` (the decision log), `manifest` (what it was made from, with each step's minutes), `stale` |
 
@@ -79,7 +79,8 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    - `PROTO/tokens.css` (custom properties: `--primary`, `--accent`, `--accent-light`, `--bg`, `--surface`,
      `--border`, `--border-strong`, `--text`, `--muted`, `--success`, `--success-bg`, `--warn`, `--warn-bg`,
      `--error`, `--error-bg`, `--font-head`, `--font-body`) and `PROTO/app.css` (the shared components DESIGN.md
-     names, built once so every group uses the same ones; responsive by `@container app`, never `@media`, rule 12);
+     names, built once so every group uses the same ones, including the phone parts: rows (`P.row`), cards, a sticky
+     action bar; responsive by `@container app`, never `@media`, rule 12; icons by `P.icon`, never emoji, rule 14);
    - `PROTO/data.js`: `APP_NAME`, `ROLES` (`[{id, name, device, devices, menu}]`, one per kind of person, plus an
      admin when the requirements have one; `device` and `devices` from people.json) and `SEED`: every record the screens share, real in shape (rule 6), with the worst
      cases on purpose (the longest name, an overdue item, an empty list) and an `activity` list;
@@ -111,14 +112,14 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    PROTO, groups}})`. The builders build their groups in parallel, on Sonnet.
 6. **Check, before:** run, one per call: `build.py index --root <root> --out PROTO`, `merge_tests.py PROTO`,
    `crawl.py PROTO --role <id>` once per role, as parallel background commands (the one whole-prototype crawl;
-   each role in its own device), `assertions.py PROTO` (LAYOUT, MENU, NEVER_SHOW), `coverage.py --root <root> --proto PROTO --label before`. For a supplied
+   each role in its own device), `assertions.py PROTO` (LAYOUT, PHONE, MENU, NEVER_SHOW), `coverage.py --root <root> --proto PROTO --label before`. For a supplied
    prototype not built on the kit, crawl and tests do not apply (say so in the report); write
    `.prototype/screen-map.json` (`[{id, title, route, roles, reqs}]`, from walking it) for the coverage.
 7. **Walk:** `Workflow({scriptPath, args: {step: "walk", root, skillDir, proto: PROTO, roles: <people.json>}})`. Each
    walker uses its persona's device. While they walk, fix what is yours: a failing MENU is your data.js; fix it now.
 8. **Update, with no confirmation.** Build the work per group from the results: `missing` (coverage MISSING ids, by
-   module), `remove` (screens without a requirement, and ids no requirement has), `layout` (LAYOUT's screens, by
-   group), `dead` (crawl), `failing` (tests), `findings` (walks: blocker and major). Then `Workflow({scriptPath, args: {step: "fix", root, skillDir, proto:
+   module), `remove` (screens without a requirement, and ids no requirement has), `layout` (LAYOUT's and PHONE's screens, by
+   group, with each PHONE reason), `dead` (crawl), `failing` (tests), `findings` (walks: blocker and major). Then `Workflow({scriptPath, args: {step: "fix", root, skillDir, proto:
    PROTO, work: [{group, work}]}})`. One pass, no loop.
 9. **Check, after:** step 6 again with `--label after`; then `finish.py log --root <root> --proto PROTO` and
    `build.py bundle --out PROTO`. A Must still FAILING or MISSING after the fix pass: fix it yourself, check once
