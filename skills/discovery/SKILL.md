@@ -1,6 +1,6 @@
 ---
 name: discovery
-description: Discovery for an Elixa project. Turns a customer's messy source material (workshop transcripts, meeting notes, demo screenshots, spreadsheets, old BRDs, proposals) into a BRD, technical requirements and design.md, top down - the features first, then one agent per feature reading only its own sources, every line citing its source - and puts them where the planner reads its inputs. Use for "/discovery run [<source folder> ...]", "/discovery update" (new and changed sources only) or "/discovery status" in a planning folder.
+description: Discovery for an Elixa project. Turns a customer's messy source material (workshop transcripts, meeting notes, demo screenshots, spreadsheets, old BRDs, proposals) into a BRD, technical requirements and design.md, top down - the features first, then one agent per feature reading only its own sources, every line citing its source - and puts them where the planner reads its inputs. Use for "/discovery run [<source folder> ...]", "/discovery update" (new and changed sources only), "/discovery resume" (go on from a stopped run's files) or "/discovery status" in a planning folder.
 ---
 
 # /discovery: from customer material to requirements
@@ -73,6 +73,13 @@ The current folder is the **planning folder** (the planner's; `.elixa/planner.js
 
 A failed feature or digest is listed in the workflow's return value. Rerun `/discovery update` after fixing its
 cause, rather than starting over.
+
+## /discovery resume
+
+A run that stopped part-way (stopped by a person, a session that ended, a failed agent) goes on from its files: no new
+scan. Step 2, then `python3 SKILL_DIR/scripts/sources.py progress --root <planning folder>` (one JSON line: the
+digests, the skeleton and the features already written since the last scan), then step 4 with `mode: "run"` and that
+JSON as `done`, then steps 5 and 6. Nothing is redone that was written.
 
 ## /discovery status
 

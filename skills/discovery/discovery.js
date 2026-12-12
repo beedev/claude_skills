@@ -11,7 +11,8 @@ export const meta = {
   ],
 }
 
-// args: { mode: 'run'|'update', root (planning folder), skillDir, batches (from .discovery/sources.json) }
+// args: { mode: 'run'|'update', root (planning folder), skillDir, batches (from .discovery/sources.json),
+//         done (resume only: `sources.py progress`, the digests, skeleton and features a stopped run already wrote) }
 // args may arrive as a JSON string; read either form (as planner.js does).
 const A = (typeof args === 'string' ? JSON.parse(args) : args) || {}
 if (!A.root || !A.skillDir) throw new Error('args.root and args.skillDir are required')
@@ -19,6 +20,7 @@ const ROOT = A.root
 const SKILL = A.skillDir
 const UPDATE = A.mode === 'update'
 const MODEL = 'sonnet'
+const DONE = A.done || { digests: [], skeleton: null, features: [] }
 // The agent reads its prompt file and reads each {{NAME}} in it as the value given here.
 const step = (file, vars) => `Read and follow ${SKILL}/prompts/${file}. In it, read each {{NAME}} as this value: ` +
   JSON.stringify({ SKILL, ROOT, ...(vars || {}) })
@@ -35,8 +37,8 @@ const SKELETON = { type: 'object', required: ['features'], properties: {
 
 // 1. Digest: every batch at once (the skeleton needs all of them)
 phase('Digest')
-const batches = [].concat(A.batches || [])
-log(`${batches.length} digest batches`)
+const batches = [].concat(A.batches || []).filter(b => !(DONE.digests || []).includes(b.id))
+log(`${batches.length} digest batches to read` + ((DONE.digests || []).length ? ` (${DONE.digests.length} already read)` : ''))
 const digests = await parallel(batches.map(b => () => ag(
   step('digest.md', { ID: b.id, BATCH: JSON.stringify(b) }),
   { label: `digest:${b.id}`, phase: 'Digest', schema: COUNT, effort: 'low' })))
@@ -45,11 +47,12 @@ if (missed.length) log(`digest batches that failed: ${missed.join(', ')}`)
 
 // 2. Skeleton
 phase('Skeleton')
-const sk = await ag(step('skeleton.md', { UPDATE: UPDATE
+const sk = DONE.skeleton ? { features: DONE.skeleton } : await ag(step('skeleton.md', { UPDATE: UPDATE
   ? 'UPDATE MODE: .discovery/skeleton.json exists. Keep every feature and its id. Read only the new digests (the batches of this run) and add their sections to the right features, or add a feature when nothing fits. Return all features, and `affected`: the ids of features that gained sections.'
   : '' }), { label: 'skeleton', phase: 'Skeleton', schema: SKELETON })
 if (!sk || !sk.features || !sk.features.length) throw new Error('the skeleton agent returned no features')
-const todo = UPDATE ? sk.features.filter(f => (sk.affected || []).includes(f.id)) : sk.features
+const todo = (UPDATE ? sk.features.filter(f => (sk.affected || []).includes(f.id)) : sk.features)
+  .filter(f => !(DONE.features || []).includes(f.id))
 log(`${sk.features.length} features; ${todo.length} to write`)
 
 // 3. Features, in parallel; merge starts when all are written (it needs every feature's conflicts and questions)

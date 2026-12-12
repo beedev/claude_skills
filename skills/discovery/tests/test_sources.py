@@ -77,3 +77,23 @@ def test_update_batches_only_new_and_changed_files(tmp_path):
     assert files["Courses.xlsx"]["status"] == "same" and files["Courses.xlsx"]["id"] == ids["Courses.xlsx"]
     batched = " ".join(json.dumps(b) for b in inv["batches"])
     assert files["Workshop 2.docx"]["id"] in batched and ids["Courses.xlsx"] not in batched
+
+
+def test_progress_reports_only_work_written_since_the_last_scan(tmp_path):
+    """/discovery resume goes on from a stopped run's files; files from before the scan belong to an earlier run."""
+    import os
+    src, root = tmp_path / "src", tmp_path / "plan"
+    root.mkdir()
+    _material(src)
+    work = root / ".discovery"
+    (work / "digests").mkdir(parents=True)
+    (work / "digests" / "B09.json").write_text("{}")                   # an earlier run's digest
+    os.utime(work / "digests" / "B09.json", (1, 1))
+    _scan(root, src)
+    (work / "digests" / "B01.json").write_text("{}")
+    (work / "skeleton.json").write_text(json.dumps({"features": [{"id": "ENR", "title": "Enrolment", "sections": []}]}))
+    (work / "features").mkdir()
+    (work / "features" / "ENR.json").write_text("{}")
+    r = subprocess.run([sys.executable, str(SCRIPT), "progress", "--root", str(root)], capture_output=True, text=True)
+    p = json.loads(r.stdout)
+    assert p["digests"] == ["B01"] and p["features"] == ["ENR"] and p["skeleton"][0]["id"] == "ENR"

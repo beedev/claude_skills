@@ -506,6 +506,23 @@ def show(root: Path, ids: List[str]) -> int:
     return 0
 
 
+def progress(root: Path) -> dict:
+    """The work a run already finished, read from its files: the digests and features written since the last scan
+    (older files belong to an earlier run and are redone), and the skeleton's features when it was written."""
+    work = root / ".discovery"
+    inv = work / "sources.json"
+    since = inv.stat().st_mtime if inv.exists() else 0
+    fresh = lambda d: sorted(f.stem for f in (work / d).glob("*.json") if f.stat().st_mtime >= since)
+    sk = work / "skeleton.json"
+    skeleton = None
+    if sk.exists() and sk.stat().st_mtime >= since:
+        try:
+            skeleton = json.loads(sk.read_text()).get("features") or None
+        except ValueError:
+            skeleton = None
+    return {"digests": fresh("digests"), "skeleton": skeleton, "features": fresh("features") if skeleton else []}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -516,8 +533,13 @@ def main() -> int:
     sh = sub.add_parser("show")
     sh.add_argument("--root", required=True)
     sh.add_argument("ids", nargs="+")
+    pr = sub.add_parser("progress")     # what a stopped run already wrote: /discovery resume passes it to the workflow
+    pr.add_argument("--root", required=True)
     a = ap.parse_args()
     root = Path(a.root).expanduser().resolve()
+    if a.cmd == "progress":
+        print(json.dumps(progress(root)))
+        return 0
     if a.cmd == "scan":
         inv = scan(root, [Path(x) for x in a.sources], a.update)
         c = inv["counts"]
