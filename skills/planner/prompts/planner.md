@@ -50,6 +50,12 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
    - **Retired by default** (2026-12-08, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3). A catalog
      deliverable with `retired` is **skip**, reason its `retired` text, unless request.want names it. No other
      deliverable waits for it: what it held is now in the document its `retired` names.
+   - **The prototype stage** (Elixa docs/elixa/PROTOTYPE-STAGE-DESIGN-2026-12-12.md). When Elixa's inputs carry
+     `prototype_stage` (the prototype input's origin is `prototype`), the prototype was made or checked against the
+     requirements before the planner: prototype-generate, prototype-refresh and req-coverage are **skip**, reason "made
+     by the prototype stage"; what reads them reads the stage's folder (`profile_paths.prototype`), its `COVERAGE.md`
+     and `prototype-decisions.md`. When `prototype_stage.stale` is true, say so in the plan's notes (it was made from
+     older requirements) and plan nothing for it: the stage is rerun from Elixa, not here.
    - **The Setup dials** (profile `sprints`, written by Elixa at each launch: Setup, "Sprints and testing").
      - `prototype` false: prototype-generate, prototype-refresh and demo-script are **skip**, reason "prototype off in
        Setup"; nothing waits for them (a deliverable that reads the prototype says "no prototype" where it would use it).

@@ -1,0 +1,6 @@
+[{"id": "A01", "name": "Approving an order shows it approved on the list", "kind": "rule", "role": "clerk", "start": "#/orders",
+  "verifies": "Approve on Asha Rao's order changes its status to approved and logs it",
+  "maps": {"ORD-02": "full"},
+  "steps": ["click:Approve", "see:Order approved", "js:P.store.find('orders','1').status === 'approved'", "count:button[data-act=approve]=1"]},
+ {"id": "A02", "name": "A manager cannot open team chat", "kind": "governance", "role": "manager", "start": "#/chat",
+  "verifies": "the refused state", "maps": {}, "steps": ["see:Not available for Manager"]}]

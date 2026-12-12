@@ -40,7 +40,8 @@ from typing import Any, Dict, Optional
 HERE = Path(__file__).resolve().parent
 TOOL = "codeloom_skill_run"
 STATE = Path(".elixa") / "skill-run.json"
-PROFILE = {"planner": "planner.json", "builder": "builder.json", "discovery": "planner.json"}
+PROFILE = {"planner": "planner.json", "builder": "builder.json", "discovery": "planner.json",
+           "prototype": "planner.json"}
 BEAT_SEC = 120          # Elixa's limit is 10 minutes: five missed beats
 CALL_SEC = 90
 STOP = 3

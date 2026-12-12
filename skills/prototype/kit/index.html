@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{APP_NAME}}</title>
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <span class="brand">{{APP_NAME}}</span>
+  <span class="proto-note">Prototype · sample data</span>
+  <span class="bar-tools">
+    <label>View as <select id="role" aria-label="View as"></select></label>
+    <button class="btn ghost" data-act="__footers" aria-label="Show requirement ids">Requirement ids</button>
+    <button class="btn ghost" data-act="__reset">Reset sample data</button>
+  </span>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="Main"></nav>
+  <main id="main"></main>
+</div>
+<div id="modal" class="modal" hidden><div class="modal-card"><button class="modal-x" data-act="__close" aria-label="Close">×</button><div class="modal-body"></div></div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<!-- screens: one script per file in screens/, listed by scripts/bundle.py index -->
+<!--SCREENS-->
+</body>
+</html>
