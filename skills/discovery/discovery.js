@@ -23,8 +23,7 @@ const has = (k, id) => (DONE[k] || []).includes(id)
 // The agent reads its prompt file and reads each {{NAME}} in it as the value given here.
 const step = (file, vars) => `Read and follow ${SKILL}/prompts/${file}. In it, read each {{NAME}} as this value: ` +
   JSON.stringify({ SKILL, ROOT, ...(vars || {}) })
-const READER = 'sonnet'   // reading is wide and mechanical: fast and parallel
-const WRITER = 'opus'     // judging, merging and choosing the grain is where quality comes from
+// Every agent follows the session's model (Elixa's per-project discovery model, How Elixa runs; default Opus).
 const ANY = { type: 'object', properties: {}, additionalProperties: true }
 
 if (A.step === 'digest') {
@@ -32,7 +31,7 @@ if (A.step === 'digest') {
   const batches = [].concat(A.batches || []).filter(b => !has('digests', b.id))
   log(`${batches.length} digest batches to read`)
   const out = await parallel(batches.map(b => () => agent(step('digest.md', { ID: b.id, BATCH: JSON.stringify(b) }),
-    { label: `digest:${b.id}`, phase: 'Digest', schema: ANY, model: READER, effort: 'low' })))
+    { label: `digest:${b.id}`, phase: 'Digest', schema: ANY, effort: 'low' })))
   const missed = batches.filter((b, i) => !out[i]).map(b => b.id)
   if (missed.length) log(`digest batches that failed: ${missed.join(', ')}`)
   return { digested: batches.length - missed.length, missed }
@@ -44,13 +43,13 @@ if (A.step === 'write') {
   // each group's readers; its writer starts as soon as they are done, without waiting for the other groups
   const read = groups.map(g => parallel(g.modules.filter(m => !has('evidence', m.code)).map(m => () =>
     agent(step('reader.md', { CODE: m.code, MODULE: JSON.stringify(m) }),
-      { label: `read:${m.code}`, phase: 'Read', schema: ANY, model: READER }))))
+      { label: `read:${m.code}`, phase: 'Read', schema: ANY }))))
   const writers = groups.map((g, i) => read[i].then(() => has('groups', g.id) ? { group: g.id, reused: true } :
     agent(step('writer.md', { ID: g.id, FILE: g.file, GROUP: JSON.stringify(g),
       TECHNICAL: g.technical ? 'This is the technical group: write non-functional requirements as testable rows with a number or target (TBC with the reason when no source gives one).' : '' }),
-      { label: `write:${g.id}`, phase: 'Write', schema: ANY, model: WRITER })))
+      { label: `write:${g.id}`, phase: 'Write', schema: ANY })))
   const design = Promise.all(read).then(() => has('design', 'design') ? { reused: true } :
-    agent(step('design.md', {}), { label: 'design', phase: 'Write', schema: ANY, model: WRITER }))
+    agent(step('design.md', {}), { label: 'design', phase: 'Write', schema: ANY }))
   const [w, d, r] = await Promise.all([Promise.all(writers), design, Promise.all(read)])
   const failed = groups.filter((g, i) => !w[i]).map(g => g.id)
   if (failed.length) log(`groups that failed: ${failed.join(', ')}`)
@@ -59,7 +58,7 @@ if (A.step === 'write') {
 
 if (A.step === 'review') {
   phase('Review')
-  return await agent(step('review.md', {}), { label: 'review', phase: 'Review', schema: ANY, model: WRITER })
+  return await agent(step('review.md', {}), { label: 'review', phase: 'Review', schema: ANY })
 }
 
 throw new Error(`args.step must be digest, write or review, not ${A.step}`)

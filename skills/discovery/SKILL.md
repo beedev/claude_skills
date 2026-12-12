@@ -80,7 +80,8 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
     `codeloom_notify` kind report: what was made, the counts, the decisions and blocking questions waiting for the
     customer, and the link `/project/<id>/planner?view=setup&sub=discovery`.
 
-**Speed.** Readers are Sonnet and run all at once; writers are Opus, one per group, in parallel. You write the plan,
+**Speed.** Readers run all at once; writers, one per group, in parallel; every agent follows this session's model
+(Elixa's discovery model on How Elixa runs). You write the plan,
 the front part and the fixes, not the requirements. A folder like the Apollo LMS one (14 transcripts, 65 documents,
 2,130 screenshots) should take well under an hour. Do not add steps or loops.
 

@@ -58,10 +58,10 @@ make, so it is fixed in the skills repository for everyone.
 
 ## Running the workflow: the rules
 
-- **Sonnet only.** Every workflow agent runs on Sonnet; `planner.js` forces it and nothing overrides it. The session
-  that runs `/planner` should be Sonnet too: in a non-interactive run pass `--model sonnet`; interactively, `/model sonnet`
-  before `/planner`. (The first full bp_promo run inherited the default model for about 100 agents and used up the
-  plan's 5-hour allowance, which every Claude Code session on the account shares.)
+- **The model is a setting.** Every workflow agent follows this session's model. Elixa starts the session on the
+  project's planner model (How Elixa runs; default Opus). Started by hand, choose it with `/model` first. A full run
+  starts about 100 agents, and every Claude Code session on the account shares one allowance: on a plan with a
+  5-hour limit, Sonnet is the safe choice (on 2026-11-14 a run on a larger default model used up the allowance).
 
 - **Never paste, copy or edit `planner.js`.** Always start it by `scriptPath`. If the Workflow tool refuses the path
   because the folder is not allowed, stop and tell the person to allow it once: add SKILL_DIR to
