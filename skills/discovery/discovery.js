@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Digest', detail: 'one agent per batch of sources: what each part is about' },
     { title: 'Read', detail: 'one reader per module: the evidence, cited, no requirements' },
     { title: 'Write', detail: 'one writer per module group, holding the whole area; design notes' },
-    { title: 'Review', detail: 'one independent reviewer, as the customer\'s architect' },
+    { title: 'Review', detail: 'one independent reviewer, as the customer\'s architect, and one walk of the customer\'s situations' },
   ],
 }
 
@@ -58,7 +58,12 @@ if (A.step === 'write') {
 
 if (A.step === 'review') {
   phase('Review')
-  return await agent(step('review.md', {}), { label: 'review', phase: 'Review', schema: ANY })
+  // the review reads area by area; the walk follows whole situations across areas; both at once, one fix pass after
+  const [review, walk] = await parallel([
+    () => agent(step('review.md', {}), { label: 'review', phase: 'Review', schema: ANY }),
+    () => agent(step('walk.md', {}), { label: 'walk', phase: 'Review', schema: ANY }),
+  ])
+  return { review, walk }
 }
 
 throw new Error(`args.step must be digest, write or review, not ${A.step}`)

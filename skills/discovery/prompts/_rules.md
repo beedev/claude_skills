@@ -15,6 +15,13 @@
 - **Today is not wanted.** How the old system works is context. A requirement is what the customer wants the new
   system to do. When they say "keep it as it is", that is a requirement; when they only describe it, it is not.
 - **Conflicts are never settled by "latest wins".** Two sources that disagree are a conflict: record both sides.
+- **Keep each statement at its strength.** "Usually", "we normally", "it would be nice", "maybe we could" are not
+  rules: write them as what they are (today's habit, a wish at S or C, or a question), never as "must" or "by
+  default". A failure someone saw once is not a business rule.
+- **A discussion keeps every side.** When two people said different things, quote both; it is settled only where
+  the source shows the choice being made. Never keep the half you prefer.
+- **Say only what the source says.** No added condition, number, step or actor; a detail that only our own documents
+  give is marked as ours (A), even inside a requirement the customer did ask for.
 - **How to write: read ~/.claude/commands/shared/writing.md and follow it.** Simple English, detailed, first principles; no AI jargon: the documents
   describe the customer's business and the system, never how they were produced (no "agent", "reader", "lead", "digest").
 - Write only the files your step names. Be quick: read what your step needs, once, and write.

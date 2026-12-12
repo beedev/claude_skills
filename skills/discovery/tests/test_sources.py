@@ -202,3 +202,40 @@ def test_the_registers_are_the_one_copy_of_every_decision_and_question(tmp_path)
     row = [c.value for c in openpyxl.load_workbook(out / "brd.xlsx")["Requirements"][3]]
     assert row[0] == "USR-02" and row[4] == "Sign-in. Crew sign in with MFA." and row[7] == "2D 50:25 Gabriele"
     assert not any("**" in str(v) for v in row)                              # clean text, no Markdown marks
+
+
+def test_a_requirement_resting_only_on_our_own_material_must_be_an_assumption(tmp_path):
+    """The authenticity check of the LMS BRD (2026-12-12) found details taken from our own pre-sales documents
+    presented as the customer's. A whole requirement that only our material supports must be A: the assembly says so,
+    from the section codes and the authority each source has in plan.json, whatever the project calls its sources."""
+    root = tmp_path / "plan"
+    work, out = root / ".discovery", root / "inputs" / "discovery"
+    (work / "groups").mkdir(parents=True)
+    (out / "groups").mkdir(parents=True)
+    (work / "plan.json").write_text(json.dumps({
+        "sources": [{"code": "MEET", "files": ["F001"], "authority": "workshop"},
+                    {"code": "OURBRD", "files": ["F009", "F010"], "authority": "ours-presales"}],
+        "groups": [{"id": "A", "title": "Orders", "file": "A.md", "technical": False,
+                    "modules": [{"code": "ORD", "title": "Orders", "covers": ""}]}]}))
+    (out / "00-front.md").write_text("# Requirements\n")
+    (out / "groups" / "A.md").write_text(
+        "# Orders\n\n| Id | Requirement | Priority | Sources |\n|---|---|---|---|\n"
+        "| ORD-01 | **Cancel.** A buyer cancels. | M | MEET 4:10 Ana [F001-003]; OURBRD 2.1 [F009-004] |\n"
+        "| ORD-02 | **Refund in 5 days.** | M | OURBRD 3.2 [F009-007]; OURBRD 1.1 [F010-002] |\n"
+        "| ORD-03 | **Audit export.** | A | OURBRD 4.4 [F010-009] |\n")
+    (work / "groups" / "A.json").write_text(json.dumps({"requirements": [
+        {"id": f"ORD-0{n}", "module": "ORD", "title": "t", "priority": p} for n, p in ((1, "M"), (2, "M"), (3, "A"))]}))
+    r = subprocess.run([sys.executable, str(ASSEMBLE), "--root", str(root)], capture_output=True, text=True)
+    probs = json.loads((out / "manifest.json").read_text())["reference_problems"]
+    assert len(probs) == 1 and probs[0].startswith("ORD-02 rests only on our own material (F009, F010)"), r.stdout + r.stderr
+    assert "1 REFERENCE PROBLEMS" in r.stdout          # the lead sees it on the OK line and fixes it
+
+
+def test_the_review_step_also_walks_the_customers_situations():
+    """What falls between areas is found only by following whole situations; the walk runs beside the review."""
+    root = Path(__file__).resolve().parent.parent
+    js, walk = (root / "discovery.js").read_text(), (root / "prompts" / "walk.md").read_text()
+    assert "step('walk.md'" in js and "step('review.md'" in js and "parallel(" in js
+    for lens in ("Life of each main thing", "Hand-off", "Two places or two copies", "Absence", "Who sees it", "Time"):
+        assert lens in walk
+    assert "situations" in (root / "SKILL.md").read_text()

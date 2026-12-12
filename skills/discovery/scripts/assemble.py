@@ -152,6 +152,25 @@ def _ref_problems(texts: List[str], decisions, questions) -> List[str]:
     return probs
 
 
+SECTION = re.compile(r"\[(F\d{3})-\d{3}")
+OURS = ("ours-plan", "ours-presales", "open-log")
+
+
+def _authority_problems(reqs: List[Dict[str, Any]], sources: List[Dict[str, Any]]) -> List[str]:
+    """A requirement whose every cited section comes from our own material (our plan, our pre-sales documents, our
+    unanswered question log) is an assumption for the customer to confirm, never a requirement they gave us: its
+    priority must be A, D, X or P. Works from the section codes in the cites and the authority the lead gave each
+    source file in plan.json, so it holds for any project's material."""
+    authority = {f: s.get("authority") for s in sources for f in s.get("files") or []}
+    probs = []
+    for r in reqs:
+        files = set(SECTION.findall(str(r.get("sources") or "")))
+        if files and all(authority.get(f) in OURS for f in files) and r.get("priority") in ("M", "S", "C"):
+            probs.append(f"{r.get('id')} rests only on our own material ({', '.join(sorted(files))}) but is "
+                         f"priority {r.get('priority')}: make it A, or cite the customer's source")
+    return probs
+
+
 MOD_H = re.compile(r"^##\s+([A-Z][A-Z0-9]{1,5})\.\s+(.+)$")
 
 
@@ -230,6 +249,7 @@ def assemble(root: Path) -> str:
         parts[0] = _front(parts[0], groups, modules, reqs, decisions, questions)
     design_text = (out / "design.md").read_text() if (out / "design.md").exists() else ""
     problems = _ref_problems(parts + tech + [design_text], decisions, questions)
+    problems += _authority_problems(reqs, _load(work / "plan.json", {}).get("sources", []))
     has_front = bool(parts) and front.exists()
     body = [p if (i == 0 and has_front) else _as_part(p, i + (0 if has_front else 1)) for i, p in enumerate(parts)]
     (out / "brd.md").write_text(_customer_copy("\n\n".join(p.strip() for p in body)) + "\n")

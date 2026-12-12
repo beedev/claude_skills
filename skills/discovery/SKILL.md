@@ -24,9 +24,9 @@ completeness check).
 | File | What it is |
 |---|---|
 | `discovery.js` | the workflow, three entry points: `digest`, `write` (readers, then writers and design notes), `review`. Start it only by `scriptPath` |
-| `prompts/` | `_rules.md` (every agent reads it), `digest.md`, `reader.md`, `writer.md`, `design.md`, `review.md` |
+| `prompts/` | `_rules.md` (every agent reads it), `digest.md`, `reader.md`, `writer.md`, `design.md`, `review.md` (area by area), `walk.md` (the customer's situations followed across areas) |
 | `scripts/sources.py` | `scan` (the inventory), `show` (read sections), `progress` (what a stopped run wrote) |
-| `scripts/assemble.py` | brd.md, technical-requirements.md, brd.json, brd.xlsx, the completeness check and the manifest |
+| `scripts/assemble.py` | brd.md, technical-requirements.md, brd.json, brd.xlsx, the completeness check, the reference and authority checks (a requirement resting only on our own material must be A) and the manifest |
 | `scripts/workbook.py` | brd.xlsx, the customer's review copy: Overview, Summary, Modules, Requirements, Technical requirements, Business rules, Decisions, Settled conflicts, Open questions, Question disposition; clean text in every cell, Status and comment columns with drop-downs |
 
 **Commands.** Run every script as `python3 <full path> ...`, one command per call: no `cd`, no `&&`, no variable in
@@ -59,6 +59,13 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
      modules: [{code (2 to 4 capitals), title, covers, sections (every section id about it), screens (index rows or
      image ids)}]}`. Every section with requirement content belongs to at least one module. Put non-functional
      needs, security, sync, integration and migration in the technical group.
+   - `situations`: 8 to 15 end-to-end situations the sources themselves describe, each `{id: "S-01", title,
+     steps: [short lines], sources: [cites]}`. Take them from the material, never from what a business like this
+     usually does. Choose the ones that cross areas, seen through six lenses: the life of each main thing (created,
+     changed, paused, ended, back again, moved, removed), hand-offs between people or teams (and a role's holder
+     changing while work is open), two places or copies of the same thing, something expected that is absent or
+     late, who sees what, and time (deadlines, counted periods, expiry). They are walked through the finished
+     documents in step 9.
 6. **Read and write:** `Workflow({scriptPath, args: {step: "write", root, skillDir, groups}})`. Readers collect each
    module's evidence; each group's writer starts when its readers finish; the design notes follow.
 7. **You consolidate.** Read each `.discovery/groups/<id>.json` (not the whole documents). Then:
@@ -73,7 +80,10 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
      baseline, proposal, owner, affects: [requirement ids], status}]`, every conflict from every group, and set those
      requirements to priority D in their groups (name the decision as `D-nn` in the requirement); give a decision
      `group` when it belongs to one area;
-   - write `.discovery/questions.json`: every question, merged, ranked by what blocks the most work, `[{id: "Q-01",
+   - a conflict is `settled` only when the sources show the choice made; quote what each person said in `sides`.
+     Two people who said different things is a decision, even if one of them is senior;
+   - write `.discovery/questions.json`: every question, merged, ranked by what blocks the most work (a decision or
+     question that one of the situations in plan.json hangs on blocks sign-off), `[{id: "Q-01",
      rank, group, text, to, disposition (open, data-request, scope, answered, proposed), blocks_signoff}]`;
    - write `inputs/discovery/00-front.md`: the title and what the document is; how to read it (the source codes with
      their authority, the priority codes, every technical term explained, the baseline rule); then three markers on
@@ -86,9 +96,14 @@ planner inputs (BRD → requirement documents, technical requirements → NFRs, 
    PROBLEMS (in manifest.json `reference_problems`: an id named in a document that no register holds, or one id
    used twice) are fixed in the registers or the documents now, and assembled again; any unmapped
    section is read now and added to a module's evidence or listed in the front part as not used, with the reason.
-9. **Review:** `Workflow({scriptPath, args: {step: "review", root, skillDir}})`. Then fix every finding yourself (in
-   the group documents, the decisions or the questions), add `## Review and what changed` to `00-front.md` (each
-   finding and the change), and assemble again.
+9. **Review and walk:** `Workflow({scriptPath, args: {step: "review", root, skillDir}})`. Two fresh agents at once:
+   the review (`.discovery/review.md`, area by area, as the customer's architect) and the walk
+   (`.discovery/walk.md`: each situation in plan.json followed step by step through the documents; it finds the
+   step nobody owns, two areas that disagree, the decision a situation hangs on). Then fix every finding of both
+   yourself (in the group documents, the decisions or the questions: a gap becomes a requirement where the sources
+   say what happens, otherwise a question; a contradiction becomes one rule or a decision; a decision a situation
+   hangs on is ranked to block sign-off), add `## Review and what changed` to `00-front.md` (each finding and the
+   change), and assemble again.
 9b. **Outside review, one round by Codex** (only when Codex is installed): `python3 <planner skill>/scripts/outside_review.py
    --root <planning folder> --prompt SKILL_DIR/prompts/review.md --out .discovery/outside-review.json --done
    inputs/discovery/00-front.md` (the planner skill's folder is next to this one). `ok` true: fix each blocker and
