@@ -9,6 +9,8 @@ results/crawl-<role>.progress.json every 25 pages, so a long crawl is never mist
 
 Writes <prototype folder>/results/crawl-<role>.json and prints one line per role. It shows that links resolve,
 controls do something and nothing crashes. It does not prove a business rule (that is assertions.py).
+Each screen is visited for at most --per-screen records (default 3): a crawl proves every kind of screen works, and
+the 40th course's page proves nothing the first three did not. The pages left out are counted in "skippedSame".
 A control is DEAD when clicking it runs nothing: no handler (the kit marks it), a plain button with no action, or a
 click that neither ran an action nor changed the address. A page is NOT FOUND when a link leads nowhere.
 Exit 1 when any role has a dead control, a not-found page or a script error.
@@ -58,7 +60,11 @@ def visit(page, hash_):
     page.wait_for_timeout(40)
 
 
-def crawl_role(page, base, role, max_pages, routes=None, progress=None):
+SCREEN_OF = """(h) => { const p = h.slice(1).split('?')[0]; const s = P.screens.find(s => s.rx.test(p));
+  return s ? s.id + (h.includes('state=') ? ':state' : '') : 'none:' + p; }"""
+
+
+def crawl_role(page, base, role, max_pages, routes=None, progress=None, per_screen=3):
     errors = []
     page.on("pageerror", lambda e: errors.append({"page": page.evaluate("location.hash"), "message": str(e)[:300]}))
     set_role(page, base, role)
@@ -68,6 +74,7 @@ def crawl_role(page, base, role, max_pages, routes=None, progress=None):
     starts = [home] if not prefixes else [s for s in page.evaluate(
         "() => P.screens.filter(s => P.can(s.roles) && !s.route.includes(':')).map(s => '#' + s.route)") if inside(s)]
     queue, seen, after_action = deque(starts), set(starts), set()
+    per, skipped = {}, [0]
     pages = clicks = submits = 0
     dead, not_found, denied = [], [], []
 
@@ -76,6 +83,12 @@ def crawl_role(page, base, role, max_pages, routes=None, progress=None):
         if not inside(h):
             return
         if h not in seen and len(seen) < max_pages:
+            sid = page.evaluate(SCREEN_OF, h)
+            if per.get(sid, 0) >= per_screen:
+                skipped[0] += 1
+                seen.add(h)
+                return
+            per[sid] = per.get(sid, 0) + 1
             seen.add(h)
             queue.append(h)
             if from_action:
@@ -152,7 +165,7 @@ def crawl_role(page, base, role, max_pages, routes=None, progress=None):
             clicks += 1
             if page.evaluate("P.acted") == b0:
                 dead.append({"page": h, "control": "field " + ch["key"], "why": "changing it ran nothing"})
-    return {"pages": pages, "pagesFoundOnlyAfterActions": len(after_action), "clicks": clicks, "formSubmits": submits,
+    return {"pages": pages, "screens": len(per), "skippedSame": skipped[0], "pagesFoundOnlyAfterActions": len(after_action), "clicks": clicks, "formSubmits": submits,
             "notFound": not_found, "dead": dead, "errors": errors, "denied": denied}
 
 
@@ -162,6 +175,7 @@ def main():
     ap.add_argument("--role", action="append")
     ap.add_argument("--routes", action="append")
     ap.add_argument("--max-pages", type=int, default=1500)
+    ap.add_argument("--per-screen", type=int, default=3)
     a = ap.parse_args()
     folder = Path(a.folder).resolve()
     from playwright.sync_api import sync_playwright
@@ -175,7 +189,7 @@ def main():
         page.wait_for_function("() => window.P && P.screens && P.screens.length > 0", timeout=10000)
         for role in a.role or all_roles(page):
             page = browser.new_page(viewport={"width": 1360, "height": 900})
-            r = crawl_role(page, base, role, a.max_pages, a.routes, folder / "results" / f"crawl-{role}.progress.json")
+            r = crawl_role(page, base, role, a.max_pages, a.routes, folder / "results" / f"crawl-{role}.progress.json", a.per_screen)
             out = {"kind": "smoke test (links resolve, controls act, no crash); not a business-rule test", "role": role,
                    "date": datetime.datetime.now().isoformat(timespec="seconds"), "sha256": sha,
                    "browser": "Chromium (Playwright), 1360x900", **r}
@@ -183,7 +197,8 @@ def main():
             write_json(folder / "results" / name, out)
             (folder / "results" / f"crawl-{role}.progress.json").unlink(missing_ok=True)
             per = len(r["dead"]) / max(r["pages"], 1)
-            print(f"{role}: {r['pages']} pages ({r['pagesFoundOnlyAfterActions']} found after actions), {r['clicks']} clicks, "
+            print(f"{role}: {r['pages']} pages of {r['screens']} screens ({r['skippedSame']} more records of the same screens "
+                  f"left out; {r['pagesFoundOnlyAfterActions']} found after actions), {r['clicks']} clicks, "
                   f"{r['formSubmits']} forms, {len(r['notFound'])} not found, {len(r['dead'])} dead ({per:.2f} a page), "
                   f"{len(r['errors'])} script errors")
             bad = bad or bool(r["dead"] or r["notFound"] or r["errors"])
