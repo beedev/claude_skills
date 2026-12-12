@@ -21,7 +21,9 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 |---|---|
 | `catalog.json` | the input types, phases and deliverables (15 retired on 2026-12-08: each says where its content went) |
 | `CONTRACT.md` | the JSON shapes of the run files (request, inputs, plan, progress, run) |
-| `planner.js` | the workflow: `mode` plan, run or review |
+| `planner.js` | the workflow: `mode` plan, review (and the classic run, for a plan with the Figma intake) |
+| `run.js` | the run, area by area (one step at a time, the lead between steps): author, render, designs, review, fix, solo |
+| `prompts/areas/` | the area authors (`requirements.md`, `foundation.md`, `delivery.md`, `_author.md`), `render.md`, `designs.md`, `review.md`, `fix.md` |
 | `prompts/` | one prompt per stage, plus `_shared.md`, `review.md` (the full review, round 1), `fix-check.md` (rounds 2 and 3), `fix.md`, `review-targets.md` |
 | `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck), `design_check.py` (the story and feature designs' check; `--brief <story>` prints a story's design beside the accepted decisions that bind it), `office_kit.py` (the deliverable kit: Word, Excel and the architecture deck; `/planner kit`) (they work on the folder given in `PLANNER_ROOT`) |
 
@@ -297,7 +299,70 @@ then approve the team: planning starts after that."
    names (answer `document_fixes_closed`); a row reported not fixed stays open with the reason as its note. Saving the
    documents alone closes nothing. Name in the run's report each row from the workflow's `documentFixes`: fixed, or
    not fixed and why.
-3. Run the workflow with `mode: "run"`, the same args as plan, `approvedBy` = the approver, `answers` and
+3. **Make the run, area by area** (Elixa docs/elixa/COWORK-SHAPE-PLANNER-BUILDER-DESIGN-2026-12-12.md section 3).
+   You are the lead: you start each step of `SKILL_DIR/run.js`, and between steps you make every Elixa call and run
+   every script yourself (no agent exists only to make a call). One author decides each area; hands render from the
+   foundation master; one independent review per area; one fix pass.
+   Every Workflow call below is `Workflow({scriptPath: "SKILL_DIR/run.js", args: {step, root: <absolute project
+   folder>, skillDir: SKILL_DIR, runId: run_key, runs: <paths.runs>, egm, answers, ...}})`, where `egm` is true only
+   when the project's reviewers are "every reviewer", and `answers` is step 2's answers.
+   a. **Load**: `python3 SKILL_DIR/scripts/run_state.py load <run_key> --approved-by "<approver>"` (add `--own
+      <ids>` on a resume: the ids Elixa shows done). Exit 1 with `stale` true: the plan is stale, go to step 4's
+      stale case. Keep its answer: `areas` (the ids per area), `solo`, `scripted`, `classic_only`, `review` (each
+      id's review target) and `prompts`. **If `classic_only` is not empty** (the Figma intake), make this run the
+      classic way instead, section "The classic run" below, and skip the rest of this step.
+   b. **What each id must also do** (`extra`, an object of id → text): the redo reason of each id in `request.redo`
+      ("REDO: this deliverable is being redone, not reused, to fix this: <reason>. Change what that needs and keep
+      the rest; say per point in the document's 'Changes since the last run' whether it is fixed"), and for an id
+      whose redo reason names board rows from `documentFixes`, "DOCUMENT FIXES: the rows <keys> are handed to you:
+      return documentFixes, one entry per row, fixed only when the documents now say what the row asks".
+   c. **Requirements** (when `areas.requirements` is not empty): `codeloom_planner_event` `started` for each id,
+      then the step `author` with `area: "requirements"`, `ids`, `extra`. If it returns `remaining`, run `author`
+      again with only those ids and `extra.requirements` = "continue from <runs>/<run_key>/handoff-requirements.md".
+      Then run `python3 SKILL_DIR/scripts/build_register.py <run_key>` when the stories changed (the later areas
+      read the register).
+   d. **Foundation** (when `areas.foundation` or `areas.experience` is not empty): `started` events; the step
+      `author` with `area: "foundation"` and `ids` = the foundation ids (it writes the master,
+      docs/deliverables/foundation.md). Then ONE step `render` with `ids` = the foundation ids plus
+      `prototype-generate` when planned, and `prompts` from (a). Each result may hold `gaps`: settle each yourself in
+      the master (you are the lead: decide from the requirements and the decisions; a gap only a person can settle is
+      a question for the register, with the master saying "open: Q-n"), then run `render` again with only the ids
+      whose gaps changed the master. At most one such pass; a gap left is a review finding.
+   e. **Delivery** (when `areas.delivery` is not empty): `started` events; the step `author` with `area:
+      "delivery"` and `ids` = the delivery ids other than feature-designs, demo-script and architecture-deck, plus
+      `extra.delivery` = "feature-designs is to be made: write _shape.json" when it is planned. Run
+      `python3 SKILL_DIR/scripts/plan_check.py` and give any FAIL back to a fresh `author` step for delivery to fix.
+      Then, at the same time: the step `designs` with `groups` from
+      docs/deliverables/feature-designs/index.parts/_shape.json, and the step `render` with demo-script and
+      architecture-deck when planned. Then `python3 SKILL_DIR/scripts/run_state.py merge-designs` and
+      `python3 SKILL_DIR/scripts/design_check.py`; its FAIL lines are review findings for delivery.
+   f. **Solo** ids (an extra deliverable outside the four areas): the step `solo` with them and `prompts`, after the
+      area it belongs to.
+   g. **Review**: ONE step `review` with `areas` = each area that made something, `{area, targets: the distinct
+      review targets of its ids (null left out), previous: its redo points as issues}`. Then ONE step `fix` with
+      `fixes` = each area's blockers and majors (plus the scripts' FAIL lines above). A finding left `disputed` or
+      `not-fixed` is open: `codeloom_planner_save_issues` with its target and those issues, as today. An area is
+      converged when no blocker or major is left open.
+   h. **Finish each deliverable**: `python3 SKILL_DIR/scripts/build_register.py <run_key>` and
+      `python3 SKILL_DIR/scripts/elixa_upload.py register --run <planner_run_id> docs/requirements/register.json`
+      (when `register` is planned or the stories changed); then for each made id `codeloom_planner_event` `done` with
+      payload `{summary, converged, rounds: 1}` (its author's or renderer's summary, recounted from the files when a
+      fix changed them); then ONE upload of every made deliverable:
+      `python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --deliverables <ids> --catalog --run-key <run_key>`.
+      Then `pack` when planned: `python3 SKILL_DIR/scripts/build_start_page.py <run_key>` and
+      `python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> --all --run-key <run_key>`.
+   i. **Document fixes**: per row key, fixed only when every id it was handed to returned it fixed and that id's
+      area converged; report them with `codeloom_planner_save_outputs` (`files: []`, `document_fixes`).
+   j. **The run record** (what the classic workflow's finish step did): write `<runs>/<run_key>/run.json` (CONTRACT
+      section 6), update `<paths.state>` (last_run, the input fingerprints, and the build record of every made
+      deliverable, CONTRACT section 6), write `docs/reports/<run_key>/README.md` (open issues and failures first,
+      then each deliverable in one line), the questions register `docs/planning/open-questions.md` (every question
+      the authors returned, said once, ranked by what it blocks), and a run entry in `docs/changes/CHANGES-<today>.md`.
+   The `results` that step 4 talks about are what these steps returned: each made id with its summary, whether it
+   was redone, and its area's review (converged, open issues).
+
+   **The classic run** (only for a plan with the Figma intake): run `SKILL_DIR/planner.js` with `mode: "run"`, the
+   same args as plan, `approvedBy` = the approver, `answers` and
    `documentFixes` (step 2), and `catalogReviews` = the
    catalog's review target of every deliverable, from `python3 -c "import json;print(json.dumps({d['id']: d.get('review') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
    (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review), and
