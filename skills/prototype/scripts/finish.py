@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 INPUTS = ["inputs/discovery/brd.json", "docs/requirements/stories.json", "inputs/requirements.json",
-          "inputs/discovery/design.md", "DESIGN.md", "standards/DESIGN.md", ".prototype/people.json"]
+          "inputs/discovery/design.md", "inputs/design-system/DESIGN.md", "DESIGN.md", "standards/DESIGN.md", ".prototype/people.json"]
 
 
 def sha(p: Path) -> str:

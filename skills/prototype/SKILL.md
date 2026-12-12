@@ -66,7 +66,8 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    step 6 with it as PROTO (when Figma is set and newer than the code, first say so in the report: the planner's
    Figma refresh brings it up to date). Not supplied: PROTO = `<planning folder>/prototype-generated`, step 4.
 4. **You design it** (the step that decides the quality). Read the requirements, the people, every look input
-   (rule 7 of `_rules.md`: the design-system DESIGN.md, the standards pack, Figma through its MCP tools, discovery's
+   (rule 7 of `_rules.md`: the design-system DESIGN.md (the `design-system` input location, else
+   `inputs/design-system/DESIGN.md`), the standards pack, Figma through its MCP tools, discovery's
    `inputs/discovery/design.md`) and `PLANNER/docs/patterns/ui-patterns.md`. Then
    `python3 SKILL_DIR/scripts/build.py init --root <planning folder> --out PROTO --name "<product name>"` and write:
    - `PROTO/DESIGN.md`, the design document a designer would hand over: the personas and the device each uses, and
