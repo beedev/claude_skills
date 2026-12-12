@@ -27,6 +27,7 @@ completeness check).
 | `prompts/` | `_rules.md` (every agent reads it), `digest.md`, `reader.md`, `writer.md`, `design.md`, `review.md` |
 | `scripts/sources.py` | `scan` (the inventory), `show` (read sections), `progress` (what a stopped run wrote) |
 | `scripts/assemble.py` | brd.md, technical-requirements.md, brd.json, brd.xlsx, the completeness check and the manifest |
+| `scripts/workbook.py` | brd.xlsx, the customer's review copy: Overview, Summary, Modules, Requirements, Technical requirements, Business rules, Decisions, Settled conflicts, Open questions, Question disposition; clean text in every cell, Status and comment columns with drop-downs |
 
 **Commands.** Run every script as `python3 <full path> ...`, one command per call: no `cd`, no `&&`, no variable in
 front of the command, so the launch's permissions match. An Elixa install puts its Python first on the PATH.

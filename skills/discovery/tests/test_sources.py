@@ -141,7 +141,15 @@ def test_assemble_builds_the_brd_from_the_lead_and_the_writers(tmp_path):
     r = subprocess.run([sys.executable, str(ASSEMBLE), "--root", str(root)], capture_output=True, text=True)
     assert r.stdout.startswith("OK 2 groups, 2 modules, 2 requirements, 1 rules, 1 decisions, 1 questions (1 block sign-off)"), r.stdout + r.stderr
     brd = (out / "brd.md").read_text()
-    assert brd.index("How to read it") < brd.index("## ENR. Enrolment") and "NFR-01" not in brd
+    assert brd.index("How to read it") < brd.index("## Part 1. Learning") < brd.index("### 1.1 Enrolment (ENR)")
+    assert brd.count("\n# ") == 0 and brd.startswith("# Requirements") and "NFR-01" not in brd   # one title
+    import openpyxl
+    wb = openpyxl.load_workbook(out / "brd.xlsx")
+    assert wb.sheetnames == ["Overview", "Summary", "Modules", "Requirements", "Technical requirements", "Business rules",
+                             "Decisions", "Settled conflicts", "Open questions", "Question disposition"]
+    assert [c.value for c in wb["Technical requirements"][2]][0] == "NFR-01"          # technical on its own tab
+    assert wb["Requirements"]["A2"].value == "ENR-01" and wb["Requirements"]["I2"].value == "Draft"
+    assert wb["Requirements"].freeze_panes == "B2" and wb["Requirements"].auto_filter.ref
     assert "NFR-01" in (out / "technical-requirements.md").read_text()
     man = json.loads((out / "manifest.json").read_text())
     assert [o["input_type"] for o in man["outputs"]] == ["requirement-documents", "nfr"]   # no design.md yet
@@ -185,4 +193,12 @@ def test_the_registers_are_the_one_copy_of_every_decision_and_question(tmp_path)
     assert "| D-30 | Password expiry | 60 days (workshop 2D) |" in brd and man["counts"]["decisions"] == 1
     assert brd.count("D-30") == 1 and man["counts"]["settled"] == 1
     r2 = next(r for r in json.loads((out / "brd.json").read_text())["requirements"] if r["id"] == "USR-02")
-    assert r2["text"].startswith("**Sign-in.**") and r2["sources"] == "2D 50:25 Gabriele [F057-020]"
+    assert r2["text"].startswith("**Sign-in.**") and r2["sources"] == "2D 50:25 Gabriele [F057-020]"   # tracing kept
+    assert "[F057-020]" not in brd and "<!--" not in brd
+    sys.path.insert(0, str(SCRIPT.parent))
+    import workbook as wbm
+    assert wbm.plain("x [F005-009, F005-010]; **y**") == "x; y"            # a tag with several codes too                     # the customer's copy has no codes
+    import openpyxl
+    row = [c.value for c in openpyxl.load_workbook(out / "brd.xlsx")["Requirements"][3]]
+    assert row[0] == "USR-02" and row[4] == "Sign-in. Crew sign in with MFA." and row[7] == "2D 50:25 Gabriele"
+    assert not any("**" in str(v) for v in row)                              # clean text, no Markdown marks

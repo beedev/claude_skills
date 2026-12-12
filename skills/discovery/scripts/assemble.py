@@ -23,7 +23,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 
 SEC = re.compile(r"(F\d{3})-(\d{3})(?:\.\.(\d{3}))?")
 OUTPUTS = [  # file, the planner input type it feeds, title
@@ -152,6 +152,41 @@ def _ref_problems(texts: List[str], decisions, questions) -> List[str]:
     return probs
 
 
+MOD_H = re.compile(r"^##\s+([A-Z][A-Z0-9]{1,5})\.\s+(.+)$")
+
+
+def _as_part(md: str, n: Optional[int]) -> str:
+    """One numbered part of the customer's BRD (Bharath 2026-12-12: the BRD had a title per area and no numbering,
+    so its outline fell apart). The area's title becomes "Part n. <title>" one level under the document's title; its
+    modules are numbered n.1, n.2 with their code after the name; every other heading moves down one level.
+    n None: the document is the area itself (technical-requirements.md): the title stays, modules are numbered."""
+    out, k = [], 0
+    for line in md.splitlines():
+        m = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if not m:
+            out.append(line)
+            continue
+        level, text = len(m.group(1)), m.group(2).strip()
+        mod = MOD_H.match(line)
+        if level == 1:
+            out.append(f"## Part {n}. {text}" if n else line)
+        elif mod:
+            k += 1
+            num = f"{n}.{k}" if n else f"{k}."
+            out.append(f"{'###' if n else '##'} {num} {mod.group(2).strip()} ({mod.group(1)})")
+        else:
+            out.append(("#" * min(level + 1, 6) if n else "#" * level) + " " + text)
+    return "\n".join(out)
+
+
+def _customer_copy(md: str) -> str:
+    """What the customer reads: no internal section codes ([F053-005]: they are for tracing, kept in the group
+    files, brd.json and the workbook's sources) and no leftover markers."""
+    md = re.sub(r"\s*\[F\d{3}-\d{3}(?:\.\.\d{3})?(?:,\s*F\d{3}-\d{3}(?:\.\.\d{3})?)*\]", "", md)
+    md = re.sub(r"<!--.*?-->\n?", "", md, flags=re.S)
+    return re.sub(r"[ \t]+\|", " |", md)
+
+
 def assemble(root: Path) -> str:
     work, out = root / ".discovery", root / "inputs" / "discovery"
     out.mkdir(parents=True, exist_ok=True)
@@ -193,15 +228,32 @@ def assemble(root: Path) -> str:
         (tech if g.get("technical") else parts).append(text)
     if parts and front.exists():
         parts[0] = _front(parts[0], groups, modules, reqs, decisions, questions)
-    (out / "brd.md").write_text("\n\n".join(p.strip() for p in parts) + "\n")
     design_text = (out / "design.md").read_text() if (out / "design.md").exists() else ""
     problems = _ref_problems(parts + tech + [design_text], decisions, questions)
+    has_front = bool(parts) and front.exists()
+    body = [p if (i == 0 and has_front) else _as_part(p, i + (0 if has_front else 1)) for i, p in enumerate(parts)]
+    (out / "brd.md").write_text(_customer_copy("\n\n".join(p.strip() for p in body)) + "\n")
     if tech:
-        (out / "technical-requirements.md").write_text("\n\n".join(p.strip() for p in tech) + "\n")
+        (out / "technical-requirements.md").write_text(
+            _customer_copy("\n\n".join(_as_part(p.strip(), None) for p in tech)) + "\n")
     brd = {"requirements": reqs, "rules": rules, "decisions": decisions, "questions": questions,
            "modules": [{k: m.get(k) for k in ("code", "title", "covers", "group")} for m in modules]}
     (out / "brd.json").write_text(json.dumps(brd, indent=1))
-    xlsx_note = _workbook(brd, out / "brd.xlsx")
+    front_text = front.read_text() if front.exists() else ""
+    m = re.search(r"^# (.+)$", front_text, re.M)
+    w = re.search(r"(It was written from[^\n]*(?:\n(?!\n)[^\n]*)*)", front_text)
+    sc = inv.get("counts", {})
+    try:
+        from workbook import build as _build_workbook
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from workbook import build as _build_workbook
+    xlsx_note = _build_workbook(
+        brd, out / "brd.xlsx", title=m.group(1) if m else "Business requirements", front=front_text,
+        technical_groups=[g["id"] for g in groups if g.get("technical")],
+        group_titles={g["id"]: g.get("title", g["id"]) for g in groups},
+        written_from=(re.sub(r"\s+", " ", w.group(1)) if w else
+                      f"Written from {sc.get('text_files', 0)} documents and {sc.get('images_kept', 0)} screenshots."))
     if (work / "sources.md").exists():
         (out / "sources.md").write_text((work / "sources.md").read_text())
 
@@ -250,40 +302,6 @@ def _value(v: Any) -> Any:
     if isinstance(v, list):
         return ", ".join(x if isinstance(x, str) else json.dumps(x) for x in v)
     return json.dumps(v) if isinstance(v, dict) else v
-
-
-def _workbook(b: Dict[str, Any], path: Path) -> str:
-    try:
-        from openpyxl import Workbook
-        from openpyxl.styles import Font
-    except ImportError:
-        return "brd.xlsx skipped: openpyxl not installed"
-    wb = Workbook()
-    tabs = [("Requirements", ["id", "group", "module", "title", "text", "priority", "sources"], b["requirements"]),
-            ("Business rules", ["id", "group", "text", "sources"], b["rules"]),
-            ("Decisions", ["id", "title", "sides", "baseline", "proposal", "owner", "affects", "status"], b["decisions"]),
-            ("Questions", ["id", "rank", "group", "text", "to", "disposition", "blocks_signoff"], b["questions"]),
-            ("Modules", ["code", "title", "group", "covers"], b["modules"])]
-    wb.remove(wb.active)
-    for name, cols, rows in tabs:
-        ws = wb.create_sheet(name)
-        ws.append([HEADINGS.get(c, c.replace("_", " ").capitalize()) for c in cols])
-        for cell in ws[1]:
-            cell.font = Font(bold=True)
-        for r in rows:
-            ws.append([_value(r.get(c)) for c in cols])
-        ws.freeze_panes = "A2"
-    wb.save(path)
-    return ""
-
-
-# What a person reads at the top of each workbook column (the keys stay as brd.json has them)
-HEADINGS = {"id": "Id", "group": "Area", "module": "Module", "title": "Title",
-            "priority": "Priority (M required, S asked-for improvement, C nice to have, A assumption to confirm, D waits on a decision, X not needed, P after the first release)",
-            "text": "What it says", "sides": "What each side said", "baseline": "What stands until decided",
-            "proposal": "Our proposal", "owner": "Who decides", "affects": "What it affects", "status": "Status",
-            "rank": "Rank", "to": "Asked of", "disposition": "Until answered", "blocks_signoff": "Blocks sign-off",
-            "code": "Code", "covers": "What it covers", "sources": "Sources (workshop, minute, speaker)"}
 
 
 def main() -> int:
