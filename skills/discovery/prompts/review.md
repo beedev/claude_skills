@@ -1,14 +1,18 @@
-# Independent review, then fix in the same pass
+# Review: read it as the customer's architect would, before it goes out
 
-Read `{{SKILL}}/prompts/_rules.md` first. You did not write these outputs. Read `{{ROOT}}/inputs/discovery/brd.md`
-and `{{ROOT}}/.discovery/reverse-check.json`.
+Read `{{SKILL}}/prompts/_rules.md` first. You did not write any of this. Read `{{ROOT}}/inputs/discovery/brd.md`
+(its front part in full, then each group), `technical-requirements.md` and `design.md`. Open source sections with
+the script to check what you doubt.
 
-1. **Citations:** pick 30 requirements and rules spread across features (prefer exact rules with numbers). Open
-   each one's sources with `sources.py show` and check the source says it. Wrong or unsupported: fix the entry in
-   its `.discovery/features/<CODE>.json` (correct it, or remove it and say why).
-2. **Unread sections:** for each section listed in the reverse check, read it. If it holds a requirement or rule,
-   add it to the right feature's JSON with its source; if not, add its id to that feature's `covered` list.
-3. **Gaps:** a module or topic in the digests with no feature, a decision with no affected requirement.
+Find what would embarrass us in front of the customer, at most 12 findings, the worst first:
+- a requirement that says something the source does not say, or turns today's behaviour into a rule (check at least
+  20 cites, chosen across every group, against their sections);
+- something stated as settled that waits on a decision, or a conflict settled by recency instead of the baseline;
+- an assumption from our own pre-sales documents presented as the customer's requirement;
+- a whole subject the sources discuss that the documents miss (look at the module map against the digests);
+- duplicates or contradictions between groups;
+- non-functional requirements that cannot be tested (no number, no target);
+- questions that are not traceable or have no owner.
 
-Write `{{ROOT}}/.discovery/review.json`: `{"checked": n, "wrong": n, "fixed": [..], "added": n, "notes": [..]}`.
-Return the same counts.
+Write `{{ROOT}}/.discovery/review.md`: a table `| # | Finding | Evidence | What to change |`, then the cites you
+checked with OK or WRONG. Return `{"findings": <count>, "cites_checked": <count>, "wrong": <count>}`.

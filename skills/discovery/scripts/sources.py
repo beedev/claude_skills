@@ -507,20 +507,26 @@ def show(root: Path, ids: List[str]) -> int:
 
 
 def progress(root: Path) -> dict:
-    """The work a run already finished, read from its files: the digests and features written since the last scan
-    (older files belong to an earlier run and are redone), and the skeleton's features when it was written."""
-    work = root / ".discovery"
+    """The work a run already finished, read from its files, counting only what was written since the last scan
+    (older files belong to an earlier run): digests (batch ids), whether the lead's plan exists, evidence notes
+    (module codes), written groups (group ids, the markdown and its index both there), the design notes, the front."""
+    work, out = root / ".discovery", root / "inputs" / "discovery"
     inv = work / "sources.json"
     since = inv.stat().st_mtime if inv.exists() else 0
-    fresh = lambda d: sorted(f.stem for f in (work / d).glob("*.json") if f.stat().st_mtime >= since)
-    sk = work / "skeleton.json"
-    skeleton = None
-    if sk.exists() and sk.stat().st_mtime >= since:
+    new = lambda p: p.exists() and p.stat().st_mtime >= since
+    stems = lambda d, ext="json": sorted(f.stem for f in (d).glob(f"*.{ext}") if new(f))
+    plan = {}
+    if new(work / "plan.json"):
         try:
-            skeleton = json.loads(sk.read_text()).get("features") or None
+            plan = json.loads((work / "plan.json").read_text())
         except ValueError:
-            skeleton = None
-    return {"digests": fresh("digests"), "skeleton": skeleton, "features": fresh("features") if skeleton else []}
+            plan = {}
+    groups = [g["id"] for g in plan.get("groups", [])
+              if new(work / "groups" / f"{g['id']}.json") and new(out / "groups" / g.get("file", "-"))]
+    return {"digests": stems(work / "digests"), "plan": bool(plan.get("groups")),
+            "evidence": stems(work / "evidence", "md") if plan else [], "groups": groups,
+            "design": ["design"] if plan and new(out / "design.md") else [],
+            "front": new(out / "00-front.md"), "review": new(work / "review.md")}
 
 
 def main() -> int:

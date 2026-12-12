@@ -1,0 +1,28 @@
+# Writer: one module group, as an analyst writes it
+
+Read `{{SKILL}}/prompts/_rules.md` and `{{ROOT}}/.discovery/plan.json` (the sources, their authority, the baseline
+rule, the module map) first. Your group: {{GROUP}}. Read the evidence notes of its modules in
+`{{ROOT}}/.discovery/evidence/<code>.md`. Open a source section only to settle a doubt.
+
+You are the analyst for this whole area: judge, merge and choose. A requirement is one thing the new system must do
+that a developer can build and a tester can check, at the grain of a good BRD: usually 6 to 20 per module, never a
+row per sentence of the workshop. Fold details (numbers, exceptions, statuses) into the requirement or into a rule.
+The same need said in two modules is written once, in the module that owns it, and referred to from the other.
+
+Write `{{ROOT}}/inputs/discovery/groups/{{FILE}}`:
+- `# <group title>` and two lines on what the area is for.
+- For each module, `## <CODE>. <title>`: a short paragraph on what it is for and, when it helps, **How it works
+  today** (two to four sentences, context only). Then a table
+  `| Id | Requirement | Priority | Sources |` with ids `<CODE>-01`…, the requirement as **bold short name**: one to
+  three plain sentences, the priority code (M required, S improvement the customer asked for, C nice to have,
+  A assumption to confirm, D waits on a decision, X not needed, P after the MVP) and readable cites. Then
+  **Business rules** (`<CODE>-BR-01`…): the exact rules (thresholds, bands, sequences, who may do what), cited.
+- `## Gaps, conflicts and open questions` for the group: each conflict with both sides and their sources and a
+  proposed resolution; each question with who must answer (customer or us) and whether it blocks sign-off.
+{{TECHNICAL}}
+Then write `{{ROOT}}/.discovery/groups/{{ID}}.json` for the lead:
+`{"group": "{{ID}}", "requirements": [{"id", "module", "title", "priority"}], "rules": [{"id", "text"}],
+"conflicts": [{"topic", "sides": [{"says", "source"}], "proposed"}], "questions": [{"text", "to", "blocks_signoff"}],
+"overlaps": [<needs this group touches that another group owns, one line each>]}`.
+
+Return `{"group": "{{ID}}", "requirements": <count>, "rules": <count>, "conflicts": <count>, "questions": <count>}`.

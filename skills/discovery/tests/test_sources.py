@@ -85,15 +85,66 @@ def test_progress_reports_only_work_written_since_the_last_scan(tmp_path):
     src, root = tmp_path / "src", tmp_path / "plan"
     root.mkdir()
     _material(src)
-    work = root / ".discovery"
+    work, out = root / ".discovery", root / "inputs" / "discovery"
     (work / "digests").mkdir(parents=True)
     (work / "digests" / "B09.json").write_text("{}")                   # an earlier run's digest
     os.utime(work / "digests" / "B09.json", (1, 1))
     _scan(root, src)
     (work / "digests" / "B01.json").write_text("{}")
-    (work / "skeleton.json").write_text(json.dumps({"features": [{"id": "ENR", "title": "Enrolment", "sections": []}]}))
-    (work / "features").mkdir()
-    (work / "features" / "ENR.json").write_text("{}")
+    (work / "plan.json").write_text(json.dumps({"groups": [
+        {"id": "A", "file": "A-foundation.md", "modules": [{"code": "ENR"}, {"code": "ROL"}]},
+        {"id": "B", "file": "B-learning.md", "modules": [{"code": "CRS"}]}]}))
+    (work / "evidence").mkdir()
+    (work / "evidence" / "ENR.md").write_text("# ENR evidence")
+    (work / "groups").mkdir()
+    (out / "groups").mkdir(parents=True)
+    (work / "groups" / "A.json").write_text("{}")
+    (out / "groups" / "A-foundation.md").write_text("# A")
+    (work / "groups" / "B.json").write_text("{}")                       # its markdown is missing: not done
     r = subprocess.run([sys.executable, str(SCRIPT), "progress", "--root", str(root)], capture_output=True, text=True)
     p = json.loads(r.stdout)
-    assert p["digests"] == ["B01"] and p["features"] == ["ENR"] and p["skeleton"][0]["id"] == "ENR"
+    assert p["digests"] == ["B01"] and p["plan"] is True and p["evidence"] == ["ENR"]
+    assert p["groups"] == ["A"] and p["design"] == [] and p["front"] is False
+
+
+ASSEMBLE = SCRIPT.parent / "assemble.py"
+
+
+def test_assemble_builds_the_brd_from_the_lead_and_the_writers(tmp_path):
+    """A finished run's files in, the outputs Elixa reads out: the BRD is the front part then the functional groups,
+    the technical group is its own document, and the completeness check sees what the evidence notes cite."""
+    src, root = tmp_path / "src", tmp_path / "plan"
+    root.mkdir()
+    _material(src)
+    inv = _scan(root, src)
+    word = next(f for f in inv["files"] if f.get("sections") and not f.get("duplicate_of") and f["kind"] == "word")
+    excel = next(f for f in inv["files"] if f["kind"] == "excel")
+    work, out = root / ".discovery", root / "inputs" / "discovery"
+    (work / "plan.json").write_text(json.dumps({"baseline": "the scope sheet", "groups": [
+        {"id": "A", "title": "Learning", "file": "A-learning.md", "technical": False,
+         "modules": [{"code": "ENR", "title": "Enrolment", "covers": "enrol and approve", "sections": []}]},
+        {"id": "E", "title": "Technical", "file": "E-technical.md", "technical": True,
+         "modules": [{"code": "NFR", "title": "Quality", "covers": "", "sections": []}]}]}))
+    (work / "evidence").mkdir()
+    cited = [f"{word['id']}-{n:03d}" for n in range(1, word["sections"] + 1)]
+    (work / "evidence" / "ENR.md").write_text("# ENR evidence\n- WANTED: manager approves within two days — 1D 01:02 [" + "] [".join(cited) + "]")
+    (out / "groups").mkdir(parents=True)
+    (out / "00-front.md").write_text("# Requirements\n\nHow to read it.")
+    (out / "groups" / "A-learning.md").write_text("# Learning\n\n## ENR. Enrolment\n| Id | Requirement | Priority | Sources |")
+    (out / "groups" / "E-technical.md").write_text("# Technical\n\nNFR-01 page loads in 2 s.")
+    (work / "groups").mkdir()
+    (work / "groups" / "A.json").write_text(json.dumps({"requirements": [{"id": "ENR-01", "module": "ENR", "title": "Approve", "priority": "M"}],
+                                                        "rules": [{"id": "ENR-BR-01", "text": "two days"}]}))
+    (work / "groups" / "E.json").write_text(json.dumps({"requirements": [{"id": "NFR-01", "module": "NFR", "title": "Speed", "priority": "M"}]}))
+    (work / "decisions.json").write_text(json.dumps([{"id": "D-01", "title": "Approval time", "sides": [{"says": "2 days", "source": "1D"}]}]))
+    (work / "questions.json").write_text(json.dumps([{"id": "Q-01", "rank": 1, "text": "Who approves?", "blocks_signoff": True}]))
+    r = subprocess.run([sys.executable, str(ASSEMBLE), "--root", str(root)], capture_output=True, text=True)
+    assert r.stdout.startswith("OK 2 groups, 2 modules, 2 requirements, 1 rules, 1 decisions, 1 questions (1 block sign-off)"), r.stdout + r.stderr
+    brd = (out / "brd.md").read_text()
+    assert brd.index("How to read it") < brd.index("## ENR. Enrolment") and "NFR-01" not in brd
+    assert "NFR-01" in (out / "technical-requirements.md").read_text()
+    man = json.loads((out / "manifest.json").read_text())
+    assert [o["input_type"] for o in man["outputs"]] == ["requirement-documents", "nfr"]   # no design.md yet
+    assert man["scanned_at"] == inv["scanned_at"] and (out / "brd.xlsx").exists()
+    rc = json.loads((work / "reverse-check.json").read_text())
+    assert rc["used"] == len(cited) and all(s.startswith(excel["id"]) for s in rc["unmapped"])
