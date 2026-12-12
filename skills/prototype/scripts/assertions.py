@@ -15,7 +15,8 @@ Added automatically: a layout test (no sideways scroll on any screen at 390, 768
 "never shown" test per entry of window.NEVER_SHOW in data.js ([{id, words, roles, req, why}]: a requirement that holds
 on every screen, such as "tenant users never see the vendor's name"): every screen and the browser title, for each of
 those roles, must not contain the words. It maps its requirement "full" as a rule.
-Writes <prototype folder>/results/assertions.json and prints one line per test. Exit 1 when any test fails.
+Writes <prototype folder>/results/assertions.json (with --only: assertions-part.json, so a partial run never
+replaces the full results) and prints one line per test. Exit 1 when any test fails.
 """
 import argparse
 import datetime
@@ -146,7 +147,15 @@ def never_shown(page, base):
                     continue
                 page.evaluate("(h) => { location.hash = h; P.rerender(); }", "#" + re.sub(r":\w+", "1", s["route"]))
                 page.wait_for_timeout(20)
-                txt = page.evaluate("document.body.innerText + ' ' + document.title").lower()
+                # the product's own surfaces only: the brand, the menu, the screen and the page title. The prototype's
+                # chrome (the role switcher lists every role, the vendor's included), its decision banners and its
+                # requirement footers are notes for the reviewer, not something the product shows.
+                txt = page.evaluate("""() => { const sec = document.querySelector('main section'); let body = '';
+                  if (sec) { const c = sec.cloneNode(true); c.querySelectorAll('.banner.proposed, .req-footer').forEach(e => e.remove());
+                    const tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px';
+                    tmp.appendChild(c); document.body.appendChild(tmp); body = tmp.innerText; tmp.remove(); }
+                  const t = (s) => (document.querySelector(s) || {}).innerText || '';
+                  return [t('.bar .brand'), t('#nav'), body, (document.getElementById('modal') || {}).hidden === false ? t('#modal') : '', document.title].join(' '); }""").lower()
                 if n["words"].lower() in txt:
                     bad.append(f"{s['title']} ({role})")
         out.append({"id": n.get("id", "NEVER-" + n["words"]), "name": f"'{n['words']}' is never shown", "kind": "rule",
@@ -195,7 +204,8 @@ def main():
         browser.close()
     srv.shutdown()
     passed = sum(r["pass"] for r in results)
-    write_json(folder / "results" / "assertions.json", {
+    # a partial run (--only) never replaces the full results the coverage reads
+    write_json(folder / "results" / ("assertions-part.json" if a.only else "assertions.json"), {
         "date": datetime.datetime.now().isoformat(timespec="seconds"), "sha256": folder_sha(folder),
         "browser": "Chromium (Playwright)", "passed": passed, "failed": len(results) - passed, "scriptErrors": errors[:50],
         "tests": results})
