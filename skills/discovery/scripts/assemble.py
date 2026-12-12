@@ -143,7 +143,7 @@ def _workbook(b: Dict[str, Any], path: Path) -> str:
     wb.remove(wb.active)
     for name, cols, rows in tabs:
         ws = wb.create_sheet(name)
-        ws.append([c.replace("_", " ").capitalize() for c in cols])
+        ws.append([HEADINGS.get(c, c.replace("_", " ").capitalize()) for c in cols])
         for cell in ws[1]:
             cell.font = Font(bold=True)
         for r in rows:
@@ -151,6 +151,15 @@ def _workbook(b: Dict[str, Any], path: Path) -> str:
         ws.freeze_panes = "A2"
     wb.save(path)
     return ""
+
+
+# What a person reads at the top of each workbook column (the keys stay as brd.json has them)
+HEADINGS = {"id": "Id", "group": "Area", "module": "Module", "title": "Title",
+            "priority": "Priority (M required, S asked-for improvement, C nice to have, A assumption to confirm, D waits on a decision, X not needed, P after the first release)",
+            "text": "What it says", "sides": "What each side said", "baseline": "What stands until decided",
+            "proposal": "Our proposal", "owner": "Who decides", "affects": "What it affects", "status": "Status",
+            "rank": "Rank", "to": "Asked of", "disposition": "Until answered", "blocks_signoff": "Blocks sign-off",
+            "code": "Code", "covers": "What it covers"}
 
 
 def main() -> int:

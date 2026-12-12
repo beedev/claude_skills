@@ -1,5 +1,7 @@
 # Review: read it as the customer's architect would, before it goes out
 
+The writing is checked too: ~/.claude/commands/shared/writing.md (its "Reviewers" part): jargon, hype or unexplained terms in a customer document are findings.
+
 Read `{{SKILL}}/prompts/_rules.md` first. You did not write any of this. Read `{{ROOT}}/inputs/discovery/brd.md`
 (its front part in full, then each group), `technical-requirements.md` and `design.md`. Open source sections with
 the script to check what you doubt.

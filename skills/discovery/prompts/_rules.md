@@ -15,5 +15,6 @@
 - **Today is not wanted.** How the old system works is context. A requirement is what the customer wants the new
   system to do. When they say "keep it as it is", that is a requirement; when they only describe it, it is not.
 - **Conflicts are never settled by "latest wins".** Two sources that disagree are a conflict: record both sides.
-- **Plain English.** Short sentences; explain a customer term once.
+- **How to write: read ~/.claude/commands/shared/writing.md and follow it.** Simple English, detailed, first principles; no AI jargon: the documents
+  describe the customer's business and the system, never how they were produced (no "agent", "reader", "lead", "digest").
 - Write only the files your step names. Be quick: read what your step needs, once, and write.

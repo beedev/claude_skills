@@ -8,6 +8,9 @@ description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's
 Design: Elixa `tasks/todo.md` section 5a items 1-23 (2026-11-24). The planner made the documents (the planning folder,
 read only); the builder writes code in a separate code folder. `SKILL_DIR` = the real folder of this file.
 
+**How reports and documents are written:** `~/.claude/commands/shared/writing.md` (Simple English, detailed, first
+principles, no AI jargon) for every report, record text, README and code comment a person reads.
+
 **What keeps this honest is not this text.** Rules live where they cannot be skipped: scripts that fail
 (`scripts/process_check.py`, `sprint_test.py`, `screen_check.py`, `stack_check.py`, `layer_check.py`, `doc_check.py`, `quality_check.py`),
 a Stop hook

@@ -2,7 +2,7 @@
 
 Placeholders such as {{DATE}}, {{SNAPSHOT}}, {{PREV}} and {{REPORTS}} are filled in by the workflow. Paths are relative to the project root {{ROOT}}.
 
-**Writing style (SEDFP: Simple English, Detailed, First Principles).** The readers include Bharath, whose first language isn't English, and client staff.
+**Writing style (SEDFP: Simple English, Detailed, First Principles; no AI jargon). Read ~/.claude/commands/shared/writing.md and follow it.** The readers include Bharath, whose first language isn't English, and client staff.
 - Plain words; explain every technical term once, on first use.
 - Show the reasoning, the numbers and the rejected alternatives. No padding, no stacked hedges.
 - Start from what the thing is for before how it is built.
