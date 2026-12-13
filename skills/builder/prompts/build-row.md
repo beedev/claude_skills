@@ -71,7 +71,7 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    that neither the blind tester nor a person's record in Elixa accounts for, whatever its message says). A test you
    think is wrong: mark the row **failed**, and in the reason name the test (`path::name`), what it expects, what
    the requirement or contract says instead, and your recommendation (change the test, or change the requirement).
-   Stop there. A person decides, and only a person (or the blind tester) changes the test.
+   Never change the contract copy to agree with the test. Stop there. A person decides, and only a person (or the blind tester) changes the test.
 
 Before you end, check: the row's unit tests (and the named contracts' tests) ran and passed (or the row is parked/failed with a reason) · a screen matches
 its prototype screen · no layer was rewritten or gone around · built to the story design, departures written ·

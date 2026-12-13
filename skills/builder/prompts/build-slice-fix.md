@@ -22,7 +22,11 @@ of 17 CRM sprints, 12 carried failures forward.
    - **A test you believe is wrong is never yours to change** (`tests/acceptance/`, `expected.json`, `blind.json` are
      denied to you). Mark the row failed naming the test, what it expects, what the requirement or contract says, and
      your recommendation; in full auto also add it to `.elixa/sprints/{SPRINT}/questioned-tests.md`, for the blind
-     tester's review.
+     tester's review. **When a test and the contract or a requirement disagree, never change the contract copy (or
+     the requirement's meaning) to agree with the test**: question the test as above, or, if you believe the contract
+     is wrong, raise a for-planner carry_over (build-row.md step 7). Who decides is the point: the tester or the
+     planner, never the fix round (CRM rerun 5, 14 Dec: a fix round made If-Match optional on a revoke because the
+     acceptance tests omitted it).
 4. Before you end: every row of the list has its `.elixa/rows/<KEY>.json` written in this session, each fix is its own
    commit, and the board says the same. The Stop hook checks every row. Do not run the sprint test yourself: the lead
    runs the next round, which reruns only what failed.
