@@ -303,3 +303,9 @@ document.addEventListener('DOMContentLoaded', () => {
     assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
     res = design()
     assert all(r["pass"] for r in res.values()), {k: r["detail"] for k, r in res.items()}
+
+    # a menu that starts as the rail (a tablet) and opens on the click is the same pattern
+    (proto / "data.js").write_text((proto / "data.js").read_text().replace(
+        "b.onclick =", "document.body.classList.add('mini'); b.onclick ="))
+    res = design()
+    assert res["DESIGN-menu-collapse"]["pass"], res["DESIGN-menu-collapse"]["detail"]
