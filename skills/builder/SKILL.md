@@ -51,9 +51,11 @@ make, so it is fixed in the skills repository for everyone.
    architecture answers for the backend and the frontend (`codeloom_planner_get_architecture`): java-spring (Maven)
    or java-gradle for Java with Spring Boot, python-fastapi-react for Python, dotnet-razor for ASP.NET Core Razor
    Pages, dotnet-blazor for a Blazor Web App (interactive server rendering); when none matches, say so in one **ask**
-   notification and stop. The code folder may not exist yet. Add the planning folder's
-   `codeloom` MCP entry to the code folder yourself (`claude mcp add codeloom --scope local ...` with the same command
-   and arguments, run in the code folder). Read `<planning>/.elixa/planner.json` (elixaProjectId). Check that
+   notification and stop. The code folder may not exist yet. Add the `codeloom` MCP entry of the Elixa that started
+   this run to the code folder yourself: when `ELIXA_MCP_CONFIG` is set, its file's `mcpServers.codeloom`; otherwise
+   the planning folder's own entry (`claude mcp add codeloom --scope local ...` with the same command and arguments,
+   run in the code folder). Never the user-wide fallback: on this laptop it is the shared server (CRM rerun 3,
+   13 Dec: every row session went there and all of SL-01 was parked). Read `<planning>/.elixa/planner.json` (elixaProjectId). Check that
    `codeloom_board_get` answers for that project; if not, the code folder needs the planning folder's `codeloom` MCP
    entry (`claude mcp add codeloom --scope local …`): say so and stop.
 2. Versions: `python3 SKILL_DIR/scripts/stack_check.py --init SKILL_DIR/stacks/<stack>.json <planning>/.elixa/stack.json`

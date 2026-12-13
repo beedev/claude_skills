@@ -5,7 +5,8 @@
 
 collect reads the first requirement input that exists, in this order:
   1. discovery's BRD: inputs/discovery/brd.json (requirements, rules, decisions);
-  2. the planner's stories: docs/requirements/stories.json;
+  2. the planner's stories: docs/requirements/stories.json, or the stories it made from the customer's documents and
+     Excel (docs/analysis/requirements-documents.json, requirements-excel.json, both read together);
   3. a requirements file the person supplied: inputs/requirements.json ([{id, who, need, priority}]).
 It writes .prototype/requirements.json: {source, requirements: [{id, module, title, text, priority, group}],
 rules: [{id, text}], decisions: [{id, title, status, affects}]} and prints a summary. Nothing found: exit 2.
@@ -61,8 +62,25 @@ def from_supplied(p: Path) -> dict:
     return {"source": str(p), "requirements": reqs, "rules": [], "decisions": [], "modules": []}
 
 
+def from_planner(p: Path) -> dict:
+    """The planner's stories made from the customer's documents and from a customer Excel, together: for a project with
+    documents and no discovery these ARE the requirements in effect (CRM, 13 Dec: the stage found none and the hosted
+    prototype was never checked). Both files have the stories shape ({stories: [{id, title, story, acceptance}]})."""
+    out = {"source": [], "requirements": [], "rules": [], "decisions": [], "modules": []}
+    for name in ("requirements-documents.json", "requirements-excel.json"):
+        f = p.parent / name
+        if f.is_file():
+            got = from_stories(f)
+            out["source"].append(str(f))
+            out["requirements"] += got["requirements"]
+    out["source"] = ", ".join(out["source"])
+    return out
+
+
 def collect(root: Path) -> int:
     for rel, fn in (("inputs/discovery/brd.json", from_discovery), ("docs/requirements/stories.json", from_stories),
+                    ("docs/analysis/requirements-documents.json", from_planner),
+                    ("docs/analysis/requirements-excel.json", from_planner),
                     ("inputs/requirements.json", from_supplied)):
         p = root / rel
         if p.is_file():

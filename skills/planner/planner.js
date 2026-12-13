@@ -377,7 +377,9 @@ if (MODE === 'plan') {
     if (!d) return q
     return d.decision === 'decide' && d.citation
       ? { ...q, po: { decision: 'decide', answer: d.answer || '', citation: d.citation } }
-      : { ...q, recommendation: `${d.answer ? 'Product Owner: ' + d.answer + (d.why ? ' (' + d.why + ')' : '') + ' | ' : ''}${q.recommendation || ''}` }
+      : { ...q, recommendation: `${d.answer ? 'Product Owner: ' + d.answer + (d.why ? ' (' + d.why + ')' : '') + ' | ' : ''}${q.recommendation || ''}`,
+          // an escalation travels to Elixa as one, so no default answers it (Elixa ONE-LANE-DESIGN-2026-12-13)
+          ...(d.decision === 'escalate' ? { po: { decision: 'escalate', answer: d.answer || '', why: d.why || '' } } : {}) }
   })
   if (po.size) log(`Product Owner: ${plan.questions.filter(q => q.po).length} of ${plan.questions.length} question(s) decided with a citation; the rest go to the person`)
   const counts = {}

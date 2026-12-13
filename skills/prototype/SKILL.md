@@ -61,10 +61,20 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    say nothing, desktop, marked assumed. Then `requirements.py check`; FAIL: report what it says and stop. Never guess
    requirements.
 3. **Which prototype.** A supplied prototype is the `prototype` input (`codeloom_planner_get_input_locations`, or
-   `.elixa/planner.json` `paths.prototype` holding an index.html). Supplied: it is not made again.
+   `.elixa/planner.json` `paths.prototype`): a folder holding an app (an index.html, at its top or in a part
+   such as `staff/`), or screenshots with a screen map (`screens.json`, a design map), or both, as captured by
+   hand from a site. Supplied: it is not made again.
    `python3 SKILL_DIR/scripts/build.py copy --from <supplied> --out <planning folder>/prototype-updated` and go to
    step 6 with it as PROTO (when Figma is set and newer than the code, first say so in the report: the planner's
    Figma refresh brings it up to date). Not supplied: PROTO = `<planning folder>/prototype-generated`, step 4.
+   **A website address** (the input is `http://` or `https://`, not a folder): it is checked like any supplied one,
+   never taken on sight (Elixa ONE-LANE-DESIGN-2026-12-13; CRM rerun 3 planned on a login page). Walk it per persona
+   with Playwright as far as it opens without signing in (never ask for, read or type a password); PROTO =
+   `<planning folder>/prototype-updated`; save each screen reached as `PROTO/screens/<id>.png` and write `.prototype/screen-map.json`
+   from the walk; then step 6's coverage. When the screens reached leave Must requirements unshown because the site
+   stops at a sign-in, end the run `failed` (step 10) with the coverage, and one `codeloom_notify` kind ask: give
+   the prototype as a folder (or a build with sample data), or let the stage make one. A site that shows its
+   screens goes on to steps 7 to 10 like a folder.
 4. **You design it** (the step that decides the quality). Read the requirements, the people, every look input
    (rule 7 of `_rules.md`, in this order: the standards pack, `inputs/standards/resolved.json` with the DESIGN.md it
    names (an org pack's DESIGN.md is binding; the Elixa default's neutral one keeps the "Design system assumed"

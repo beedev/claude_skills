@@ -236,7 +236,8 @@ only what those decisions ask.
    Elixa lists every file of the input; write `note` for a person, never "ref" or "extraRefs") plus `origin`: "supplied" when it came from
    the request, else "found"; `questions` = the WORKFLOW's returned `questions` as they are (each a decision request
    with question, context, options, recommendation, ifUnanswered, affects, and `po` where the Product Owner decided it
-   with a citation: Elixa binds or recommends it as the Product Owner's JD says); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
+   with a citation (Elixa binds or recommends it as the Product Owner's JD says) or escalated it (`po.decision`
+   "escalate": Elixa never answers it with a default, so the plan waits for the person)); `inputs_fingerprint` = plan.json's `inputsFingerprint`.
 6. If the plan's own review left issues open, call `codeloom_planner_save_issues` with target "planner" and them.
 6a. Upload the architecture decisions document and the decision log (step 0) so they are in Documents with this run:
    `cd <project folder> && python3 SKILL_DIR/scripts/elixa_upload.py outputs --run <planner_run_id> docs/deliverables/architecture-decisions.md`
