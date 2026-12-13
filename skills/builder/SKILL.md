@@ -226,7 +226,13 @@ then what the person chose. `SPRINT` below is the key given.
      as rejected with the note "carried to <next sprint> as <new key>: <the failure>", and approve the sprint with
      by_name "PO agent (full auto)". The builder's own exceptions take the safe side instead of waiting: an amendment
      (a known vulnerability accepted, a stack change, a requirement read differently) is not made, the decided
-     version or requirement is kept and the row is parked with the question; a manual item is parked. Each of these
+     version or requirement is kept and the row is parked with the question; a manual item is parked.
+     **A reversible open question is decided, not parked** (Bharath 2026-12-13): a label, a default value, a layout
+     or ordering choice, a message's wording, an empty state: anything a later row can change without migrating data
+     or breaking a contract. The PO agent picks the answer the requirement and the prototype point to, builds it, and
+     records it in the row's departures and in the report as "decided by the PO agent (reversible): <question> →
+     <answer>, because <evidence>". Never decided this way, always parked: anything about money, security, access
+     or personal data, a schema or data change, a public API contract, or a choice the standards lock. Each of these
      goes in the report notification, and Elixa's assumptions document lists the parked rows. When the end check
      fails on item 9t (test commits nobody accounts for), run `python3 SKILL_DIR/scripts/run_session.py adopt SPRINT`
      (Bharath 2026-12-13: the blind tester judges them from the requirements instead of a person recording each; the
