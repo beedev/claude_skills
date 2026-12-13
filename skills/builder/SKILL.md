@@ -228,10 +228,12 @@ then what the person chose. `SPRINT` below is the key given.
      (a known vulnerability accepted, a stack change, a requirement read differently) is not made, the decided
      version or requirement is kept and the row is parked with the question; a manual item is parked. Each of these
      goes in the report notification, and Elixa's assumptions document lists the parked rows. When the end check
-     fails **only** on checks a person must clear (marked "person": item 9t, test changes recorded by a person), send
-     one **action** notification naming each commit and finish the session: Elixa shows the sprint as waiting for the
-     person, full auto builds the next sprints meanwhile, and starts this one again once the person has recorded the
-     commits (its end check then passes and it is approved). Never record the change yourself. A **blocker** (the
+     fails on item 9t (test commits nobody accounts for), run `python3 SKILL_DIR/scripts/run_session.py adopt SPRINT`
+     (Bharath 2026-12-13: the blind tester judges them from the requirements instead of a person recording each; the
+     no-loosening guard reverts any kept commit that drops an assertion or a test or adds a skip), then the end check
+     again. Only what is still unaccounted (no verdict, or a revert that failed) goes to the person as one **action**
+     notification naming each commit; full auto builds the next sprints meanwhile. Never record a change yourself.
+     The report notification links `.elixa/test-changes.md`: every test change made without a person, for review. A **blocker** (the
      stack does not start; a security or money rule broken), or a process check that fails for any reason other than
      the carried rows, still goes to the person as above: full auto stops there.
      **Screens that differ from the prototype** (Bharath 2026-12-06: "Builder fixes, then carries"): a failing screen

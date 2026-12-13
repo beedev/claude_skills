@@ -322,8 +322,11 @@ def blind_commits(code: Path) -> set:
     looks at every commit that ever changed the tests."""
     out = set()
     for f in (code / ".elixa" / "sprints").glob("*/blind.json"):
-        for s in (load(f, {}) or {}).get("sessions") or []:
+        data = load(f, {}) or {}
+        for s in data.get("sessions") or []:
             out.update(str(c).lower() for c in s.get("commits") or [] if isinstance(c, str))
+        # commits the blind tester adopted in full auto, each passed the no-loosening guard (run_session.py adopt)
+        out.update(str(c).lower() for k in ("adopted", "undone") for c in data.get(k) or [] if isinstance(c, str))
     return out
 
 

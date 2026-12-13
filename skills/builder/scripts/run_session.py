@@ -15,6 +15,13 @@ context small; the board, not a long chat, carries memory from row to row.
     python3 run_session.py review <S-n>             the blind tester reviews the tests the builder questions
                                                     (.elixa/sprints/<S-n>/questioned-tests.md) against the
                                                     requirements, never the code (prompts/blind-review.md)
+    python3 run_session.py adopt <S-n>              full auto: the blind tester keeps or undoes each test commit
+                                                    nobody accounts for (the end check's item 9t), instead of a
+                                                    person recording it (prompts/blind-adopt.md; Bharath 2026-12-13)
+
+After every blind tester session the no-loosening guard (test_guard.py) runs on its commits: a commit that drops an
+assertion or a test, adds a skip or deletes a test file is reverted by this script, and every outcome is appended
+to `.elixa/test-changes.md`, the list a person reviews afterwards instead of gating each change.
 
 `i/n` is the row's place in the sprint (3/5): Elixa's Build tab then shows "Now: building RQ-038 (3 of 5)".
 
@@ -124,6 +131,100 @@ def record_blind(code: Path, sprint: str, head_before: str, started: datetime, l
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(data, indent=2) + "\n")
     return commits
+
+
+GUARD = SKILL / "scripts" / "test_guard.py"
+
+
+def test_log(code: Path, line: str) -> None:
+    """One line in `.elixa/test-changes.md`: every test change made without a person, for their review afterwards."""
+    f = code / ".elixa" / "test-changes.md"
+    if not f.exists():
+        f.write_text("# Test changes made without a person (full auto)\n\nEach was judged by the blind tester against "
+                     "the requirement and passed the no-loosening guard, or was reverted. Review them here.\n\n")
+    with f.open("a") as fh:
+        fh.write(f"- {datetime.now():%Y-%m-%d %H:%M} {line}\n")
+
+
+def loosened(code: Path, commit: str) -> list:
+    p = subprocess.run([sys.executable, str(GUARD), "--code", str(code), "--commit", commit], capture_output=True, text=True)
+    return [l[9:] for l in p.stdout.splitlines() if l.startswith("LOOSENED ")]
+
+
+def account(code: Path, sprint: str, key: str, commits: list) -> None:
+    """Add commits to blind.json's `adopted` (kept after the guard, or a revert this script made) or `undone` (an
+    original whose change was reverted): the end check counts both as accounted for."""
+    if not commits:
+        return
+    b = code / ".elixa" / "sprints" / sprint / "blind.json"
+    data = json.loads(b.read_text()) if b.exists() else {"sprint": sprint, "sessions": []}
+    data.setdefault(key, []).extend(c for c in commits if c not in data[key])
+    b.parent.mkdir(parents=True, exist_ok=True)
+    b.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def revert(code: Path, sprint: str, commit: str) -> bool:
+    r = subprocess.run(["git", "-C", str(code), "revert", "--no-edit", commit], capture_output=True, text=True)
+    if r.returncode != 0:
+        subprocess.run(["git", "-C", str(code), "revert", "--abort"], capture_output=True)
+        return False
+    account(code, sprint, "adopted", [_git(code, "rev-parse", "HEAD")])
+    account(code, sprint, "undone", [commit])
+    return True
+
+
+def guard_session(code: Path, sprint: str, mode: str, made: list) -> None:
+    """Revert any commit of this tester session that weakened the tests; log every commit's outcome."""
+    for c in reversed(made):                         # newest first, so each revert applies cleanly
+        why = loosened(code, c)
+        subject = _git(code, "log", "-1", "--format=%s", c)
+        if why:
+            ok = revert(code, sprint, c)
+            test_log(code, f"{sprint} {mode}: {c[:7]} {subject} LOOSENED the tests ({'; '.join(why)}): "
+                           + ("reverted" if ok else "could NOT be reverted automatically: a person must look"))
+            print(f"{mode} {sprint}: {c[:7]} weakened the tests and was " + ("reverted" if ok else "NOT reverted"))
+        else:
+            test_log(code, f"{sprint} {mode}: {c[:7]} {subject}")
+
+
+def unaccounted_test_commits(code: Path) -> list:
+    """The test commits neither the blind tester's record nor a person's names (the end check's item 9t)."""
+    sys.path.insert(0, str(SKILL / "scripts"))
+    import process_check
+    return [{"commit": l.split()[1], "subject": l.split(" ", 2)[2].split(" changed the acceptance tests")[0]}
+            for l in process_check.test_change_problems(code) if l.startswith("commit ")]
+
+
+def adopt_verdicts(code: Path, sprint: str, unrecorded: list) -> None:
+    """Read the tester's verdicts; a kept commit is recorded as adopted only when the guard passes on it, else it is
+    reverted. An undone commit was reverted by the tester itself (its revert is recorded as its own commit)."""
+    f = code / ".elixa" / "sprints" / sprint / "adopt-verdicts.json"
+    try:
+        verdicts = json.loads(f.read_text())
+    except (OSError, ValueError):
+        verdicts = {}
+    listed = {u["commit"][:7]: u for u in unrecorded}
+    adopted = []
+    for short, u in listed.items():
+        v = next((x for k, x in verdicts.items() if str(k)[:7] == short), None) or {}
+        full = _git(code, "rev-parse", short)
+        if v.get("verdict") == "keep":
+            why = loosened(code, full)
+            if why:
+                ok = revert(code, sprint, full)
+                test_log(code, f"{sprint} adopt: {short} {u['subject']} kept by the tester but LOOSENED the tests "
+                               f"({'; '.join(why)}): " + ("reverted" if ok else "NOT reverted: a person must look"))
+                continue
+            adopted.append(full)
+            test_log(code, f"{sprint} adopt: {short} {u['subject']} kept — {v.get('why', '')}")
+        elif v.get("verdict") == "undo":
+            account(code, sprint, "undone", [full])         # the tester's own revert is recorded as its commit
+            test_log(code, f"{sprint} adopt: {short} {u['subject']} undone by the tester — {v.get('why', '')}")
+        else:
+            test_log(code, f"{sprint} adopt: {short} {u['subject']} has no verdict: still waits for a person")
+    if adopted:
+        account(code, sprint, "adopted", adopted)
+        print(f"adopt {sprint}: {len(adopted)} commit(s) adopted after the guard")
 
 
 def stop_asked(code: Path, note: str) -> bool:
@@ -377,13 +478,13 @@ def main(argv: list) -> int:
     # (Bharath 2026-12-06: "The tester fixes its own", after Study Anchors SL-01 stopped on Ruff findings there)
     # review: the blind tester judges a test the builder says is wrong, from the requirement (Bharath 2026-12-06:
     # "Tester reviews its own", after Study Anchors SL-04 carried two rows on a test helper that edits nothing)
-    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"]) else 3
-    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy", "review") or \
-            len(argv) not in (base, base + (argv[0] not in ("blind", "slice", "tidy", "review"))):
+    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"]) else 3
+    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy", "review", "adopt") or \
+            len(argv) not in (base, base + (argv[0] not in ("blind", "slice", "tidy", "review", "adopt"))):
         print(__doc__)
         return 2
     mode = argv[0]
-    tester = mode in ("blind", "tidy", "review")          # the blind tester's sessions: no code, its commits recorded
+    tester = mode in ("blind", "tidy", "review", "adopt")  # the blind tester's sessions: no code, its commits recorded
     code = Path.cwd()
     rows = slice_rows(code, argv[1]) if mode == "slice" else []
     if mode == "slice" and not rows:
@@ -394,15 +495,24 @@ def main(argv: list) -> int:
         print(f"WARNING {argv[1]}: {warn}")
     if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode == "slice"
                                          else argv[3] if len(argv) > 3 else "")):
-        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review') else argv[1].upper()}: not started; a person asked "
+        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review', 'adopt') else argv[1].upper()}: not started; a person asked "
               "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = (None, argv[1]) if mode in ("blind", "slice", "tidy", "review") else (argv[1].upper(), argv[2])
+    key, sprint = (None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt") else (argv[1].upper(), argv[2])
     if mode == "review" and not (code / ".elixa" / "sprints" / sprint / "questioned-tests.md").is_file():
         print(f"review {sprint}: no .elixa/sprints/{sprint}/questioned-tests.md: write the questioned tests first")
         return 2
+    unrecorded = []
+    if mode == "adopt":
+        unrecorded = unaccounted_test_commits(code)
+        if not unrecorded:
+            print(f"adopt {sprint}: every test commit is accounted for; nothing to adopt")
+            return 0
+        (code / ".elixa" / "sprints" / sprint).mkdir(parents=True, exist_ok=True)
+        (code / ".elixa" / "sprints" / sprint / "unrecorded-tests.json").write_text(json.dumps(unrecorded, indent=1) + "\n")
     prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md", "review": "blind-review.md",
+                                       "adopt": "blind-adopt.md",
                                        "slice": "build-slice.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
@@ -461,6 +571,10 @@ def main(argv: list) -> int:
     if tester:
         made = record_blind(code, sprint, head_before, started_at, log)
         print(f"{mode} {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
+        if mode != "blind":                 # the first writing adds tests; every later change is guarded
+            guard_session(code, sprint, mode, made)
+        if mode == "adopt":
+            adopt_verdicts(code, sprint, unrecorded)
     if mode == "slice":
         left = [r["key"] for r in rows if not _outcome_written(code, r["key"], started_at)]
         print(f"slice {sprint}: {len(rows) - len(left)} of {len(rows)} rows recorded"
