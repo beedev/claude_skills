@@ -25,6 +25,7 @@ tools take this folder and adapt it; the catalog, prompts and scripts are plain 
 | `run.js` | the run, area by area (one step at a time, the lead between steps): author, render, designs, review, fix, solo |
 | `prompts/areas/` | the area authors (`requirements.md`, `foundation.md`, `delivery.md`, `_author.md`), `render.md`, `designs.md`, `review.md`, `fix.md` |
 | `prompts/` | one prompt per stage, plus `_shared.md`, `review.md` (the full review, round 1), `fix-check.md` (rounds 2 and 3), `fix.md`, `review-targets.md` |
+| `reference/` | the text of the rarer commands (refs, kit, slice, report, redo, respond) and the classic run, read only when that command runs |
 | `scripts/` | deterministic steps: `figma_diff.py`, `build_register.py`, `build_start_page.py`, `fingerprint.py` (input fingerprints, used by the planner and the executor), `elixa_upload.py` (every upload), `diagram_check.py`, `overview_check.py` and `overview_deck.py` (the architecture overview's check and its HTML deck), `design_check.py` (the story and feature designs' check; `--brief <story>` prints a story's design beside the accepted decisions that bind it), `office_kit.py` (the deliverable kit: Word, Excel and the architecture deck; `/planner kit`) (they work on the folder given in `PLANNER_ROOT`) |
 
 ## Before anything: the project profile and the connection
@@ -147,10 +148,10 @@ answer is made in Elixa itself; when a reply asks for one, send an action notifi
 **The team comes first** (2026-11-17, Elixa docs/planner/TEAM-AND-PERSONAS-DESIGN.md). Before step 0, call
 `codeloom_planner_get_team` (`project_id`). Write its `markdown` to `docs/planning/team.md` (exactly as sent; never by
 hand). Keep the whole answer as `team`: it goes into the workflow's args in EVERY mode (plan, run, review, report,
-redo) as `team`, and its `not_chosen` decides skips. If `approved` is false and this is not `stage setup`, do not plan:
+redo) as `team`, and its `not_chosen` decides skips. If `approved` is false, this is not `stage setup`, and `whole_plan` is not true, do not plan:
 send a notification (kind action, link `/project/<id>/planner?view=team`, title "Set up the team before planning",
 done_when `{"check": "team_approved"}`),
-say the same in one line, and stop. (Elixa refuses the run anyway.)
+say the same in one line, and stop. (Elixa refuses the run anyway.) **`whole_plan` true** (full auto: nobody stops between the stages; Elixa LEAN-REMAINDER-DESIGN-2026-12-13 P1): plan everything in this one session, with no stage. It reads the scope and drafts the users as part of the requirements area, Elixa approves the setup in place once they exist, and the run's one review, one fix and one Codex round cover the whole plan.
 
 Options (all optional, from the person's words): `stage setup`, `stage requirements` or `stage foundation` (design 17.3: then
 `select.deliverables` = `catalog.stages[stage]` and `select.stage` = the stage; without a stage everything is planned, the complete-feature way),
@@ -371,19 +372,7 @@ then approve the team: planning starts after that."
    The `results` that step 4 talks about are what these steps returned: each made id with its summary, whether it
    was redone, and its area's review (converged, open issues).
 
-   **The classic run** (only for a plan with the Figma intake): run `SKILL_DIR/planner.js` with `mode: "run"`, the
-   same args as plan, `approvedBy` = the approver, `answers` and
-   `documentFixes` (step 2), and `catalogReviews` = the
-   catalog's review target of every deliverable, from `python3 -c "import json;print(json.dumps({d['id']: d.get('review') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
-   (a target the plan loader's copy drops is filled from it; run 2026-11-16-6 of v2 lost one and skipped a review), and
-   `catalogPhases` = each deliverable's phase, from `python3 -c "import json;print(json.dumps({d['id']: d.get('phase') for d in json.load(open('SKILL_DIR/catalog.json'))['deliverables']}))"`
-   (documents are saved to Elixa in one batch per phase, when the phase's last deliverable is done; without it, in one
-   batch at the end). Rounds 2 and 3 of every review loop are a short fix check of the issues the fixer was given;
-   pass `fullRecheck: true` only when the person asks for a full review in every round. If this run stopped
-   part-way before (status still `running`, or `failed`/`stopped` by a limit), pass `alreadyDone` = the ids of the
-   deliverables whose `state` in `codeloom_planner_get_run` is `done`: they are kept, not made again. Also pass
-   `alreadyDoneInfo` = `{<id>: {converged, rounds, open_issues}}` from the same deliverables, so a kept deliverable
-   keeps its review result (an unconverged review must not disappear from the run's report).
+   **The classic run** (only for a plan with the Figma intake): read `SKILL_DIR/reference/classic-run.md` and follow it.
 4. When it returns:
    - `stopped: "stale"` → `codeloom_planner_event` (`_run`, `stale`, payload `{detail}`) and tell the person to plan again;
    - otherwise `codeloom_planner_finish` with status `stopped` if it stopped, `failed` if any deliverable failed,
@@ -417,86 +406,23 @@ then approve the team: planning starts after that."
 
 ## /planner refs
 
-Only the board references step of `/planner run`, on its own: after a run that skipped it, or when rows lack their
-references (Elixa's full auto starts it when that is the only gap before a build). It reports itself like every
-command: `elixa_run.py start planner "/planner refs"` first and `elixa_run.py finish done "<rows given refs>"` (or
-`failed` with why) last.
-1. Read `<planning>/.elixa/planner.json` (elixaProjectId) and the newest run key under `<runs>`.
-2. One agent with `SKILL_DIR/prompts/board-refs.md` (fill {PROJECT_ID} and {RUN_KEY}).
-3. One **report** notification (`source_ref` the run key): rows given refs, rows still without a design (by key, with why).
+Read `SKILL_DIR/reference/refs.md` and follow it (moved out of this file so other commands do not load it).
 
 ## /planner kit
 
-The deliverable kit: Office copies of the planning documents for customers (Markdown and JSON stay the source that
-Elixa, the builder and the planner read; the copies are made fresh each time and never edited, a customer's change
-comes back as feedback and changes the source).
-1. **The architecture deck outline** is the foundation deliverable `architecture-deck` (prompts/architecture-deck.md),
-   made and reviewed once the architecture is approved; the kit only draws it. When
-   `docs/deliverables/architecture-deck.json` is missing, the kit says so on its error output and makes no deck: say
-   it in the report (plan the deliverable at the next run), never write the outline here.
-2. **Brand.** `.elixa/kit.json` (product, client, vendor, brand colours, a PNG logo, confidentiality line); ask the
-   person once when it is missing, else the script uses neutral defaults.
-3. **Make it:** `cd <project> && python3 SKILL_DIR/scripts/office_kit.py` → `docs/kit/<date>/` (word/, excel/,
-   `<Product>-Architecture.pptx`, data-model/, README.md) and `docs/kit/<Product>-Deliverable-Kit-<date>.zip`.
-4. **Check it:** `officecli validate` passes for every .docx, .xlsx and .pptx; look at the deck with
-   `officecli view <deck> screenshot --page 1-10 --grid 2` (a stale view is officecli's cache: `officecli close <file>`
-   first) and fix the outline, not the file, when a slide is wrong.
-5. Commit with the run (`git add docs .elixa/kit.json`), and tell the person where the zip is.
+Read `SKILL_DIR/reference/kit.md` and follow it (moved out of this file so other commands do not load it).
 
 ## /planner slice <SL-id>
 
-The slice plan of a sprint backlog people sent from Elixa's Board (stage 2b; gate 1). One sprint backlog = one slice.
-1. `codeloom_planner_get_decisions` (`project_id`, `slice_key`). Its sprint backlog must be `sent` (else say who must
-   send it, where, and stop). `codeloom_planner_get_architecture` → `.elixa/architecture.json`.
-2. Run key: as for plan (`YYYY-MM-DD[-n]`, a folder that does not exist yet under `<runs>`).
-3. One agent with `SKILL_DIR/prompts/slice-plan.md` ({{SLICE}}, {{RUN_KEY}}, {{ROOT}}, {{PROMPTS}}, {{MAX_ROUNDS}}=3) and the
-   decisions JSON. It writes the slice section, the decided acceptance cases and the contract changes, with its review loop.
-4. Commit: `git add docs && git commit -m "Planner slice <SL-id> (<run key>): slice plan"`. Never push.
-5. `codeloom_planner_submit_slice_plan` (`project_id`, `slice_key`, `plan_md` = the slice section verbatim, `run_key`),
-   then `codeloom_planner_mark_applied` with the `event_ids` of the changes written for these requirements.
-6. Tell the person: the plan waits at gate 1 in Elixa (Planner → Build, the slice); the builder starts only after it is
-   accepted, and it is accepted only when every test case of the slice is decided (Test cases view).
+Read `SKILL_DIR/reference/slice.md` and follow it (moved out of this file so other commands do not load it).
 
 ## /planner report <role>
 
-One role report, made on demand (2026-11-16: reports are optional and "created on demand"). `<role>` is ba, designer,
-architect or data-modeler. Started from Elixa ("Make the … report" in Documents), where the click is the approval;
-from a terminal, a person must approve its one-line plan in Elixa as usual.
-1. Step 0 of `/planner plan` (the architecture questionnaire and the decision log).
-2. Run key as for plan. Copy the newest run's `inputs.json` into the new run folder (a report reads the documents in
-   effect; it takes no new inputs), and write `request.json` with that run's `inputs`, `select.deliverables` =
-   `["report-<role>"]`, `want` = the same, and `onDemandReport` = `"<role>"`.
-3. Register it: `elixa_upload.py start-run --run-key <run key> --request <run folder>/request.json`.
-4. Write `plan.json` yourself (CONTRACT section 4): one deliverable, `report-<role>`, decision produce, `after` [],
-   its catalog `review`, reason "made on demand by <person>"; nothing else. Save it with `codeloom_planner_save_plan`
-   (`summary` "The <role> report, made on demand", the one deliverable, the copied inputs). Then
-   `codeloom_planner_get_run`: Elixa approves it itself only when it was started by the click in Elixa. If its status
-   is not `approved`, tell the person where to approve it and stop.
-5. Run the workflow with `mode: "run"`, as `/planner run` step 3, `approvedBy` = the approver.
-6. Finish as `/planner run` step 4 (finish, commit with `git commit -m "Planner report <role> (<run key>)"`), and a
-   notification (kind report): the report is ready, with its link in Documents.
-The report goes to `docs/reports/<role>/`, one stable folder per role: asking again replaces it, git keeps the earlier
-ones, and its first line says the date and which runs made the documents it read.
+Read `SKILL_DIR/reference/report.md` and follow it (moved out of this file so other commands do not load it).
 
 ## /planner redo <feedback id>
 
-Regenerate one document with a person's feedback (the feedback space in Elixa, 2026-11-17). Started from Elixa, where
-the click on Regenerate is the approval.
-1. The team, as for plan (its JDs go into the args). `codeloom_planner_get_feedback` (`feedback_id`): the document
-   (`deliverable_id`, its `title`), the planner `steps` that make it, and the `text`.
-2. Step 0 of `/planner plan`. Run key as for plan. Copy the newest run's `inputs.json` into the new run folder, and
-   write `request.json` with that run's `inputs`, `select.deliverables` = the steps, `want` = the same,
-   `redo` = `{<each step>: <the feedback text>}` and `onDemandRedo` = `<feedback id>`.
-3. Register it (`elixa_upload.py start-run …`), then write `plan.json` yourself: each step that was made before (its
-   outputs exist), decision produce, `after` = the other steps of the document it follows in catalog order, its
-   catalog `review`, reason "redo: <the feedback text>"; a step that was never made (its input is not in this project)
-   is skip with that reason. Save it with `codeloom_planner_save_plan`.
-   `codeloom_planner_get_run`: if its status is not `approved` (it was not started by the click), tell the person where
-   to approve it and stop.
-4. Run the workflow with `mode: "run"` as `/planner run` step 3 (with `team`). Its owner wears its JD and makes it again
-   with the feedback; its reviewer checks the feedback was met (the redo issue).
-5. Finish as `/planner run` step 4, commit with `git commit -m "Planner redo <document> (<run key>)"`, and a
-   notification (kind report): the document was regenerated with the feedback, with its link in Documents.
+Read `SKILL_DIR/reference/redo.md` and follow it (moved out of this file so other commands do not load it).
 
 ## /planner prefill [documents]
 
@@ -507,17 +433,7 @@ accepts each one on the Architecture page ("Prefill from documents" there starts
 
 ## /planner respond <notification id>
 
-Started by Elixa when a person replies to a planner notification from a browser on this machine. Read it with
-`codeloom_get_responses` (`project_id`, `notification_id`): the notification you sent (title, body, choices) and the
-person's reply. Do what the reply asks, within the planner:
-- a planner command ("plan the foundation", "run it", "prefill", "review the register") → do that command's steps as
-  written above, with the options the reply gives (for example `stage foundation`);
-- an answer to a question you asked → record it where it belongs (request.notes of the next plan, `.elixa/planner/notes.md`
-  when it is a standing decision the person says applies to every run) and carry on with what waited for it;
-- unclear, or outside the planner → a kind ask notification that says what you understood and asks the one thing
-  missing. Never guess.
-Then `codeloom_mark_responses_applied` (`by_ref`: the run key, or `respond-<date>`), and a kind report notification of
-what you did. The rule in "Talking to people" holds: Elixa's own controls are never replaced by a reply.
+Read `SKILL_DIR/reference/respond.md` and follow it (moved out of this file so other commands do not load it).
 
 ## /planner status
 
