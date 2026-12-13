@@ -354,14 +354,25 @@ if (MODE === 'review') {
   const results = await parallel(targets.map(t => () => reviewLoop(t, 'Execute')))
   // a review may rebuild register.json (trace, analysis:*); Elixa builds the board from the register it last
   // received, so send it when it changed (Elixa tasks/todo.md 5e item 5). Unchanged: the script says so, sends nothing.
-  let register = null
+  let register = null, outputs = null
   if (PRID) {
     const r = await runCommands([`${UPLOAD} register --if-changed --run ${PRID} docs/requirements/register.json`],
       'register', 'Execute')
     register = r ? (r.ok ? r.answer : 'FAILED: ' + r.answer) : 'agent failed'
     log(`Register after the review: ${register}`)
+    // the documents the review fixed go to Elixa too (CRM rerun 5, 14 Dec): the builder reads them from Elixa
+    // (story packs: PlannerOutput), never from disk, so a fix that stays on disk never reaches the build.
+    // `deliverables`: the plan's deliverables whose review target was reviewed; a "deliverable:<id>" target names its own.
+    const ids = [...new Set([].concat(A.deliverables || [],
+      targets.filter(t => /^deliverable:/.test(t)).map(t => t.slice('deliverable:'.length))))].filter(Boolean)
+    if (ids.length) {
+      const o = await runCommands([`${UPLOAD} outputs --run ${PRID} --deliverables ${ids.join(',')} --catalog --run-key ${RUN}`],
+        'elixa:outputs:review', 'Execute')
+      outputs = o ? (o.ok ? o.answer : 'FAILED: ' + o.answer) : 'agent failed'
+      log(`Documents after the review (${ids.join(', ')}): ${outputs}`)
+    } else log('No deliverable named for the reviewed target(s): nothing uploaded besides the register')
   }
-  return { mode: 'review', results, register }
+  return { mode: 'review', results, register, outputs }
 }
 
 // ---------- plan: inventory, decide, review the plan, and stop ----------

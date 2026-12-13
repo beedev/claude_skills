@@ -453,3 +453,7 @@ will show as "needs you". Never guess a run id from local files: Elixa's list is
 
 Re-run one review loop on the current files: the workflow with `mode: "review"`, `only: [<target>]`, `team` (the
 team, as for plan), and the latest run's key and id. Targets are the section names in `prompts/review-targets.md`.
+Pass `deliverables`: the ids of the latest run plan's deliverables whose `review` is the target (a
+`deliverable:<id>` target names its own). The workflow uploads them to Elixa after the loop, because the builder
+reads the documents from Elixa, never from disk (CRM rerun 5, 14 Dec: a fix on disk only would never reach the
+build).
