@@ -33,8 +33,11 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    until they pass.
    The customer's standards bind (`{PLANNING}/inputs/standards/`: resolved.json, the pack's DESIGN.md and its example
    screen): use their components, never a hand-made equivalent. Before committing run
-   `python3 {SKILL_DIR}/scripts/standards_gate.py --code . --planning {PLANNING}` and fix every BREACH in your files:
-   the row cannot end with one (the Stop hook runs the same gate).
+   `python3 {SKILL_DIR}/scripts/standards_gate.py --code . --planning {PLANNING}` and fix every BREACH: it judges
+   the whole code, which started clean, so every breach is this session's to fix (the Stop hook runs the same gate,
+   whatever the row's status). **A standards breach is never a departure.** When a breach cannot be fixed inside
+   this row (the pack needs something project-wide, or two rules conflict), undo what made it and park the row with
+   that question; the scripted PO does not decide the customer's standards.
 5. Commit: `git add` the files you changed, `git commit -m "{KEY}: <title>"`.
 6. Write `.elixa/rows/{KEY}.json` = {"key", "status", "evidence": [{"kind", "ref", "note"}], "quickCheck":
    {"command", "exit"}, "commit", "reason", "asBuilt"} and send the same to `codeloom_board_update` (status,

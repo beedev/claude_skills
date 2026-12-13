@@ -109,10 +109,28 @@ then what the person chose. `SPRINT` below is the key given.
    departures from the design), which the Stop hook requires. **Questions up front:** every row not ready (an open blocking question), every row with no refs,
    anything unclear: one **ask** notification with all of them. Those rows are parked
    (`codeloom_board_update` status parked, the question as note); the others go ahead. Nothing waits for an answer.
-1. **Sprint zero** (the project's first sprint; no platform layer yet). Build the walking skeleton and the platform
+1. **Sprint zero** (the project's first sprint; no platform layer yet). **The customer's standards first** (when
+   `<planning>/inputs/standards/checks/run.py` exists; CRM rerun 5, 14 Dec: sprint zero laid the foundation off the
+   HFN pack and 13 rows were built on it). Read `resolved.json`, each layer's `constraints.md`, `architecture.md`
+   and `DESIGN.md` and the example screen in its `assets/` before generating anything. Where they conflict, **the
+   pack wins over the stack file and over the prototype**: its versions, coverage floor, images, package root,
+   folder layout, file and migration naming, configuration and environment names, sign-in library and component
+   library are the project's, the stack file's defaults only fill what the pack does not say. Install the pack's
+   component library from its `assets/` (a `file:` dependency copied inside the build context, so the Docker build
+   finds it) and build every screen from its components and tokens, the example screen as the model. The prototype
+   is the reference for layout, content and flow only: **never copy the prototype's files or CSS into the app**.
+   A pack dependency that does not work with the chosen versions is a parked question, never swapped for another.
+   Env files with secrets (`.env.approved`, `.env.test`) are never committed: write `scripts/make-env` that creates
+   them from `.env.example` with random values when missing, list them in `.gitignore`, and have `deploy` and
+   `sprintTest.start` run it first. Sprint zero cannot end until `python3 SKILL_DIR/scripts/standards_gate.py
+   --code . --planning <planning folder>` passes on the whole code (`process_check end` runs it too, every sprint).
+   Then judge each rule the gate lists for a person (REVIEW) against the foundation once: built to it, or why it
+   does not apply yet, in `.elixa/sprints/SPRINT/standards-review.md`.
+   Build the walking skeleton and the platform
    layer before any feature: generate the starter from the chosen versions (e.g. Spring Initializr, `npm create`),
    never from memory; tables from `schema.sql`; API types and stubs generated from the OpenAPI files; the frontend
-   shell from the prototype's code; one screen that calls one API that writes one table, end to end; the stack up
+   shell (with a standards pack: from the pack's kit and example screen; without one: from the prototype's code);
+   one screen that calls one API that writes one table, end to end; the stack up
    and staying up. **The cross-cutting layers** (sign-in and grants, errors, logging, configuration, cache, HTTP
    client, AI gateway, audit, whatever else the architecture lists): the list is the planner's, `layers` in
    `<planning>/architecture-generated/architecture.json`, each needed or not needed with why. (A supplied
@@ -411,7 +429,7 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    scan` and wait, then `quality_check.py report report-only` (as `/builder check quality report-only`): no upgrade,
    no secret moved.
 5b. **The customer's standards, report only:** `python3 SKILL_DIR/scripts/standards_gate.py --code . --planning
-   <planning folder> --all --json .elixa/sprints/<SPRINT>/standards-final.json` (no pack: skip and say so). Every
+   <planning folder> --report --json .elixa/sprints/<SPRINT>/standards-final.json` (no pack: skip and say so). Every
    breach with its rule, file and line; every check ERROR; the rules judged by a person, listed as REVIEW.
 6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then the six
    sections in this order: Full-test bugs still open, Code compared with the plan, Code against the requirements and

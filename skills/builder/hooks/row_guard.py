@@ -15,6 +15,9 @@ code departed from the design and why (an empty list when it did not). One entry
 run_session.py read from the sprint's board.json), every file and test file must exist in the code folder, and the
 row's evidence carries an item of kind "as-built". A failed or parked row needs no note: nothing was finished.
 
+The customer's standards (14 Dec): when the planning folder has a standards pack and the session changed the code,
+`scripts/standards_gate.py` must pass on the whole code (any breach or crashed check blocks the end).
+
 Started by run_session.py through `claude -p --settings`. When the hook already blocked once (stop_hook_active) it
 lets the session end, so it can never loop, and records that the row ended without its outcome.
 """
@@ -99,23 +102,28 @@ def row_problem(code: Path, key: str, started: float, criteria, slice_mode: bool
     return "" if r.get("reason") else f"{key}: a {st} row needs a reason"
 
 
-def _status(code: Path, key: str) -> str:
-    try:
-        return json.loads((code / ".elixa" / "rows" / f"{key}.json").read_text()).get("status") or ""
-    except (OSError, ValueError):
-        return ""
+def changed_code(code: Path, base) -> bool:
+    """Did this session change the code (a commit since `base`, or uncommitted work)?"""
+    import subprocess
+    def git(*a):
+        p = subprocess.run(["git", "-C", str(code), *a], capture_output=True, text=True)
+        return p.stdout.strip() if p.returncode == 0 else ""
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        return True
+    return bool(base) and git("rev-parse", "HEAD") != git("rev-parse", base)
 
 
 def standards_breach(code: Path, planning: str, base) -> str:
-    """The standards gate's breaches in the files this session changed, or "" (no pack, or clean)."""
+    """The standards gate's breaches anywhere in the code, or "" (no pack, or clean). Since 14 Dec the gate judges the
+    whole code: the project starts clean (sprint zero), so any breach was made by this session."""
     import subprocess
     gate = Path(__file__).resolve().parent.parent / "scripts" / "standards_gate.py"
-    cmd = [sys.executable, str(gate), "--code", str(code), "--planning", planning] + (["--base", base] if base else [])
+    cmd = [sys.executable, str(gate), "--code", str(code), "--planning", planning]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     if p.returncode != 1:
         return ""
-    lines = [l[7:] for l in p.stdout.splitlines() if l.startswith("BREACH ")]
-    return ("the customer's standards are breached in files this row changed; fix each (the pack's rules: "
+    lines = [l[7:] for l in p.stdout.splitlines() if l.startswith(("BREACH ", "CHECK ERROR "))]
+    return ("the customer's standards are breached in the code; fix each (the pack's rules: "
             f"{planning}/inputs/standards/resolved.json), then end again: " + "; ".join(lines[:15])
             + (f" (+{len(lines) - 15} more)" if len(lines) > 15 else ""))
 
@@ -130,12 +138,13 @@ def main() -> None:
     slice_mode = state.get("mode") == "slice"
     problems = {k: row_problem(code, k, state["started"], counts.get(k), slice_mode) for k in keys}
     problems = {k: p for k, p in problems.items() if p}
-    # the standards gate (13 Dec): a done row may not leave a breach of the customer's pack in a file it changed
-    done = [k for k in keys if k not in problems and _status(code, k) == "done"]
-    if done and state.get("planning"):
+    # the standards gate (13 Dec; whole code since 14 Dec): a session that changed the code, whatever its rows'
+    # status (a failed row and a fix session commit too: CRM rerun 5's DR-002), may not leave a breach of the
+    # customer's pack anywhere. A breach the row cannot fix is a parked question, never a departure.
+    if state.get("planning") and changed_code(code, state.get("base")):
         breach = standards_breach(code, state["planning"], state.get("base"))
         if breach:
-            problems[done[0]] = breach
+            problems[keys[0]] = problems.get(keys[0], "") + ("; " if keys[0] in problems else "") + breach
     if not problems:
         sys.exit(0)
     if hook.get("stop_hook_active"):

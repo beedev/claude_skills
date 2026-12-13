@@ -481,6 +481,22 @@ def deploy_problems(code: Path, profile: dict, sprint: str, phase: str) -> list:
     return []
 
 
+def standards_problems(code: Path, planning: Path) -> list:
+    """The standards gate on the whole code (CRM rerun 5, 14 Dec: sprint zero ended off the pack and no sprint check
+    noticed). The backstop behind the row sessions' Stop hook: it also catches a failed row, a fix session and a hand
+    edit. No pack in the planning folder: nothing to check."""
+    if not (planning / "inputs" / "standards" / "checks" / "run.py").exists():
+        return []
+    p = subprocess.run([sys.executable, str(HERE / "standards_gate.py"), "--code", str(code), "--planning",
+                        str(planning)], capture_output=True, text=True, timeout=1800)
+    if p.returncode == 0:
+        return []
+    lines = [l for l in p.stdout.splitlines() if l.startswith(("BREACH ", "CHECK ERROR "))]
+    if not lines:
+        return [f"the standards gate could not run: {(p.stdout + p.stderr)[-300:]}"]
+    return lines[:40] + ([f"... and {len(lines) - 40} more"] if len(lines) > 40 else [])
+
+
 def main(argv: list) -> int:
     if len(argv) != 2 or argv[0] not in ("start", "end"):
         print(__doc__)
@@ -542,6 +558,7 @@ def main(argv: list) -> int:
     check("deploy", "the approved version runs" if phase == "start" else "the approved version can be started",
           deploy_problems(code, profile, sprint, phase))
     if phase == "end":
+        check("std", "the customer's standards hold in the whole code", standards_problems(code, planning))
         done_rows = None            # the board's done rows, for deferred standards (read only when one is deferred)
         if (profile.get("quality") or {}).get("deferred_to") or any(
                 b.get("deferred_to") for b in profile.get("layers") or [] if isinstance(b, dict)):
