@@ -256,3 +256,50 @@ window.EVERYWHERE = ["ORD-04", "ORD-05", "ORD-06"]; window.LAYOUT_REQS = ["ORD-0
     cov = run(S / "coverage.py", "--root", root, "--proto", proto, "--label", "bad")
     rows = {r["id"]: r for r in json.loads((proto / "coverage.json").read_text())["rows"]}
     assert cov.returncode == 1 and rows["ORD-04"]["status"] == "FAILING" and rows["ORD-05"]["status"] == "FAILING", cov.stdout
+
+
+def test_design_page_patterns_are_checked_when_the_design_tags_them(tmp_path):
+    """LMS (13 Dec): the Figma design system's screens showed KPI cards, charts and a menu that collapses; the
+    prototype took the colours and missed the patterns, and no check said so. A design input that tags its patterns
+    gets one DESIGN check each: missing ones fail with the role, present ones pass; a design with no tag adds none."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+
+    def design():
+        run(S / "assertions.py", proto)
+        return {t["id"]: t for t in json.loads((proto / "results" / "assertions.json").read_text())["tests"]
+                if t["id"].startswith("DESIGN-")}
+
+    assert design() == {}                                   # no design input: nothing more is checked
+    (root / "inputs" / "design-system").mkdir(parents=True)
+    (root / "inputs" / "design-system" / "DESIGN.md").write_text(
+        "# Design\n\n- **Dashboard** with KPI cards and a bar chart. [check: kpi, chart]\n"
+        "- **Side menu** that collapses to icons. [check: menu-collapse]\n")
+    res = design()
+    assert set(res) == {"DESIGN-kpi", "DESIGN-chart", "DESIGN-menu-collapse"}
+    assert not any(r["pass"] for r in res.values())
+    assert "clerk: the home page has 0 KPI cards" in res["DESIGN-kpi"]["detail"]
+    assert "no menu toggle" in res["DESIGN-menu-collapse"]["detail"]
+
+    # the patterns built: a home with three KPI cards and a drawn chart, a toggle that really shrinks the menu
+    (proto / "screens" / "dash.js").write_text("""P.screen({id: 'dash', title: 'Home', route: '/dash', home: true,
+  roles: ['clerk', 'manager'], reqs: ['ORD-01'], nav: {group: 'Work', label: 'Home'}, render() {
+  const k = (l, v) => `<div data-pattern="kpi"><span>${l}</span><b>${v}</b></div>`;
+  return '<h1>Home</h1>' + k('Open', 2) + k('Closed', 5) + k('Late', 1) +
+    '<div data-pattern="chart"><svg width="90" height="40"><rect x="0" y="10" width="20" height="30"/>' +
+    '<rect x="30" y="5" width="20" height="35"/><rect x="60" y="0" width="20" height="40"/></svg></div>'; }});
+""")
+    (proto / "data.js").write_text((proto / "data.js").read_text() + """
+document.addEventListener('DOMContentLoaded', () => {
+  const st = document.createElement('style'); st.textContent = '#nav{width:240px;flex:none} body.mini #nav{width:72px;overflow:hidden}';
+  document.head.appendChild(st);
+  const b = document.createElement('button'); b.setAttribute('data-pattern', 'menu-toggle'); b.textContent = 'Menu';
+  b.onclick = () => document.body.classList.toggle('mini'); (document.querySelector('header') || document.body).prepend(b); });
+""")
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+    res = design()
+    assert all(r["pass"] for r in res.values()), {k: r["detail"] for k, r in res.items()}

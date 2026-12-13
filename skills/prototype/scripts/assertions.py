@@ -15,7 +15,9 @@ Added automatically: PHONE (for each persona that uses a phone, at 390 px: no em
 44 px, lists as rows not underlined links; it proves window.LAYOUT_REQS too), LAYOUT (no sideways scroll on any screen, for each role in each device it uses; it proves the
 ids in window.LAYOUT_REQS), MENU (each role's designed menu fits its device and its people; it proves
 window.MENU_REQS), and one
-"never shown" test per entry of window.NEVER_SHOW in data.js ([{id, words, roles, req, why}]: a requirement that holds
+DESIGN-<check> per
+pattern the design asks for with a `[check: …]` tag (scripts/design.py: a collapsing icon menu, KPI cards, charts,
+list pages with a details panel, the sign-in scene), and one "never shown" test per entry of window.NEVER_SHOW in data.js ([{id, words, roles, req, why}]: a requirement that holds
 on every screen, such as "tenant users never see the vendor's name"): every screen and the browser title, for each of
 those roles, must not contain the words. It maps its requirement "full" as a rule.
 Writes <prototype folder>/results/assertions.json (with --only: assertions-part.json, so a partial run never
@@ -309,6 +311,10 @@ def main():
                                         "nothing that belongs in the header; program names explained; every entry opens",
                             "maps": {r: "full" for r in men_reqs}, "pass": not mp, "detail": "; ".join(mp[:20])})
             print(f"{'PASS' if not mp else 'FAIL'} MENU" + (f": {'; '.join(mp[:5])}" if mp else ""))
+            from design import design_results
+            for r in design_results(page, base, folder):
+                results.append(r)
+                print(f"{'PASS' if r['pass'] else 'FAIL'} {r['id']}" + (f": {r['detail']}" if r["detail"] else ""))
         browser.close()
     srv.shutdown()
     passed = sum(r["pass"] for r in results)

@@ -67,6 +67,12 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    `python3 SKILL_DIR/scripts/build.py copy --from <supplied> --out <planning folder>/prototype-updated` and go to
    step 6 with it as PROTO (when Figma is set and newer than the code, first say so in the report: the planner's
    Figma refresh brings it up to date). Not supplied: PROTO = `<planning folder>/prototype-generated`, step 4.
+   **Made before** (`prototype-generated/` has `.prototype/manifest.json`): it is updated, never made again - its
+   screens, flows and logged decisions are the person's reviewed work. Copy it aside first
+   (`prototype-generated-<date>/`), then in step 4 only bring `PROTO/DESIGN.md`, `tokens.css`, `app.css` and the
+   frame up to date with the inputs that changed (`finish.py stale` names them: a new design system or its page
+   patterns, new requirements), keep data.js and plan.json, skip step 5, and go on from step 6 with the mode `updated`.
+   The fix pass carries the changes into the screens.
    **A website address** (the input is `http://` or `https://`, not a folder): it is checked like any supplied one,
    never taken on sight (Elixa ONE-LANE-DESIGN-2026-12-13; CRM rerun 3 planned on a login page). Walk it per persona
    with Playwright as far as it opens without signing in (never ask for, read or type a password); PROTO =
@@ -124,18 +130,18 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    PROTO, groups}})`. The builders build their groups in parallel, on Sonnet.
 6. **Check, before:** run, one per call: `build.py index --root <root> --out PROTO`, `merge_tests.py PROTO`,
    `crawl.py PROTO --role <id>` once per role, as parallel background commands (the one whole-prototype crawl;
-   each role in its own device), `assertions.py PROTO` (LAYOUT, PHONE, MENU, NEVER_SHOW), `coverage.py --root <root> --proto PROTO --label before`. For a supplied
+   each role in its own device), `assertions.py PROTO` (LAYOUT, PHONE, MENU, NEVER_SHOW, and DESIGN for each page pattern the design tags), `coverage.py --root <root> --proto PROTO --label before`. For a supplied
    prototype not built on the kit, crawl and tests do not apply (say so in the report); write
    `.prototype/screen-map.json` (`[{id, title, route, roles, reqs}]`, from walking it) for the coverage.
 7. **Walk:** `Workflow({scriptPath, args: {step: "walk", root, skillDir, proto: PROTO, roles: <people.json>}})`. Each
    walker uses its persona's device. While they walk, fix what is yours: a failing MENU is your data.js; fix it now.
 8. **Update, with no confirmation.** Build the work per group from the results: `missing` (coverage MISSING ids, by
-   module), `remove` (screens without a requirement, and ids no requirement has), `layout` (LAYOUT's and PHONE's screens, by
+   module), `remove` (screens without a requirement, and ids no requirement has), `layout` (LAYOUT's, PHONE's and DESIGN's screens, by
    group, with each PHONE reason), `dead` (crawl), `failing` (tests), `findings` (walks: blocker and major). Then `Workflow({scriptPath, args: {step: "fix", root, skillDir, proto:
    PROTO, work: [{group, work}]}})`. One pass, no loop.
 9. **Check, after:** step 6 again with `--label after`; then `finish.py log --root <root> --proto PROTO` and
-   `build.py bundle --out PROTO`. A Must still FAILING or MISSING after the fix pass: fix it yourself, check once
-   more, and if it still fails the run ends `failed` with what fails (step 10): a prototype that breaks a Must is not
+   `build.py bundle --out PROTO`. A Must still FAILING or MISSING after the fix pass, or a DESIGN check still failing (the supplied design's
+   page patterns are as binding as its colours): fix it yourself, check once more, and if it still fails the run ends `failed` with what fails (step 10): a prototype that breaks a Must is not
    handed over as done. Other gaps stay in COVERAGE.md and the report, with the reason.
 10. **Finish:** `finish.py manifest --root <root> --proto PROTO --mode made|updated [--supplied <path>]`, then
     `elixa_run.py finish done "<coverage after line>"` (or `failed "<the Musts that fail>"`). When linked to Elixa,

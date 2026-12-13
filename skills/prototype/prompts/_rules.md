@@ -19,7 +19,15 @@ for the customer's people: their words, short, never ours.
 6. **Content is real in shape.** Names, dates, numbers and texts as long, varied and imperfect as the real thing,
    from the requirements' own examples where they give them. Totals add up everywhere.
 7. **The look is binding when supplied.** A DESIGN.md (the standards pack's first, `inputs/standards/`, then the
-   design-system input) is used token by token, with the pack's components and its example screen as the model; what it does not define is marked ASSUMED in the prototype's DESIGN.md. Figma, when present, sets the
+   design-system input) is used token by token, with the pack's components and its example screen as the model; what it does not define is marked ASSUMED in the prototype's DESIGN.md.
+   **Its page patterns are binding too** (a "Page patterns" section, and the screen images beside it, e.g.
+   `inputs/design-system/screens/`: look at them). They set how a page LOOKS and is laid out (the menu and its
+   collapse, the top bar, dashboards with KPI cards and charts, list pages with a details panel, the sign-in page);
+   they never change WHICH screens exist, their content or their flow: those stay ours, from the requirements.
+   Mark each pattern where you use it, so DESIGN (scripts/design.py) can prove it: `data-pattern="menu-toggle"` on
+   the control that collapses the menu, `"search"` around the top bar's search, `"kpi"` on each KPI card, `"chart"`
+   on each chart (drawn as inline SVG), `"list"` on a list page's table wrapper, `"details"` on the panel a row
+   opens, `"signin-scene"` on the sign-in page's drawn background. Every top-level menu item has an icon. Figma, when present, sets the
    layout and look of the screens it has. Discovery's design.md is not a look: it gives the flows, the customer's old
    screens and their change wishes. With none of these, the look is ours, plain, and labelled "no design system
    supplied".
