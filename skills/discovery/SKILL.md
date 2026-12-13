@@ -26,7 +26,7 @@ completeness check).
 | `discovery.js` | the workflow, three entry points: `digest`, `write` (readers, then writers and design notes), `review`. Start it only by `scriptPath` |
 | `prompts/` | `_rules.md` (every agent reads it), `digest.md`, `reader.md`, `writer.md`, `design.md`, `review.md` (area by area), `walk.md` (the customer's situations followed across areas) |
 | `scripts/sources.py` | `scan` (the inventory), `show` (read sections), `progress` (what a stopped run wrote) |
-| `scripts/assemble.py` | brd.md, technical-requirements.md, brd.json, brd.xlsx, the completeness check, the reference and authority checks (a requirement resting only on our own material must be A) and the manifest |
+| `scripts/assemble.py` | brd.md, technical-requirements.md, brd.json, `<project>_BRD.xlsx` (Elixa's project name; brd.xlsx when not linked), the completeness check, the reference and authority checks (a requirement resting only on our own material must be A) and the manifest |
 | `scripts/workbook.py` | brd.xlsx, the customer's review copy: Overview, Summary, Modules, Requirements, Technical requirements, Business rules, Decisions, Settled conflicts, Open questions, Question disposition; clean text in every cell, Status and comment columns with drop-downs |
 
 **Commands.** Run every script as `python3 <full path> ...`, one command per call: no `cd`, no `&&`, no variable in

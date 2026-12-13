@@ -18,6 +18,7 @@ and .discovery/reverse-check.json: every text section that no evidence note cite
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import re
 import sys
@@ -268,8 +269,16 @@ def assemble(root: Path) -> str:
     except ImportError:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from workbook import build as _build_workbook
+    # the customer's copy is named after the project, as the planner names the register (<project>_Requirements_
+    # Register.xlsx): Elixa's project name, from .elixa/planner.json (Bharath, 13 Dec: "it stores as brd.xls")
+    xlsx_name = workbook_name(root)
+    for old in out.glob("*BRD.xlsx"):
+        if old.name != xlsx_name:
+            old.unlink()
+    if xlsx_name != "brd.xlsx" and (out / "brd.xlsx").exists():
+        (out / "brd.xlsx").unlink()
     xlsx_note = _build_workbook(
-        brd, out / "brd.xlsx", title=m.group(1) if m else "Business requirements", front=front_text,
+        brd, out / xlsx_name, title=m.group(1) if m else "Business requirements", front=front_text,
         technical_groups=[g["id"] for g in groups if g.get("technical")],
         group_titles={g["id"]: g.get("title", g["id"]) for g in groups},
         written_from=(re.sub(r"\s+", " ", w.group(1)) if w else
@@ -308,7 +317,7 @@ def assemble(root: Path) -> str:
            "outputs": [{"file": f"inputs/discovery/{fn}", "input_type": t, "title": title}
                        for fn, t, title in OUTPUTS if (out / fn).exists()],
            "reference_problems": problems,
-           "extras": [f"inputs/discovery/{fn}" for fn in ("brd.xlsx", "brd.json", "sources.md") if (out / fn).exists()]}
+           "extras": [f"inputs/discovery/{fn}" for fn in (xlsx_name, "brd.json", "sources.md") if (out / fn).exists()]}
     (out / "manifest.json").write_text(json.dumps(man, indent=1))
     c = counts
     return (f"OK {c['groups']} groups, {c['modules']} modules, {c['requirements']} requirements, {c['rules']} rules, "
@@ -322,6 +331,19 @@ def _value(v: Any) -> Any:
     if isinstance(v, list):
         return ", ".join(x if isinstance(x, str) else json.dumps(x) for x in v)
     return json.dumps(v) if isinstance(v, dict) else v
+
+
+def workbook_name(root: Path) -> str:
+    """<Elixa project name>_BRD.xlsx; brd.xlsx when the folder is not linked to an Elixa project."""
+    name = os.environ.get("PLANNER_PROJECT_NAME") or ""
+    pj = root / ".elixa" / "planner.json"
+    if not name and pj.is_file():
+        try:
+            name = json.loads(pj.read_text()).get("projectName") or ""
+        except ValueError:
+            name = ""
+    name = re.sub(r'[\\/:*?"<>|]+', "-", name).strip(" .-")
+    return f"{name}_BRD.xlsx" if name else "brd.xlsx"
 
 
 def main() -> int:

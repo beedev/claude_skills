@@ -157,6 +157,15 @@ def test_assemble_builds_the_brd_from_the_lead_and_the_writers(tmp_path):
     rc = json.loads((work / "reverse-check.json").read_text())
     assert rc["used"] == len(cited) and all(s.startswith(excel["id"]) for s in rc["unmapped"])
 
+    # linked to an Elixa project: the customer's workbook carries the project's name, the old one is gone, and the
+    # manifest (what Elixa's Discovery tab lists) names the new file (Bharath, 13 Dec: "it stores as brd.xls")
+    (root / ".elixa").mkdir(exist_ok=True)
+    (root / ".elixa" / "planner.json").write_text(json.dumps({"projectName": "LMS Discovery"}))
+    r = subprocess.run([sys.executable, str(ASSEMBLE), "--root", str(root)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (out / "LMS Discovery_BRD.xlsx").exists() and not (out / "brd.xlsx").exists()
+    assert "inputs/discovery/LMS Discovery_BRD.xlsx" in json.loads((out / "manifest.json").read_text())["extras"]
+
 
 def test_the_registers_are_the_one_copy_of_every_decision_and_question(tmp_path):
     """What Codex found in the LMS run (2026-12-12): an area document kept its own stale conflict section, a module
