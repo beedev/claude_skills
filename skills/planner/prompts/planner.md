@@ -30,7 +30,11 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      - kind `use-cases` (a spreadsheet of the client's use cases) is the customer Excel: record input customer-excel
        as supplied from it (several: the first as ref, the rest in extraRefs);
      - kinds `requirements`, `design`, `nfr`, `other` are the requirement documents (input requirement-documents);
-     - kind `design-system` is the design system (input design-system).
+     - kind `design-system` is the design system (input design-system), unless Elixa gives the design system (below).
+     **The design system Elixa gives** (request.inputs.designSystem, its `given` entry with origin `standards`): the
+     standards pack's DESIGN.md, decided by Elixa, is THE design-system input: record it supplied (origin
+     `standards`), never missing and never replaced by a scope document. Its `binding` false means the Elixa
+     default's neutral look: say "Design system assumed" where a design uses it.
      A kind no scope document has is NOT missing and blocks nothing: every deliverable that exists only to process it
      is **skip**, reason "no <kind> among the customer's scope documents" (excel-stories and requirements-validation
      without use cases). Nothing asks the person for it. Record reference-documents as an input (supplied) so stages
@@ -56,6 +60,13 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
      by the prototype stage"; what reads them reads the stage's folder (`profile_paths.prototype`), its `COVERAGE.md`
      and `prototype-decisions.md`. When `prototype_stage.stale` is true, say so in the plan's notes (it was made from
      older requirements) and plan nothing for it: the stage is rerun from Elixa, not here.
+     The prototype stage is the prototype's ONLY producer (Elixa docs/elixa/DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13.md):
+     prototype-generate is retired, and when Elixa's inputs have no prototype yet, the stage makes it after the
+     requirements stage. So, without `prototype_stage`: prototype-stories and req-coverage are **skip**, reason "the
+     prototype stage checks the prototype against the requirements"; a deliverable that needs the prototype and is
+     selected is **blocked** (unless the prototype is off in Setup, below), `missing` = ["prototype"], reason "waits for the prototype stage (Setup › Prototype in
+     Elixa)". Whether the project has a prototype, and who makes it, is decided in Elixa (Documents and the Setup
+     prototype dial): never ask the person about it, and never write it into the scope as a decision.
    - **The Setup dials** (profile `sprints`, written by Elixa at each launch: Setup, "Sprints and testing").
      - `prototype` false: prototype-generate, prototype-refresh and demo-script are **skip**, reason "prototype off in
        Setup"; nothing waits for them (a deliverable that reads the prototype says "no prototype" where it would use it).

@@ -645,7 +645,8 @@
     "BA",
     "Client"
    ],
-   "default": true,
+   "default": false,
+   "retired": "2026-12-13 (Elixa docs/elixa/DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13.md): one producer per role; Elixa's prototype stage (/prototype run) makes or checks the prototype and puts it into Documents, where the planner reads it",
    "phase": "design",
    "shortTitle": "Persona prototype",
    "reads": [
@@ -1273,7 +1274,7 @@
  ],
  "note_elixa": "Elixa is the publishing surface (docs/planner/DECISIONS.md in the Elixa repo): register and pack are deterministic steps whose results are uploaded over MCP, not agent stages.",
  "stages": {
-  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run. 2026-12-05 (the BA flow, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md): stage 1 also makes the process flows (one per Feature of the FRD); the foundation makes the test strategy after the risks. 2026-12-08 (lean build, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): fifteen deliverables are no longer made by default (each says where its content went in `retired`); the register, the traceability, the delivery plan and the demo script are generated without a review loop.",
+  "_note": "Design 17.3: stage 1 makes the requirements from the customer's documents; stage 2a the foundation, within the architecture questionnaire. A plan without a stage makes everything (the complete-feature way). Each sprint backlog's plan (stage 2b) is `/planner slice SL-nn`, not a stage of the catalog. 2026-11-16: stage 1 also makes the stories from requirement documents, the NFR baseline (the assumed non-functional criteria are requirements to confirm) and, when there is no prototype, the generated prototype the customer reviews. 2026-11-16 (later): the foundation starts with data-model-generate when there is no data model; the deliverables that need the model wait until a person approves it in Elixa. Then (same day): the foundation starts with architecture-generate when there is no architecture document; data-model-generate reads it; the deliverables that need either wait until a person approves them. 2026-11-17 (team design): stage `setup` makes the scope (Product Owner) and the users' personas (BA); a person approves them with the team on the Team page, and only then can any other plan start. 2026-12-02 (the simple-rag run): the foundation also makes the delivery plan (after risks, before the feature designs, which read it); before, it was in no stage, so a project planned stage by stage never got slices and the builder had nothing to run. 2026-12-05 (the BA flow, Elixa docs/elixa/BA-FLOW-DESIGN-2026-12-05.md): stage 1 also makes the process flows (one per Feature of the FRD); the foundation makes the test strategy after the risks. 2026-12-08 (lean build, Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.3): fifteen deliverables are no longer made by default (each says where its content went in `retired`); the register, the traceability, the delivery plan and the demo script are generated without a review loop. 2026-12-13 (Elixa docs/elixa/DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13.md): the generated prototype is no longer made in stage 1; Elixa's prototype stage is its only producer.",
   "requirements": [
    "excel-stories",
    "requirements-intake",
@@ -1282,7 +1283,6 @@
    "prototype-stories",
    "req-coverage",
    "nfr-baseline",
-   "prototype-generate",
    "traceability-register",
    "register"
   ],

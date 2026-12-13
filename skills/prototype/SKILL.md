@@ -82,7 +82,11 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    the prototype as a folder (or a build with sample data), or let the stage make one. A site that shows its
    screens goes on to steps 7 to 10 like a folder.
 4. **You design it** (the step that decides the quality). Read the requirements, the people, every look input
-   (rule 7 of `_rules.md`, in this order: the standards pack, `inputs/standards/resolved.json` with the DESIGN.md it
+   (first the `design-system` entry of Elixa's Documents, `codeloom_planner_get_input_locations` → `given`, type
+   `design-system`: Elixa decides it once, the pack's DESIGN.md with origin `standards`, `binding` false meaning the
+   Elixa default's neutral one, which keeps the "Design system assumed" banner; Elixa
+   docs/elixa/DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13.md. Without Elixa, or with no such entry,
+   rule 7 of `_rules.md`, in this order: the standards pack, `inputs/standards/resolved.json` with the DESIGN.md it
    names (an org pack's DESIGN.md is binding; the Elixa default's neutral one keeps the "Design system assumed"
    banner); then the design-system DESIGN.md (the `design-system` input location, else
    `inputs/design-system/DESIGN.md`); Figma through its MCP tools; discovery's

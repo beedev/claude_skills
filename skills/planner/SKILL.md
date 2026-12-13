@@ -191,6 +191,10 @@ only what those decisions ask.
    what it covers and how it is checked) and the pack's `design_md` before any design work, and follow its rule. The
    architecture answers marked "from standards" are locked; going against any rule is a recorded exception in the
    decision log (`codeloom_propose_decision`, naming the rule), never a silent deviation.
+   **The design system** is the `design-system` entry Elixa gives (`request_inputs.designSystem`, origin `standards`:
+   the pack's DESIGN.md, `binding` false for the Elixa default's neutral one). Use it as given; never decide by
+   judgement whether the pack's DESIGN.md counts (Elixa docs/elixa/DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13.md). The
+   prototype is the prototype stage's, never this skill's: prototype-generate is retired.
    When `prototype_generated` is true (a person approved the generated prototype on the Clickable prototype card),
    set `request.inputs.prototypeGenerated` = true; `profile_paths.prototype` is then `prototype-generated/`.
    When `architecture_generated` is true (the generated solution architecture approved on the Architecture card), set
