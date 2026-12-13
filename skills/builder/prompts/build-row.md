@@ -35,7 +35,10 @@ Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLA
    screen): use their components, never a hand-made equivalent. Before committing run
    `python3 {SKILL_DIR}/scripts/standards_gate.py --code . --planning {PLANNING}` and fix every BREACH: it judges
    the whole code, which started clean, so every breach is this session's to fix (the Stop hook runs the same gate,
-   whatever the row's status). **A standards breach is never a departure.** When a breach cannot be fixed inside
+   whatever the row's status). **When a rule names the replacement ("use HFNDynamicForm"), only that replacement fixes
+   the breach: removing, renaming or wrapping the flagged element without it is the same breach** (CRM rerun 5,
+   14 Dec: a `<form>` turned into a `<div>` passed the check and broke the rule). **A standards breach is never a
+   departure.** When a breach cannot be fixed inside
    this row (the pack needs something project-wide, or two rules conflict), undo what made it and park the row with
    that question; the scripted PO does not decide the customer's standards.
 5. Commit: `git add` the files you changed, `git commit -m "{KEY}: <title>"`.
