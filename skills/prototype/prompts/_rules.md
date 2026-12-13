@@ -18,8 +18,8 @@ for the customer's people: their words, short, never ours.
    nothing behind it is a defect the crawler counts. No "coming soon".
 6. **Content is real in shape.** Names, dates, numbers and texts as long, varied and imperfect as the real thing,
    from the requirements' own examples where they give them. Totals add up everywhere.
-7. **The look is binding when supplied.** A DESIGN.md (the design-system input or the standards pack) is used token
-   by token; what it does not define is marked ASSUMED in the prototype's DESIGN.md. Figma, when present, sets the
+7. **The look is binding when supplied.** A DESIGN.md (the standards pack's first, `inputs/standards/`, then the
+   design-system input) is used token by token, with the pack's components and its example screen as the model; what it does not define is marked ASSUMED in the prototype's DESIGN.md. Figma, when present, sets the
    layout and look of the screens it has. Discovery's design.md is not a look: it gives the flows, the customer's old
    screens and their change wishes. With none of these, the look is ours, plain, and labelled "no design system
    supplied".

@@ -186,6 +186,10 @@ only what those decisions ask.
    `discovery` for what /discovery made from the customer's material). A location that does not
    exist is reported as missing with a note naming it ("given in Elixa: docs/nfr.xlsx, not found"); never replace it
    silently with something else.
+   **`standards`** (the customer's pack, or the Elixa default when `none`): read `standards.resolved` (each rule says
+   what it covers and how it is checked) and the pack's `design_md` before any design work, and follow its rule. The
+   architecture answers marked "from standards" are locked; going against any rule is a recorded exception in the
+   decision log (`codeloom_propose_decision`, naming the rule), never a silent deviation.
    When `prototype_generated` is true (a person approved the generated prototype on the Clickable prototype card),
    set `request.inputs.prototypeGenerated` = true; `profile_paths.prototype` is then `prototype-generated/`.
    When `architecture_generated` is true (the generated solution architecture approved on the Architecture card), set

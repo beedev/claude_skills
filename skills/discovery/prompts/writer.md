@@ -22,6 +22,9 @@ Write `{{ROOT}}/inputs/discovery/groups/{{FILE}}`:
 - **Priority follows what is settled.** M only when a customer or decided source settles the whole requirement. If any
   part is still open (undefined, assumed, proposed only by us), split it: the settled outcome keeps its priority, the
   open part is its own row, D (waits on a decision) or A (our proposal to confirm).
+- **The standards bind.** When the planning folder has `inputs/standards/resolved.json` (the customer's pack), a
+  requirement that goes against one of its rules (a different sign-in, a component the design system does not have,
+  a tool the pack does not allow) becomes a D row with a decision that names the rule; never silently rewritten.
 - End the document with the line `<!-- register -->` and nothing after it. Do not write your own conflicts or
   questions section and do not number questions: they go in the JSON below, the lead puts them in the one register,
   and the assembly script prints this area's decisions and questions where the marker is (copies written by hand went
