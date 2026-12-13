@@ -99,6 +99,27 @@ def row_problem(code: Path, key: str, started: float, criteria, slice_mode: bool
     return "" if r.get("reason") else f"{key}: a {st} row needs a reason"
 
 
+def _status(code: Path, key: str) -> str:
+    try:
+        return json.loads((code / ".elixa" / "rows" / f"{key}.json").read_text()).get("status") or ""
+    except (OSError, ValueError):
+        return ""
+
+
+def standards_breach(code: Path, planning: str, base) -> str:
+    """The standards gate's breaches in the files this session changed, or "" (no pack, or clean)."""
+    import subprocess
+    gate = Path(__file__).resolve().parent.parent / "scripts" / "standards_gate.py"
+    cmd = [sys.executable, str(gate), "--code", str(code), "--planning", planning] + (["--base", base] if base else [])
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    if p.returncode != 1:
+        return ""
+    lines = [l[7:] for l in p.stdout.splitlines() if l.startswith("BREACH ")]
+    return ("the customer's standards are breached in files this row changed; fix each (the pack's rules: "
+            f"{planning}/inputs/standards/resolved.json), then end again: " + "; ".join(lines[:15])
+            + (f" (+{len(lines) - 15} more)" if len(lines) > 15 else ""))
+
+
 def main() -> None:
     hook = json.load(sys.stdin)
     code = Path(hook.get("cwd") or ".")
@@ -109,6 +130,12 @@ def main() -> None:
     slice_mode = state.get("mode") == "slice"
     problems = {k: row_problem(code, k, state["started"], counts.get(k), slice_mode) for k in keys}
     problems = {k: p for k, p in problems.items() if p}
+    # the standards gate (13 Dec): a done row may not leave a breach of the customer's pack in a file it changed
+    done = [k for k in keys if k not in problems and _status(code, k) == "done"]
+    if done and state.get("planning"):
+        breach = standards_breach(code, state["planning"], state.get("base"))
+        if breach:
+            problems[done[0]] = breach
     if not problems:
         sys.exit(0)
     if hook.get("stop_hook_active"):

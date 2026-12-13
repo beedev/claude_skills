@@ -394,9 +394,12 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
 5. **Vulnerabilities and coverage, report only:** `quality_check.py start slice` and wait, `quality_check.py start
    scan` and wait, then `quality_check.py report report-only` (as `/builder check quality report-only`): no upgrade,
    no secret moved.
-6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then the five
+5b. **The customer's standards, report only:** `python3 SKILL_DIR/scripts/standards_gate.py --code . --planning
+   <planning folder> --all --json .elixa/sprints/<SPRINT>/standards-final.json` (no pack: skip and say so). Every
+   breach with its rule, file and line; every check ERROR; the rules judged by a person, listed as REVIEW.
+6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then the six
    sections in this order: Full-test bugs still open, Code compared with the plan, Code against the requirements and
-   gaps, Vulnerabilities, Code coverage. Each finding: what, where (file and line), why it matters, what fixing it
+   gaps, Standards, Vulnerabilities, Code coverage. Each finding: what, where (file and line), why it matters, what fixing it
    would take. Then how it was done. Commit only the report (and `docs/quality-report.md`).
 7. **Send the record:** `.elixa/sprints/SPRINT/final-N.json` (N counts the project's end reviews): {kind "final",
    sprint, at, ok (every section ok), summary (one sentence), report "docs/final-report.md", sections: {tests,

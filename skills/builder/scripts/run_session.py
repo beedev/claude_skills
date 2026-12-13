@@ -426,11 +426,15 @@ def main(argv: list) -> int:
         settings["permissions"] = {"deny": protected_denies(code)}
         state = code / ".elixa" / "row.json"
         started = datetime.now().timestamp()
+        # the commit the row starts from and the planning folder: the Stop hook runs the standards gate on what the
+        # row changed since then (standards design section 4.3 rule 4)
+        base = subprocess.run(["git", "-C", str(code), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        gate = {"base": base or None, "planning": profile.get("planningRoot", "")}
         if mode == "slice":
             # every row of the slice, with its criteria count, so the Stop hook asks for each row's outcome
             state.write_text(json.dumps({"keys": [r["key"] for r in rows], "sprint": sprint, "mode": mode,
                                          "criteria": {r["key"]: len(r.get("criteria") or []) for r in rows},
-                                         "started": started}) + "\n")
+                                         "started": started, **gate}) + "\n")
         else:
             # the row's criteria count, from the sprint's saved board, so the Stop hook can ask for one as-built entry
             # per criterion (5c item 18); unknown (no board.json) leaves the count out and the hook asks for one
@@ -440,7 +444,7 @@ def main(argv: list) -> int:
             except (OSError, ValueError):
                 criteria = None
             state.write_text(json.dumps({"key": key, "sprint": sprint, "mode": mode, "criteria": criteria,
-                                         "started": started}) + "\n")
+                                         "started": started, **gate}) + "\n")
         settings["hooks"] = {"Stop": [{"hooks": [{"type": "command",
                                                   "command": f"python3 {SKILL / 'hooks' / 'row_guard.py'}"}]}]}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
