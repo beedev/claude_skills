@@ -149,7 +149,7 @@
     }
    ]
   },
-  "wire": "plugins jacoco (reports.xml.required = true), pmd (ignoreFailures = false) and com.github.spotbugs",
+  "wire": "plugins jacoco (reports.xml.required = true) with jacocoTestCoverageVerification (a minimum line coverage, the project's floor) wired into check, pmd (ignoreFailures = false) and com.github.spotbugs",
   "lanes": []
  }
 }

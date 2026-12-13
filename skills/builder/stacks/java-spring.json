@@ -142,6 +142,6 @@
     }
    ]
   },
-  "wire": "JaCoCo plugin bound to verify (xml report); PMD and SpotBugs plugins with failOnViolation; a multi-module build uses jacoco report-aggregate so there is one report"
+  "wire": "JaCoCo plugin with prepare-agent, report (xml) and a `check` execution bound to verify with a minimum line coverage (the project's coverage floor: a report alone is not a gate); PMD and SpotBugs plugins each with a `check` execution and failOnViolation; a multi-module build uses jacoco report-aggregate so there is one report"
  }
 }
