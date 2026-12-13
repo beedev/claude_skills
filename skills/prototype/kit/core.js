@@ -54,7 +54,19 @@
     const d = P.device(), b = document.body;
     b.dataset.device = d;
     b.dataset.framed = d !== 'desktop' && window.innerWidth >= DEV[d].w + 80 ? '1' : '0';
+    b.dataset.side = P.sideMenu() ? '1' : '0';
+    // the rail is remembered; with no choice yet a tablet starts folded (its content needs the width), a desktop open
+    const rs = localStorage.getItem(KEY + ':rail');
+    b.dataset.rail = P.sideMenu() && P.frame().collapse && (rs === '1' || (rs === null && d === 'tablet')) ? '1' : '0';
   }
+
+  // ---------- the frame's options (window.FRAME in data.js; all optional, a design's page patterns turn them on) ----------
+  // FRAME = { side: ['desktop', 'tablet'] (the devices that get the side menu; default desktop only, the others get
+  //           the bottom tab bar), collapse: true (a control in the top bar folds the side menu to an icon rail; the
+  //           choice is remembered) }. A role's own `search: {placeholder, screen}` puts a search field in the top bar;
+  // submitting it opens that screen with ?q=<words> (the screen reads query.q).
+  P.frame = () => window.FRAME || {};
+  P.sideMenu = () => (P.frame().side || ['desktop']).includes(P.device());
 
   // ---------- the connection switch (only when the requirements make offline work normal) ----------
   // window.CONNECTIONS = [{id, label, note}] in data.js; the first is the default. Screens read P.connection().
@@ -131,6 +143,8 @@
     filter: 'M3 5h18l-7 8v6l-4 2v-8z',
     settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
     menu: 'M4 6h16M4 12h16M4 18h16',
+    dock: 'M4 4h16v16H4zM9 4v16M13 9l-2 3 2 3',
+    logout: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     chevron: 'M9 6l6 6-6 6',
     back: 'M15 6l-6 6 6 6',
@@ -177,17 +191,56 @@
   P.menu = () => P.role().menu || null;
   P.menuScreens = (e) => (e.to ? [e.to] : (e.items || []).map((i) => itemOf(i).screen));
   function currentId() { return current && current.s ? current.s.id : ''; }
+  // the side menu: the brand at the top; each top entry an icon and a label; a group folds out under a chevron (open
+  // when it holds this page or the person opened it), its items at level 2. Folded to a rail, only the icons show,
+  // each with its label as a tooltip, and the area holding this page stays lit.
+  const openKey = () => KEY + ':open:' + P.role().id;
+  // {group number: true (opened) | false (closed)}: the person's own choice; with none, a group is open when it holds
+  // this page. A click always flips what the person sees (LMS walk, 13 Dec: a lit group would not close).
+  const opened = () => { try { const v = JSON.parse(sessionStorage.getItem(openKey()) || '{}'); return Array.isArray(v) ? {} : v; } catch (e) { return {}; } };
   function sideMenu(menu) {
-    const here = currentId();
-    return menu.map((e) => e.to
-      ? `<div class="nav-group"><a href="${hrefOf(e.to)}" class="${here === e.to ? 'on' : ''}">${e.icon ? `<span class="ico">${P.menuIcon(e.icon)}</span>` : ''}${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</a></div>`
-      : `<div class="nav-group"><div class="nav-title">${P.esc(e.label)}</div>${(e.items || []).map(itemOf).map((it) =>
-          `<a href="${hrefOf(it.screen)}" class="${here === it.screen ? 'on' : ''}">${P.esc(labelOf(it))}${it.sub ? `<small>${P.esc(it.sub)}</small>` : ''}</a>`).join('')}</div>`).join('');
+    const here = currentId(), open = opened();
+    const brand = `<div class="nav-brand"><span class="mark" aria-hidden="true">${P.esc((P.brand() || '?').trim().charAt(0))}</span><span class="lbl">${P.esc(P.brand())}</span></div>`;
+    return brand + menu.map((e, n) => {
+      const ico = `<span class="ico">${P.menuIcon(e.icon)}</span>`;
+      if (e.to) return `<div class="nav-group"><a href="${hrefOf(e.to)}" data-level="1" title="${P.esc(e.label)}" class="${here === e.to ? 'on' : ''}">${ico}<span class="lbl">${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</span></a></div>`;
+      const items = (e.items || []).map(itemOf), lit = items.some((it) => it.screen === here);
+      const isOpen = n in open ? open[n] : lit;
+      return `<div class="nav-group fold${isOpen ? ' open' : ''}${lit ? ' lit' : ''}"><button type="button" class="nav-head" data-act="__fold" data-n="${n}" aria-expanded="${isOpen}" title="${P.esc(e.label)}">${ico}<span class="lbl">${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</span><span class="chev">${P.icon('chevron')}</span></button>` +
+        `<div class="nav-sub" data-level="2">${items.map((it) =>
+          `<a href="${hrefOf(it.screen)}" class="${here === it.screen ? 'on' : ''}">${P.esc(labelOf(it))}${it.sub ? `<small>${P.esc(it.sub)}</small>` : ''}</a>`).join('')}</div></div>`;
+    }).join('');
+  }
+  function fold(n) {
+    const o = opened(), menu = P.menu() || [], e = menu[n] || {};
+    const lit = (e.items || []).map(itemOf).some((it) => it.screen === currentId());
+    const shown = n in o ? o[n] : lit;
+    if (document.body.dataset.rail === '1') { localStorage.setItem(KEY + ':rail', '0'); o[n] = true; }   // from the rail: open it
+    else o[n] = !shown;
+    sessionStorage.setItem(openKey(), JSON.stringify(o));
+    render();
+  }
+
+  function rail() { localStorage.setItem(KEY + ':rail', document.body.dataset.rail === '1' ? '0' : '1'); render(); }
+  // the top bar: the fold control first (only where the side menu shows and FRAME.collapse is on), the brand (shown
+  // only where there is no side menu: the side menu carries it), then the role's search
+  function topBar() {
+    const bar = document.querySelector('.bar'); if (!bar) return;
+    let lead = bar.querySelector('.bar-lead');
+    if (!lead) { lead = document.createElement('span'); lead.className = 'bar-lead'; bar.insertBefore(lead, bar.firstChild); }
+    const r = document.body.dataset.rail === '1';
+    lead.innerHTML = P.sideMenu() && P.frame().collapse && P.menu() ? `<button type="button" class="menu-toggle" data-act="__rail" data-pattern="menu-toggle" aria-label="${r ? 'Expand the menu' : 'Collapse the menu'}" title="${r ? 'Expand the menu' : 'Collapse the menu'}">${P.icon('dock')}</button>` : '';
+    let sr = bar.querySelector('.bar-search');
+    const s = P.role().search;
+    if (!sr) { sr = document.createElement('span'); sr.className = 'bar-search'; const b = bar.querySelector('.brand'); bar.insertBefore(sr, b ? b.nextSibling : null); }
+    const q = (current && current.query && current.query.q) || '';
+    const keep = sr.querySelector('input') === document.activeElement;
+    if (!keep) sr.innerHTML = P.sideMenu() && s && s.screen && byId(s.screen) ? `<form class="top-search" data-pattern="search" data-kit-search role="search"><span class="ico">${P.icon('search')}</span><input type="search" name="q" value="${P.esc(q)}" placeholder="${P.esc(s.placeholder || 'Search')}" aria-label="${P.esc(s.placeholder || 'Search')}"></form>` : '';
   }
   const isList = (e) => e.list === true || /^more$/i.test(e.label || '');
   // on phone and tablet, a screen inside a grouped tab (not "More") shows its sister screens as sub-tabs at the top
   function subtabs() {
-    const menu = P.menu(); if (!menu || P.device() === 'desktop') return '';
+    const menu = P.menu(); if (!menu || P.sideMenu()) return '';
     const here = currentId();
     const e = menu[litIndex(menu)];
     if (!e || e.to || isList(e)) return '';
@@ -227,7 +280,10 @@
   }
   function banners(s) {
     const open = s.decisions.map(P.decision).filter((d) => d && d.status !== 'settled' && d.status !== 'decided');
-    return open.map((d) => `<div class="banner proposed" data-decision="${P.esc(d.id)}"><b>Proposed – not approved.</b> This screen depends on ${P.esc(d.id)}: ${P.esc(d.title)}. It shows our proposal until the customer decides.</div>`).join('');
+    if (open.length < 2) return open.map((d) => `<div class="banner proposed" data-decision="${P.esc(d.id)}"><b>Proposed – not approved.</b> This screen depends on ${P.esc(d.id)}: ${P.esc(d.title)}. It shows our proposal until the customer decides.</div>`).join('');
+    // several open decisions fold into one banner, so the screen itself stays in the first view (LMS walk, 13 Dec)
+    return `<details class="banner proposed" data-decision="${P.esc(open.map((d) => d.id).join(' '))}"><summary><b>Proposed – not approved.</b> This screen depends on ${open.length} open decisions; it shows our proposal until the customer decides.</summary><ul>${open.map((d) =>
+      `<li data-decision="${P.esc(d.id)}">${P.esc(d.id)}: ${P.esc(d.title)}</li>`).join('')}</ul></details>`;
   }
   function footer(s) {
     if (!s.reqs.length) return '';
@@ -269,6 +325,7 @@
     }
     document.getElementById('nav').innerHTML = menu ? sideMenu(menu) : nav();
     if (tb && menu) tb.innerHTML = tabs(menu);
+    topBar();
     main.innerHTML = `<section data-screen="${P.esc(s.title)}" data-screen-id="${P.esc(s.id)}">${subtabs()}${banners(s)}${body}${footer(s)}</section>`;
     document.title = s.title + ' · ' + P.brand();
     if (s.after) try { s.after(params, query); } catch (e) { console.error(e); }
@@ -278,6 +335,8 @@
 
   // ---------- one event handler for every control ----------
   document.addEventListener('click', (ev) => {
+    // tablet: a menu entry tapped in the open drawer folds it away (the page then has its full width)
+    if (ev.target.closest('#nav a') && P.device() === 'tablet' && P.sideMenu() && document.body.dataset.rail !== '1') localStorage.setItem(KEY + ':rail', '1');
     const tab = ev.target.closest('#tabs a[data-tab]');
     if (tab) {   // remember the tapped tab; the same address does not re-render by itself
       sessionStorage.setItem('proto-tab', tab.dataset.tab);
@@ -289,7 +348,7 @@
     ev.preventDefault();
     const act = el.getAttribute('data-act');
     const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => document.body.classList.toggle('show-reqs'),
-      __device: () => P.setDevice(el.dataset.device), __proto: () => document.querySelector('.proto-bar').classList.toggle('open') };
+      __device: () => P.setDevice(el.dataset.device), __fold: () => fold(+el.dataset.n), __rail: () => rail(), __proto: () => document.querySelector('.proto-bar').classList.toggle('open') };
     const fn = kit[act] || (current && current.s.actions && current.s.actions[act]);
     if (!fn) { console.warn('dead control: ' + act); el.setAttribute('data-dead', '1'); return; }
     P.acted++;
@@ -297,6 +356,10 @@
     if (r !== false && !kit[act]) render();
   });
   document.addEventListener('submit', (ev) => {
+    const ks = ev.target.closest('form[data-kit-search]');
+    if (ks) { ev.preventDefault(); const s = byId((P.role().search || {}).screen); if (!s) return; P.acted++;
+      const q = (new FormData(ks).get('q') || '').toString().trim(); ks.querySelector('input').blur();
+      P.go('#' + s.route.replace(/:\w+/g, '1') + (q ? '?q=' + encodeURIComponent(q) : '')); return; }
     const f = ev.target.closest('form[data-form]');
     if (!f) return;
     ev.preventDefault();

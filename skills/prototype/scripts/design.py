@@ -66,6 +66,7 @@ def probe(page, base, check):
                     bad.append(f"{r}: menu items without an icon: {', '.join(miss[:5])}")
             elif check == "menu-collapse":
                 t = page.query_selector('[data-pattern="menu-toggle"]')
+                page.wait_for_timeout(400)  # the menu's 300 ms width animation, as after each click below
                 w0 = page.evaluate("(document.querySelector('#nav') || {}).offsetWidth || 0")
                 if not t:
                     bad.append(f"{r}: no menu toggle (data-pattern=\"menu-toggle\")")
@@ -78,7 +79,10 @@ def probe(page, base, check):
                     t.click()
                     page.wait_for_timeout(400)
                 w2 = page.evaluate("(document.querySelector('#nav') || {}).offsetWidth || 0")
-                if not (w0 >= 180 and w1 <= 96 and w2 >= 180):
+                # the choice is remembered (P1), so a page may open folded (a tablet) or open (a desktop): from either
+                # state the control must switch between a full menu and a rail, and back
+                full, rail = (w0, w1) if w0 >= w1 else (w1, w0)
+                if not (full >= 180 and rail <= 96 and abs(w2 - w0) <= 4):
                     bad.append(f"{r}: the menu does not collapse to an icon rail and back (widths {w0}, {w1}, {w2})")
             elif check == "top-search":
                 if not page.query_selector('header input[type=search], header [data-pattern="search"] input, '
