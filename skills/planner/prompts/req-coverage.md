@@ -10,6 +10,6 @@ Reference requirements: docs/requirements/stories.json (RS). The prototype's own
    Cite the routes. Check at least one negative criterion per permission story: is the refusal shown?
 2. For every PR story no RS story asks for, classify it: confirm with the client / adopt as a requirement / drop.
 3. Screens and states the stories need that don't exist (by story id).
-Write it through docs/analysis/build_req_coverage.py, which writes docs/analysis/req-coverage.md and .json (ids RC-…, stable). Return: coverage by priority, the prototype-only count by class, and the top missing screens and states.
+Write docs/analysis/req-coverage.json (items with stable ids RC-…) and docs/analysis/req-coverage.md (the same items for people, one table row per RC id) yourself, directly: no project script. `md_json_agree.py` checks the two hold the same ids. Return: coverage by priority, the prototype-only count by class, and the top missing screens and states.
 
 **Inputs.** Use the sources resolved in {{RUNS}}/{{DATE}}/inputs.json (supplied requirement stories, data model and architecture constraints supersede the defaults).

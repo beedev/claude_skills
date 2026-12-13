@@ -32,7 +32,8 @@ TABLE_ROW = re.compile(rf"^\|\s*({ID})\s*\|", re.M)
 LIST_KEYS = ("stories", "items", "requirements")
 # the deliverables whose markdown and JSON are the same stories (catalog outputs of stories-from-documents,
 # excel-stories, prototype-stories); review and gap documents have other JSON shapes and are not compared
-STORY_DOCS = ("requirements-documents", "requirements-excel", "requirements-prototype", "prototype-stories")
+STORY_DOCS = ("requirements-documents", "requirements-excel", "requirements-prototype", "prototype-stories",
+              "req-coverage")   # its items (RC ids) are written directly since 13 Dec, so a script checks them
 
 
 def md_ids(text: str) -> List[str]:
