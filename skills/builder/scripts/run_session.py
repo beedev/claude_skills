@@ -49,6 +49,7 @@ log keeps what it held before: the session's final answer and anything it wrote 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -65,8 +66,20 @@ CONTEXT7 = {"type": "http", "url": "https://mcp.context7.com/mcp"}
 
 
 def codeloom_server(code: Path) -> dict:
-    """The code folder's own `codeloom` MCP entry: builder.json "mcp", then the folder's .mcp.json, then the entry
-    `claude mcp add --scope local` wrote in ~/.claude.json. None when the folder has none."""
+    """The `codeloom` MCP entry a child session uses: ELIXA_MCP_CONFIG first (the Elixa that launched this run; the
+    planner's upload script and elixa_send.py read it first too), then builder.json "mcp", then the folder's .mcp.json,
+    then the entry `claude mcp add --scope local` wrote in ~/.claude.json. None when there is none.
+    Why ELIXA_MCP_CONFIG first (CRM rerun 3, 13 Dec): the code folder's local entry had been copied from the user-scope
+    entry, the shared server, which does not hold a laptop project; every row session ran without its story packs
+    and board, and all 12 rows of SL-01 were parked while the lead's own (correct) connection answered."""
+    own = os.environ.get("ELIXA_MCP_CONFIG")
+    if own:
+        try:
+            found = json.loads(Path(own).read_text()).get("mcpServers", {}).get("codeloom")
+        except (OSError, ValueError):
+            found = None
+        if found:
+            return found
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
     if (profile.get("mcp") or {}).get("codeloom"):
         return profile["mcp"]["codeloom"]
