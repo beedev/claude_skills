@@ -77,9 +77,16 @@ def load(run_key, approved_by="", own=()):
     if not stale and plan.get("inputsFingerprint") and combine(now) != plan["inputsFingerprint"] and not own:
         stale, changed = True, ["(the combined fingerprint differs)"]
     out = {"ok": not stale, "stale": stale, "changed": changed, "areas": {a: [] for a in AREAS}, "solo": {},
-           "scripted": [], "classic_only": [], "review": {}, "reuse": [], "blocked": [], "skip": []}
+           "scripted": [], "classic_only": [], "review": {}, "reuse": [], "blocked": [], "skip": [], "moved": []}
     for d in plan.get("deliverables", []):
         did, dec = d.get("id"), d.get("decision")
+        moved = (cat.get(did) or {}).get("movedTo")
+        if dec == "produce" and moved:
+            # its producer is no longer the planner (Elixa DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13: one producer per role):
+            # a plan approved before the move, resumed after it, must not make it (CRM rerun 5 resumed its old plan
+            # and started prototype-generate again). Not made, whatever the plan says; Elixa records it skipped.
+            out["moved"].append({"id": did, "to": moved})
+            continue
         if dec != "produce":
             out.setdefault(dec, []).append(did)
             continue

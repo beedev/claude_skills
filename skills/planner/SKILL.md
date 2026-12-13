@@ -319,7 +319,10 @@ then approve the team: planning starts after that."
    a. **Load**: `python3 SKILL_DIR/scripts/run_state.py load <run_key> --approved-by "<approver>"` (add `--own
       <ids>` on a resume: the ids Elixa shows done). Exit 1 with `stale` true: the plan is stale, go to step 4's
       stale case. Keep its answer: `areas` (the ids per area), `solo`, `scripted`, `classic_only`, `review` (each
-      id's review target) and `prompts`. **If `classic_only` is not empty** (the Figma intake), make this run the
+      id's review target) and `prompts`. **Each id in `moved`** is not made by this run, whatever the approved plan
+      says: its producer is now outside the planner (`to`, e.g. the prototype stage). Send `codeloom_planner_event`
+      `skipped` for it with the note "made by <to>, not the planner (Elixa DOCUMENTS-AGGREGATOR-DESIGN)" and go on.
+      **If `classic_only` is not empty** (the Figma intake), make this run the
       classic way instead, section "The classic run" below, and skip the rest of this step.
    b. **What each id must also do** (`extra`, an object of id → text): the redo reason of each id in `request.redo`
       ("REDO: this deliverable is being redone, not reused, to fix this: <reason>. Change what that needs and keep

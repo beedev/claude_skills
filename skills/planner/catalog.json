@@ -646,6 +646,7 @@
     "Client"
    ],
    "default": false,
+   "movedTo": "the prototype stage (Elixa's /prototype run)",
    "retired": "2026-12-13 (Elixa docs/elixa/DOCUMENTS-AGGREGATOR-DESIGN-2026-12-13.md): one producer per role; Elixa's prototype stage (/prototype run) makes or checks the prototype and puts it into Documents, where the planner reads it",
    "phase": "design",
    "shortTitle": "Persona prototype",

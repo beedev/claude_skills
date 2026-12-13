@@ -44,7 +44,9 @@ def test_load_groups_the_plan_by_area_and_marks_it_approved(tmp_path):
     assert code == 0 and not out["stale"]
     assert out["areas"]["requirements"] == ["stories-from-documents"]
     assert out["areas"]["foundation"] == ["architecture-generate"]
-    assert out["areas"]["experience"] == ["prototype-generate"]
+    # its producer moved to Elixa's prototype stage: an old approved plan never makes it (CRM rerun 5's resume did)
+    assert out["areas"]["experience"] == []
+    assert out["moved"] == [{"id": "prototype-generate", "to": "the prototype stage (Elixa's /prototype run)"}]
     assert out["areas"]["delivery"] == ["feature-designs"]
     assert out["scripted"] == ["register"] and out["reuse"] == ["user-personas"]
     assert out["prompts"]["architecture-generate"] == "architecture-generate.md"
