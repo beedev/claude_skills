@@ -8,7 +8,10 @@ context small; the board, not a long chat, carries memory from row to row.
     python3 run_session.py slice <S-n>              build the sprint's ready rows in ONE session (prompts/build-slice.md),
                                                     Stop hook: row_guard.py over every row (5e item 23)
     python3 run_session.py row  <KEY> <S-n> [i/n]   build one row (prompts/build-row.md), Stop hook: row_guard.py
-    python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row after a sprint test round (same prompt and hook)
+    python3 run_session.py slicefix <S-n> <KEY,KEY>  fix the round's failing rows in ONE session that reads its own
+                                                    slice plan (prompts/build-slice-fix.md; Elixa LEAN-REMAINDER-DESIGN
+                                                    B1), Stop hook: row_guard.py over every row
+    python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row (paired, or a row slicefix did not record)
     python3 run_session.py blind <S-n>              the blind tester (prompts/blind-tester.md); it may not read the code
     python3 run_session.py tidy <S-n>               the blind tester fixes static-analysis findings in its own tests
                                                     (prompts/blind-tidy.md), same limits and record as blind
@@ -247,6 +250,8 @@ def now_note(mode: str, key: str, place: str = "") -> str:
         return "the blind tester reviews questioned tests"
     if mode == "slice":
         return f"building {key}" + (f" ({place} rows)" if place else "")
+    if mode == "slicefix":
+        return f"fixing {key}" + (f" ({place} rows)" if place else "")
     i, _, n = place.partition("/")
     where = f" ({i} of {n})" if i.isdigit() and n.isdigit() else ""
     return f"{'building' if mode == 'row' else 'fixing'} {key}{where}"
@@ -461,6 +466,22 @@ def slice_rows(code: Path, sprint: str) -> list:
     return [r for r in rows if r.get("ready") and r.get("status") in TO_BUILD]
 
 
+def fix_rows(code: Path, sprint: str, keys: str) -> list:
+    """The sprint's rows a slicefix session fixes: the board rows named (comma separated), in board order."""
+    want = {k.strip().upper() for k in keys.split(",") if k.strip()}
+    try:
+        rows = json.loads((code / ".elixa" / "sprints" / sprint / "board.json").read_text()).get("rows") or []
+    except (OSError, ValueError):
+        raise SystemExit(f"no .elixa/sprints/{sprint}/board.json: run process_check.py start {sprint} first")
+    return [r for r in rows if r.get("key") in want]
+
+
+def last_round(code: Path, sprint: str) -> int:
+    """The number of the sprint's newest test round (0 when none ran)."""
+    nums = [int(re.sub(r"\D", "", f.stem) or 0) for f in (code / ".elixa" / "sprints" / sprint).glob("round-*.json")]
+    return max(nums or [0])
+
+
 def size_warning(rows: list) -> str:
     """Return the large-slice warning for these rows, or "" when the slice is within the limits.
 
@@ -479,27 +500,29 @@ def main(argv: list) -> int:
     # review: the blind tester judges a test the builder says is wrong, from the requirement (Bharath 2026-12-06:
     # "Tester reviews its own", after Study Anchors SL-04 carried two rows on a test helper that edits nothing)
     base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"]) else 3
-    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy", "review", "adopt") or \
-            len(argv) not in (base, base + (argv[0] not in ("blind", "slice", "tidy", "review", "adopt"))):
+    fixed_len = ("blind", "slice", "tidy", "review", "adopt", "slicefix")
+    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy", "review", "adopt", "slicefix") or \
+            len(argv) not in (base, base + (argv[0] not in fixed_len)):
         print(__doc__)
         return 2
     mode = argv[0]
     tester = mode in ("blind", "tidy", "review", "adopt")  # the blind tester's sessions: no code, its commits recorded
     code = Path.cwd()
-    rows = slice_rows(code, argv[1]) if mode == "slice" else []
-    if mode == "slice" and not rows:
-        print(f"slice {argv[1]}: no ready row to build")
+    rows = slice_rows(code, argv[1]) if mode == "slice" else fix_rows(code, argv[1], argv[2]) if mode == "slicefix" else []
+    if mode in ("slice", "slicefix") and not rows:
+        print(f"{mode} {argv[1]}: no row to {'build' if mode == 'slice' else 'fix'}")
         return 0
     warn = size_warning(rows) if mode == "slice" else ""
     if warn:
         print(f"WARNING {argv[1]}: {warn}")
-    if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode == "slice"
+    if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode in ("slice", "slicefix")
                                          else argv[3] if len(argv) > 3 else "")):
         print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review', 'adopt') else argv[1].upper()}: not started; a person asked "
               "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = (None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt") else (argv[1].upper(), argv[2])
+    key, sprint = ((None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt", "slicefix")
+                   else (argv[1].upper(), argv[2]))
     if mode == "review" and not (code / ".elixa" / "sprints" / sprint / "questioned-tests.md").is_file():
         print(f"review {sprint}: no .elixa/sprints/{sprint}/questioned-tests.md: write the questioned tests first")
         return 2
@@ -513,12 +536,12 @@ def main(argv: list) -> int:
         (code / ".elixa" / "sprints" / sprint / "unrecorded-tests.json").write_text(json.dumps(unrecorded, indent=1) + "\n")
     prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md", "review": "blind-review.md",
                                        "adopt": "blind-adopt.md",
-                                       "slice": "build-slice.md"}.get(mode, "build-row.md")
+                                       "slice": "build-slice.md", "slicefix": "build-slice-fix.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
                  "{MODE}": mode, "{PLANNING}": profile.get("planningRoot", ""), "{SKILL_DIR}": str(SKILL),
-                 "{ROWS}": listed}.items():
+                 "{ROWS}": listed, "{ROUND}": str(last_round(code, sprint))}.items():
         prompt = prompt.replace(k, v)
     lean, mcp_file = lean_args(code)
     cmd = ["claude", "-p", prompt, "--model", profile.get("rowModel", "sonnet"), "--allowedTools", ALLOWED] + lean
@@ -540,9 +563,9 @@ def main(argv: list) -> int:
         # row changed since then (standards design section 4.3 rule 4)
         base = subprocess.run(["git", "-C", str(code), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         gate = {"base": base or None, "planning": profile.get("planningRoot", "")}
-        if mode == "slice":
+        if mode in ("slice", "slicefix"):
             # every row of the slice, with its criteria count, so the Stop hook asks for each row's outcome
-            state.write_text(json.dumps({"keys": [r["key"] for r in rows], "sprint": sprint, "mode": mode,
+            state.write_text(json.dumps({"keys": [r["key"] for r in rows], "sprint": sprint, "mode": "slice",
                                          "criteria": {r["key"]: len(r.get("criteria") or []) for r in rows},
                                          "started": started, **gate}) + "\n")
         else:
@@ -560,11 +583,11 @@ def main(argv: list) -> int:
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(settings, fh)
     cmd += ["--settings", fh.name]
-    who = sprint if mode == "slice" else key or mode
+    who = sprint if mode in ("slice", "slicefix") else key or mode
     log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{who}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     head_before, started_at = _git(code, "rev-parse", "HEAD"), datetime.now()
-    prefix = "blind tests" if tester else sprint if mode == "slice" else key
+    prefix = "blind tests" if tester else sprint if mode in ("slice", "slicefix") else key
     rc = run_streamed(cmd, code, log, Activity(code, prefix, rows=[r["key"] for r in rows]))
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
@@ -575,10 +598,11 @@ def main(argv: list) -> int:
             guard_session(code, sprint, mode, made)
         if mode == "adopt":
             adopt_verdicts(code, sprint, unrecorded)
-    if mode == "slice":
+    if mode in ("slice", "slicefix"):
         left = [r["key"] for r in rows if not _outcome_written(code, r["key"], started_at)]
-        print(f"slice {sprint}: {len(rows) - len(left)} of {len(rows)} rows recorded"
-              + (f"; not recorded: {', '.join(left)} (build each with run_session.py row)" if left else ""))
+        what = "build each with run_session.py row" if mode == "slice" else "fix each with run_session.py fix"
+        print(f"{mode} {sprint}: {len(rows) - len(left)} of {len(rows)} rows recorded"
+              + (f"; not recorded: {', '.join(left)} ({what})" if left else ""))
     tail = log.read_text().strip().splitlines()[-5:]
     print(f"{mode} {key or sprint}: exit {rc}; log {log}")
     print("\n".join(tail))

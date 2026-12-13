@@ -22,8 +22,16 @@ project's runner; it matches nothing when none is retired) and RETIRED_TESTS (th
 reports them apart ("2 retired, superseded by RQ-120").
 Nothing is rebuilt from zero here. Each result keeps its exit code, seconds and the last 60 lines of its log; the
 failures are listed worst harm first (start, architecture, acceptance, regression, screens, unit).
+**Round 2 and later rerun only what failed** (Elixa LEAN-REMAINDER-DESIGN-2026-12-13 B2; the CRM baseline: rounds 2
+and 3 took 247 of 443 test minutes, rerunning everything). The round after a failure runs `start` and only the kinds
+that failed, with RERUN_FAILED=1 in the environment (the project's commands pass it to the runner as its "last
+failed" option: pytest `--lf`, Playwright `--last-failed`); every other kind is recorded "passed-earlier" with the
+round it passed in, never "pass". When such a round passes, one **confirming full round** runs (exit 5 says so); it
+may be one over the limit. No round runs after a full pass. A sprint is green only when its last round is a full
+round that passed.
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
-3 the round limit is reached, 4 a person asked in Elixa to stop (no round is run). Before the round it sends Elixa a
+3 the round limit is reached, 4 a person asked in Elixa to stop (no round is run), 5 the failures are fixed: run the
+confirming full round next. Before the round it sends Elixa a
 heartbeat whose note is the step ("sprint test, round 2"): the Build tab's Now line (Elixa 5c items 20 and 25).
 """
 from __future__ import annotations
@@ -123,7 +131,12 @@ def main(argv: list) -> int:
     sdir.mkdir(parents=True, exist_ok=True)
     limit = rounds_limit(profile)
     n = len(list(sdir.glob("round-*.json"))) + 1
-    if n > limit:
+    prev = _load(sdir / f"round-{n - 1}.json") if n > 1 else {}
+    scope = scope_of(prev)
+    if scope == "done":
+        print(f"Round {n - 1} passed in full: no round runs after a pass.")
+        return 0
+    if n > limit and not (scope == "confirm" and n == limit + 1):
         print(f"Round limit reached ({limit}). What still fails becomes rows at the top of the next sprint "
               f"(codeloom_board_update carry_over, with the evidence of round-{limit}.json); a blocker means the "
               f"sprint is not approved.")
@@ -133,14 +146,22 @@ def main(argv: list) -> int:
         return 4
     extra, gone = retired_env(sdir)
     env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir), **extra}
+    rerun = set(prev.get("failures_worst_first") or []) if scope == "failed-only" else None
+    if rerun is not None:
+        env["RERUN_FAILED"] = "1"
     reg = sdir / "regression.txt"
     if reg.is_file():
         env["REGRESSION_LIST"] = str(reg)
     timeout = int(st.get("timeoutSec", 1800))
     results = []
-    if profile.get("refreshData"):
+    if profile.get("refreshData") and (rerun is None or "refresh" in rerun):
         results.append(run("refresh", profile["refreshData"], sdir, n, env, timeout))
     for kind in ORDER:
+        if rerun is not None and kind != "start" and kind not in rerun:
+            earlier = _passed_in(prev, kind, n - 1)
+            if earlier is not None:
+                results.append({"kind": kind, "status": "passed-earlier", "command": None, "round": earlier})
+            continue
         if kind == "screens":
             if profile.get("screens"):
                 results.append(run("screens", f"{sys.executable} {HERE / 'screen_check.py'} {sprint} {n}", sdir, n, env, timeout))
@@ -153,9 +174,9 @@ def main(argv: list) -> int:
         if kind == "start" and results[-1]["status"] != "pass":
             results[-1]["blocker"] = True
             break
-    fails = [r for r in results if r["status"] != "pass"]
+    fails = [r for r in results if r["status"] not in ("pass", "passed-earlier")]
     out = {"sprint": sprint, "round": n, "at": datetime.now().isoformat(timespec="seconds"),
-           "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
+           "scope": scope, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
            # skipped on purpose, reported apart: never a pass and never a failure (design 9.6)
            "retired": gone, "retired_note": retired_line(gone),
            "failures_worst_first": [r["kind"] for r in sorted(fails, key=lambda r: ORDER.index(r["kind"])
@@ -165,7 +186,11 @@ def main(argv: list) -> int:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
     if gone:
         print(f"\n{retired_line(gone)}: " + ", ".join(f"{t['story']} {t['criterion']}" for t in gone))
-    print(f"\nround {n} of at most {limit}: {'PASS' if not fails else 'FAIL: ' + ', '.join(out['failures_worst_first'])}")
+    verdict = ("PASS" if not fails else "FAIL: " + ", ".join(out["failures_worst_first"]))
+    print(f"\nround {n} of at most {limit} ({scope}): {verdict}")
+    if not fails and scope == "failed-only":
+        print("The failures are fixed. Run the confirming full round next (sprint_test.py again): it may be one over "
+              "the limit, and the sprint is green only when it passes.")
     # Elixa's Build tab shows the round (tasks/todo.md 5c item 1); sending never changes the round's result
     try:
         sys.path.insert(0, str(HERE))
@@ -173,7 +198,40 @@ def main(argv: list) -> int:
         send_check(code, sprint, f"round-{n}", out, screens_of(sdir, n))
     except Exception as e:  # noqa: BLE001
         print(f"Elixa: round-{n} not sent ({e}); it is kept in the code folder.")
-    return 0 if not fails else 1
+    if fails:
+        return 1
+    return 5 if scope == "failed-only" else 0
+
+
+def _load(f: Path) -> dict:
+    try:
+        return json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def scope_of(prev: dict) -> str:
+    """What the next round runs, from the round before it: "full" (none yet, or a blocker), "failed-only" (it
+    failed: rerun what failed), "confirm" (a failed-only round passed: one full round confirms), "done" (a full or
+    confirming round passed: no round after a pass)."""
+    if not prev or prev.get("blocker"):
+        return "full"
+    if not prev.get("ok"):
+        return "failed-only"
+    return "confirm" if prev.get("scope") == "failed-only" else "done"
+
+
+def _passed_in(prev: dict, kind: str, n: int):
+    """The round a kind last passed in, read through the previous round ("passed-earlier" carries its round), or
+    None when the previous round did not have it (not configured)."""
+    for r in prev.get("results") or []:
+        if r.get("kind") == kind:
+            if r.get("status") == "pass":
+                return n
+            if r.get("status") == "passed-earlier":
+                return r.get("round")
+            return None
+    return None
 
 
 if __name__ == "__main__":

@@ -70,7 +70,9 @@ make, so it is fixed in the skills repository for everyone.
    screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
    refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}}` (a screen the prototype has: "pixels", the default; one it has not mapped:
    "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
-   layers are filled in sprint zero). The `acceptance` and `regression` commands pass `$RETIRED_GREP` to the test
+   layers are filled in sprint zero). The `acceptance`, `regression` and `unit` commands pass the runner's "last
+   failed" option when `$RERUN_FAILED` is set (pytest `${RERUN_FAILED:+--lf}`, Playwright `${RERUN_FAILED:+--last-failed}`,
+   the runner's equivalent; none: the whole kind reruns). The `acceptance` and `regression` commands pass `$RETIRED_GREP` to the test
    runner as its exclude filter (Playwright `--grep-invert "$RETIRED_GREP"`, or the runner's equivalent):
    sprint_test.py and full_test.py set it to the tests Elixa retired, and to a pattern that matches nothing when none
    is.
@@ -188,9 +190,13 @@ then what the person chose. `SPRINT` below is the key given.
    only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
    and is not read.
 4. **Sprint test**, once the sprint's rows are in: `python3 SKILL_DIR/scripts/sprint_test.py SPRINT` (it sends
-   "sprint test, round N" itself). On failures, fix by row (`run_session.py fix <KEY> SPRINT <i>/<n>` over the failing
-   rows, or here when paired after `RUN check "fixing <KEY> (i of n), round N"`) and run the next round. **At most 3 rounds**
-   (the script refuses a fourth). What still fails becomes a row at the top of the next sprint:
+   "sprint test, round N" itself). On failures, fix the failing rows in **one** session that holds the slice plan:
+   `run_session.py slicefix SPRINT <KEY,KEY>` (Elixa LEAN-REMAINDER-DESIGN-2026-12-13 B1; a row it did not record:
+   `run_session.py fix <KEY> SPRINT`; paired, here, after `RUN check "fixing <KEY> (i of n), round N"`), then run the
+   next round. **The next round reruns only what failed** (with RERUN_FAILED=1) and records the rest "passed-earlier";
+   when it passes the script exits 5: run it once more for the **confirming full round**, which may be one over the
+   limit. No round after a full pass; the sprint is green only when a full round passed. **At most 3 rounds** (the
+   script refuses a fourth, except that confirming round). What still fails becomes a row at the top of the next sprint:
    `codeloom_board_update` with `carry_over` {…, found_by "sprint-test", evidence: the round file}; mark the row
    failed. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.

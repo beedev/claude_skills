@@ -555,15 +555,20 @@ def main(argv: list) -> int:
         rounds = sorted(sdir.glob("round-*.json"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         probs = [] if rounds else ["no sprint test round ran (sprint_test.py)"]
         limit = sprint_test.rounds_limit(profile)
-        if len(rounds) > limit:
+        last = load(rounds[-1], {}) if rounds else {}
+        # the confirming full round after a failed-only pass may be one over the limit (design B2, 2026-12-13)
+        over = len(rounds) - limit - (1 if last.get("scope") == "confirm" else 0)
+        if over > 0:
             probs.append(f"{len(rounds)} rounds ran; the limit is {limit}")
         if rounds:
-            last = load(rounds[-1], {})
+            if last.get("ok") and last.get("scope") == "failed-only":
+                probs.append("the last round reran only what failed and passed, but the confirming full round did "
+                             "not run (sprint_test.py once more)")
             kinds = {r["kind"]: r for r in last.get("results", [])}
             for k in ["start", "acceptance", "architecture"] + (["screens"] if profile.get("frontend") else []):
                 if k not in kinds:
                     probs.append(f"the last round did not run {k}")
-                elif kinds[k].get("status") not in ("pass", "fail"):
+                elif kinds[k].get("status") not in ("pass", "fail", "passed-earlier"):
                     probs.append(f"{k} was {kinds[k].get('status')} (skipped or assumed is not done)")
         check("2/13/20", "sprint test", probs)
         exp = sdir / "expected.json"
