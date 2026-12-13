@@ -309,3 +309,55 @@ document.addEventListener('DOMContentLoaded', () => {
         "b.onclick =", "document.body.classList.add('mini'); b.onclick ="))
     res = design()
     assert res["DESIGN-menu-collapse"]["pass"], res["DESIGN-menu-collapse"]["detail"]
+
+
+def test_the_menu_is_plain_unless_the_design_asks_for_the_fold_out_accordion(tmp_path):
+    """Bharath, 13 Dec: the LMS Figma's fold-out menu is a design choice, not every prototype's. With no FRAME the
+    menu keeps its titled sections and the brand stays in the top bar; FRAME.fold turns on the accordion, whose
+    group closes again on a second click even while it holds the current page."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    base_data = (proto / "data.js").read_text().replace(
+        'window.ROLES = [{id: "clerk", name: "Clerk"}',
+        'window.ROLES = [{id: "clerk", name: "Clerk", menu: [{label: "Work", icon: "task", items: ["orders", "report"]}]}')
+    (proto / "screens" / "report.js").write_text("""P.screen({id: 'report', title: 'Weekly report', route: '/report',
+  roles: ['clerk', 'manager'], reqs: ['ORD-03'], render() { return '<h1>Weekly report</h1>'; }});
+""")
+    from playwright.sync_api import sync_playwright
+    sys.path.insert(0, str(S))
+    from common import serve, set_role
+
+    def look(extra):
+        (proto / "data.js").write_text(base_data + extra)
+        assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+        base, srv = serve(proto)
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                page = b.new_page(viewport={"width": 1360, "height": 900})
+                set_role(page, base, "clerk")
+                page.evaluate("location.hash = '#/report'; P.rerender()")
+                page.wait_for_timeout(100)
+                out = {"titles": page.eval_on_selector_all("#nav .nav-title", "els => els.length"),
+                       "heads": page.eval_on_selector_all("#nav .nav-head", "els => els.length"),
+                       "bar_brand": page.is_visible(".bar .brand")}
+                if out["heads"]:
+                    opened = lambda: page.evaluate("document.querySelector('#nav .nav-group.fold').classList.contains('open')")
+                    out["clicks"] = [opened()]
+                    for _ in range(2):
+                        page.click("#nav .nav-head")
+                        page.wait_for_timeout(100)
+                        out["clicks"].append(opened())
+                b.close()
+        finally:
+            srv.shutdown()
+        return out
+
+    plain = look("")
+    assert plain["titles"] == 1 and plain["heads"] == 0 and plain["bar_brand"], plain
+    fold = look("\nwindow.FRAME = {fold: true};")
+    assert fold["titles"] == 0 and fold["heads"] == 1 and not fold["bar_brand"], fold
+    assert fold["clicks"] == [True, False, True], fold          # holds the current page, and still closes

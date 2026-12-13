@@ -113,7 +113,7 @@ nav#nav .ico{display:inline-flex;font-size:20px}
 .row-success .row-ico{background:#E3F4EB;color:#0E6A44}
 /* the frame's page patterns (FRAME in data.js): brand atop the side menu, fold-out groups, the icon rail, top-bar search */
 .bar-lead:empty,.bar-search:empty{display:none}
-body[data-side="1"] .bar .brand{display:none}
+body[data-navbrand="1"] .bar .brand{display:none}
 .menu-toggle{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;border-radius:8px;background:none;color:inherit;font-size:20px;cursor:pointer}
 .menu-toggle:hover{background:rgba(127,127,127,.12)}
 .bar-search{flex:1;display:flex;justify-content:center;min-width:0}
@@ -123,7 +123,7 @@ body[data-side="1"] .bar .brand{display:none}
 nav#nav{transition:width .3s cubic-bezier(.4,0,.2,1);overflow-x:hidden}
 .nav-brand{display:flex;align-items:center;gap:10px;padding:6px 12px 14px;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden}
 .nav-brand .mark{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--brand,var(--accent,#3662E3));color:#fff;flex:none;font-size:14px}
-nav#nav a,nav#nav .nav-head{display:flex;align-items:center;gap:10px}
+body[data-navbrand="1"] nav#nav a,body[data-navbrand="1"] nav#nav .nav-head{display:flex;align-items:center;gap:10px}
 nav#nav .lbl{flex:1;min-width:0}
 .nav-head{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:9px 12px;border-radius:10px;cursor:pointer}
 .nav-head .chev{display:flex;transition:transform .3s cubic-bezier(.4,0,.2,1)}

@@ -27,7 +27,11 @@ for the customer's people: their words, short, never ours.
    Mark each pattern where you use it, so DESIGN (scripts/design.py) can prove it: `data-pattern="menu-toggle"` on
    the control that collapses the menu, `"search"` around the top bar's search, `"kpi"` on each KPI card, `"chart"`
    on each chart (drawn as inline SVG), `"list"` on a list page's table wrapper, `"details"` on the panel a row
-   opens, `"signin-scene"` on the sign-in page's drawn background. Every top-level menu item has an icon. Figma, when present, sets the
+   opens, `"signin-scene"` on the sign-in page's drawn background. Every top-level menu item has an icon.
+   The kit's frame is plain unless the design asks: set `window.FRAME` in data.js only for what the design shows -
+   `fold: true` for a menu whose groups fold out (an accordion, with the brand atop the menu), `collapse: true` for a
+   menu that folds to an icon rail, `side: [...]` for the devices that get the side menu. A design that shows none
+   of these keeps the plain menu: never turn them on because another project had them. Figma, when present, sets the
    layout and look of the screens it has. Discovery's design.md is not a look: it gives the flows, the customer's old
    screens and their change wishes. With none of these, the look is ours, plain, and labelled "no design system
    supplied".

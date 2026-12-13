@@ -55,6 +55,7 @@
     b.dataset.device = d;
     b.dataset.framed = d !== 'desktop' && window.innerWidth >= DEV[d].w + 80 ? '1' : '0';
     b.dataset.side = P.sideMenu() ? '1' : '0';
+    b.dataset.navbrand = P.sideMenu() && P.foldMenu() ? '1' : '0';   // the brand moves into a fold-out menu only
     // the rail is remembered; with no choice yet a tablet starts folded (its content needs the width), a desktop open
     const rs = localStorage.getItem(KEY + ':rail');
     b.dataset.rail = P.sideMenu() && P.frame().collapse && (rs === '1' || (rs === null && d === 'tablet')) ? '1' : '0';
@@ -62,8 +63,9 @@
 
   // ---------- the frame's options (window.FRAME in data.js; all optional, a design's page patterns turn them on) ----------
   // FRAME = { side: ['desktop', 'tablet'] (the devices that get the side menu; default desktop only, the others get
-  //           the bottom tab bar), collapse: true (a control in the top bar folds the side menu to an icon rail; the
-  //           choice is remembered) }. A role's own `search: {placeholder, screen}` puts a search field in the top bar;
+  //           the bottom tab bar), fold: true (the menu's groups fold out under a chevron, an accordion, and the
+  //           brand sits atop the menu), collapse: true (a control in the top bar folds the side menu to an icon
+  //           rail; the choice is remembered; implies fold) }. With none, the menu is the plain one, as before. A role's own `search: {placeholder, screen}` puts a search field in the top bar;
   // submitting it opens that screen with ?q=<words> (the screen reads query.q).
   P.frame = () => window.FRAME || {};
   P.sideMenu = () => (P.frame().side || ['desktop']).includes(P.device());
@@ -198,7 +200,18 @@
   // {group number: true (opened) | false (closed)}: the person's own choice; with none, a group is open when it holds
   // this page. A click always flips what the person sees (LMS walk, 13 Dec: a lit group would not close).
   const opened = () => { try { const v = JSON.parse(sessionStorage.getItem(openKey()) || '{}'); return Array.isArray(v) ? {} : v; } catch (e) { return {}; } };
+  // the old side menu: titled sections, every item shown. The default; a design's page patterns ask for the other.
+  function plainMenu(menu) {
+    const here = currentId();
+    return menu.map((e) => e.to
+      ? `<div class="nav-group"><a href="${hrefOf(e.to)}" class="${here === e.to ? 'on' : ''}">${e.icon ? `<span class="ico">${P.menuIcon(e.icon)}</span>` : ''}${P.esc(e.label)}${e.sub ? `<small>${P.esc(e.sub)}</small>` : ''}</a></div>`
+      : `<div class="nav-group"><div class="nav-title">${P.esc(e.label)}</div>${(e.items || []).map(itemOf).map((it) =>
+          `<a href="${hrefOf(it.screen)}" class="${here === it.screen ? 'on' : ''}">${P.esc(labelOf(it))}${it.sub ? `<small>${P.esc(it.sub)}</small>` : ''}</a>`).join('')}</div>`).join('');
+  }
+  // FRAME.fold (or FRAME.collapse, whose icon rail needs it): the brand atop the menu, fold-out groups (an accordion)
+  P.foldMenu = () => !!(P.frame().fold || P.frame().collapse);
   function sideMenu(menu) {
+    if (!P.foldMenu()) return plainMenu(menu);
     const here = currentId(), open = opened();
     const brand = `<div class="nav-brand"><span class="mark" aria-hidden="true">${P.esc((P.brand() || '?').trim().charAt(0))}</span><span class="lbl">${P.esc(P.brand())}</span></div>`;
     return brand + menu.map((e, n) => {
