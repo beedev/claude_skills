@@ -1,5 +1,28 @@
 # builder skill: changes
 
+## 2026-12-14: the Cowork shape replaces slice mode (one build, several helpers, one mind judging)
+- Why: CRM took 10-11 hours one slice and one row at a time; the approved design (Elixa
+  docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md) builds stories at the same time. Bharath: one way only (the old
+  builder is the tag `builder-slice-mode-final`); the dependencies are the delivery plan's job; a stand-in login
+  first, the enterprise login last.
+- `scripts/build_run.py` (new): the conductor. Reads the planner's `build-waves.json`; a ready queue (a story starts
+  when everything it needs is merged; outside stories last); up to `helpers` (default 3) helpers, each
+  `run_session.py row <KEY> BUILD` in its own git worktree with every row guard; each finished story rebased onto
+  main, checked (unitTest, standards gate), flagged (contract files, the tester's files, files a story merged
+  meanwhile also changed), and merged one at a time; a flagged merge goes to a fresh lead session. The state
+  (`.elixa/build/state.json`) and the lead journal are on disk, so a stop costs one decision and `start` resumes.
+- `run_session.py lead <KEY> BUILD` + `prompts/lead-merge.md` (new): the lead judges one flagged merge (model
+  `leadModel`, default opus). Slice and slicefix modes removed with `prompts/build-slice*.md`.
+- `process_check.py`: sprint BUILD reads every story of the build waves from Elixa.
+- `prompts/blind-tester.md`: BUILD tests every story in one pass. `prompts/build-row.md`: a helper never changes a
+  contract file, runs unit tests only, signs in only through the stand-in until the outside story.
+- `SKILL.md`: `/builder build` (foundation with the stand-in login, blind tests once, the conductor, one full test
+  `sprint_test.py BUILD`, one approval recorded on every slice) replaces `/builder sprint` and `/builder slice`.
+- Proved: `tests/test_build_run.py`, a real git repository with real worktrees, rebases and merges, the model a
+  stand-in: stories built at the same time, needs respected, the outside story last, a conflict rebuilt from the new
+  main (this case failed first: a retried story's branch was still held by its first worktree; fixed), a contract
+  change judged by the lead and kept out, resume after a dead helper. 4 tests.
+
 ## 2026-12-03: check quality report-only; long checks detached
 - `scripts/detach.py` (new): start a check in its own process group, then wait in calls of at most 540 s (exit 3 while running). `full_test.py` uses it (its own start/wait of earlier today moved here); `quality_check.py` gets `start slice|scan` and `wait`.
 - `scripts/quality_check.py report report-only`: the report says nothing was upgraded, moved or re-tested. `SKILL.md`: `/builder check quality report-only` runs coverage, static analysis and the scan and reports; no upgrades, no secret moves, no re-tests. Why: Bharath wanted the CRM App's coverage and vulnerabilities reported, not fixed.

@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""The conductor of a whole build in the Cowork shape: several helpers build stories at the same time, one mind
+judges what goes in (Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md, approved by Bharath 14 Dec).
+
+    python3 build_run.py plan              read the planner's build waves, fetch the rows from Elixa, write the state
+    python3 build_run.py run [--helpers N] build every story: a ready queue, N helpers (default builder.json
+                                           "helpers", else 3), each in its own git worktree; merge one at a time
+    python3 build_run.py start / wait      `run` detached / wait for it (a tool call times out; the build does not)
+    python3 build_run.py status            one line per story
+
+Run from the code folder, on its main branch, with a clean working tree.
+
+Why a script runs the timeline (the decision agent's condition, agreed by Bharath): one lead session living three
+hours would have its memory summarised halfway and could be stopped by a usage limit, losing the whole build. Here
+the timeline lives on disk (`.elixa/build/state.json`), every event is written before the next, and `run` again
+resumes: a story that was building with no helper alive goes back to the queue. The lead is called fresh only for a
+decision (a flagged merge), and reads the lead journal (`.elixa/build/lead-journal.md`) and Elixa's running memory.
+
+What a helper is: today's proven one-story session (`run_session.py row <KEY> BUILD i/n`, prompts/build-row.md),
+started in the helper's worktree. It keeps every machine guard of a row session: Edit denied on the acceptance
+tests, the row guard Stop hook, the standards gate. Helpers run unit tests only, never the shared test stack.
+
+The order (Bharath: the dependencies are the delivery plan's job): `docs/deliverables/build-waves.json` in the
+planning folder, written by the planner's pack_sprints.py. A story starts as soon as every story it needs is merged
+(it never waits for its whole wave); a story marked outside (an enterprise sign-in, a payment or AI provider) starts
+only when every other story is merged, and what needs it was built against the foundation's stand-in. A helper takes
+a story of the area it built last when one is ready: stories of one area touch the same files.
+
+Merging, one story at a time (design section 3.2 step 4):
+  1. rebase the story onto main as it is now (it holds the earlier merges); a conflict sends the story back once,
+     to be built again from the new main, then flags it;
+  2. the checks on the rebased code: builder.json "unitTest" (a shell command, optional) and the standards gate;
+  3. the flags: a change to a contract file (builder.json "contractFiles", default the API definitions and the
+     schema), to the acceptance tests, or to a file a story merged while this one was building also changed;
+  4. clean: fast-forward main. Flagged: a fresh lead session judges (`run_session.py lead <KEY> BUILD`) and writes
+     `.elixa/build/decisions/<KEY>.json` {"verdict": "merge" | "send-back" | "park", "why"}.
+
+Exit 0 every story merged or parked with a reason, 1 something needs a person (listed), 3 a person asked the run to
+stop in Elixa (running helpers finish their story; nothing new starts), 2 bad use.
+
+Test hook: BUILDER_HELPER_CMD replaces the helper and lead command (a scenario test stands in for the model only).
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+RUN_SESSION = SKILL / "scripts" / "run_session.py"
+GATE = SKILL / "scripts" / "standards_gate.py"
+SPRINT = "BUILD"
+STATE = Path(".elixa/build/state.json")
+JOURNAL = Path(".elixa/build/lead-journal.md")
+TREES = ".elixa-worktrees"
+CONTRACT_DEFAULT = ["**/openapi*.yaml", "**/openapi*.yml", "**/openapi*.json", "**/*-api.yaml", "**/schema.sql",
+                    "docs/deliverables/api/**"]
+SHARED_DEPS = ["node_modules", "frontend/node_modules", "web/node_modules", "ui/node_modules"]
+TICK = float(os.environ.get("BUILDER_TICK") or 5)
+NOTE_EVERY = 60
+WAITING, BUILDING, BUILT, MERGED, PARKED, FLAGGED = "waiting", "building", "built", "merged", "parked", "flagged"
+
+
+# ── small helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
+def git(cwd: Path, *args: str, check: bool = False) -> subprocess.CompletedProcess:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
+    return r
+
+
+def now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def profile(code: Path) -> dict:
+    return json.loads((code / ".elixa" / "builder.json").read_text())
+
+
+def load(code: Path) -> dict:
+    return json.loads((code / STATE).read_text())
+
+
+def save(code: Path, st: dict) -> None:
+    f = code / STATE
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=1) + "\n")
+    tmp.replace(f)
+
+
+def journal(code: Path, line: str) -> None:
+    """The lead journal: the build's one memory, read by every lead session (design: the journal is the mind)."""
+    f = code / JOURNAL
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if not f.exists():
+        f.write_text("# Lead journal\n\nEvery event of the build, in order. A lead session reads it before it judges.\n\n")
+    with f.open("a") as fh:
+        fh.write(f"- {now()} {line}\n")
+
+
+def note(code: Path, text: str) -> bool:
+    """Heartbeat to Elixa; True when a person asked the run to stop. Elixa unreachable never stops the build."""
+    try:
+        sys.path.insert(0, str(SKILL.parent / "planner" / "scripts"))
+        import elixa_run
+        return elixa_run.check(code, text[:99]) == elixa_run.STOP
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# ── plan ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def waves_file(code: Path) -> Path:
+    root = Path(profile(code).get("planningRoot") or "")
+    return root / "docs" / "deliverables" / "build-waves.json"
+
+
+def fetch_rows(code: Path, keys: list) -> list:
+    sys.path.insert(0, str(SKILL / "scripts"))
+    from elixa_send import read_tool
+    got = read_tool(code, "codeloom_board_get", {"keys": keys}) or {}
+    return got.get("rows") or []
+
+
+def plan(code: Path, rows: list = None) -> dict:
+    """The state of a new build: every story of the waves with its needs, area and board status. A story the board
+    already holds as done is merged from the start (an earlier build made it)."""
+    waves = json.loads(waves_file(code).read_text())
+    ids = [s["id"] for s in waves["stories"]]
+    board = code / ".elixa" / "sprints" / SPRINT / "board.json"
+    if rows is None and board.is_file():        # process_check.py start BUILD saved it from Elixa: use it as is
+        rows = json.loads(board.read_text()).get("rows") or []
+    elif rows is None:
+        rows = fetch_rows(code, ids)
+    if not board.is_file():
+        board.parent.mkdir(parents=True, exist_ok=True)
+        board.write_text(json.dumps({"sprint": SPRINT, "rows": rows}, indent=1) + "\n")
+    by_key = {r.get("key"): r for r in rows}
+    stories = {}
+    for s in waves["stories"]:
+        r = by_key.get(s["id"]) or {}
+        done = r.get("status") == "done"
+        stories[s["id"]] = {"wave": s.get("wave"), "area": s.get("area") or "", "needs": s.get("needs") or [],
+                            "outside": bool(s.get("outside")),
+                            "status": MERGED if done else WAITING if (r.get("ready", True)) else PARKED,
+                            "why": "" if done or r.get("ready", True) else "not ready on the board",
+                            "tries": 0, "helper": None, "since_head": None, "files": []}
+    st = {"started": now(), "order": ids, "stories": stories, "helpers": {}, "merges": [], "longest_chain":
+          waves.get("longest_chain") or []}
+    save(code, st)
+    journal(code, f"plan: {len(ids)} stories in {len(waves.get('waves') or [])} waves; "
+                  f"{sum(1 for s in stories.values() if s['status'] == MERGED)} already done")
+    return st
+
+
+# ── the ready queue ─────────────────────────────────────────────────────────────────────────────────────────────────
+def ready(st: dict) -> list:
+    """Stories that may start now, in plan order: waiting, every need merged; an outside story only when every other
+    story is merged or parked."""
+    s = st["stories"]
+    others_done = all(v["status"] in (MERGED, PARKED) for v in s.values() if not v["outside"])
+    out = []
+    for k in st["order"]:
+        v = s[k]
+        if v["status"] != WAITING:
+            continue
+        if v["outside"] and not others_done:
+            continue
+        if all(s.get(n, {"status": MERGED})["status"] == MERGED for n in v["needs"]):
+            out.append(k)
+    return out
+
+
+def pick(st: dict, helper: str) -> str:
+    """The next story for a helper: one of the area it built last when ready, else the first ready."""
+    r = ready(st)
+    if not r:
+        return ""
+    last = (st["helpers"].get(helper) or {}).get("area")
+    return next((k for k in r if st["stories"][k]["area"] == last), r[0])
+
+
+def blocked(st: dict) -> list:
+    """Stories that can never start: a need parked or flagged."""
+    s = st["stories"]
+    bad = (PARKED, FLAGGED)
+    return [k for k, v in s.items() if v["status"] == WAITING and any(s.get(n, {}).get("status") in bad
+                                                                       for n in v["needs"])]
+
+
+# ── worktrees ───────────────────────────────────────────────────────────────────────────────────────────────────────
+def main_branch(code: Path) -> str:
+    return git(code, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or "main"
+
+
+def ensure_merge_rule(code: Path) -> None:
+    """`.elixa/row.json` is per-session state every helper writes: a merge keeps main's copy, never a conflict."""
+    git(code, "config", "merge.ours.driver", "true")
+    attrs = code / ".git" / "info" / "attributes"
+    attrs.parent.mkdir(parents=True, exist_ok=True)
+    line = ".elixa/row.json merge=ours"
+    if line not in (attrs.read_text() if attrs.exists() else ""):
+        with attrs.open("a") as fh:
+            fh.write(line + "\n")
+    # the conductor's own files and the helpers' worktrees are never part of the code
+    exclude = code / ".git" / "info" / "exclude"
+    have = exclude.read_text() if exclude.exists() else ""
+    with exclude.open("a") as fh:
+        for p in (".elixa/build/", f"{TREES}/"):
+            if p not in have:
+                fh.write(p + "\n")
+
+
+def tree_of(code: Path, helper: str) -> Path:
+    return code / TREES / helper
+
+
+def prepare_tree(code: Path, helper: str, key: str, base: str) -> Path:
+    """The helper's worktree on a fresh branch story/<KEY> at main; installed packages shared from the main folder by
+    link (a worktree holds no gitignored files)."""
+    wt = tree_of(code, helper)
+    branch = f"story/{key}"
+    # a story built again may go to another helper: the worktree that still holds its branch lets it go
+    path = None
+    for line in git(code, "worktree", "list", "--porcelain").stdout.splitlines():
+        if line.startswith("worktree "):
+            path = line[9:]
+        elif line == f"branch refs/heads/{branch}" and path and Path(path).resolve() != wt.resolve():
+            git(Path(path), "checkout", "-q", "--detach")
+    if not wt.exists():
+        wt.parent.mkdir(parents=True, exist_ok=True)
+        git(code, "worktree", "add", "-B", branch, str(wt), base, check=True)
+    else:
+        git(wt, "reset", "--hard", check=True)
+        git(wt, "clean", "-fdq", "-e", "node_modules")
+        git(wt, "checkout", "-B", branch, base, check=True)
+    for d in profile(code).get("sharedDeps") or SHARED_DEPS:
+        src, dst = code / d, wt / d
+        if src.is_dir() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.symlink_to(src)
+    return wt
+
+
+def helper_cmd(mode: str, key: str, place: str) -> list:
+    stub = os.environ.get("BUILDER_HELPER_CMD")
+    if stub:
+        return shlex.split(stub) + [mode, key, SPRINT, place]
+    return [sys.executable, str(RUN_SESSION), mode, key, SPRINT] + ([place] if place else [])
+
+
+def start_helper(code: Path, st: dict, helper: str, key: str, n: int) -> subprocess.Popen:
+    base = main_branch(code)
+    wt = prepare_tree(code, helper, key, base)
+    v = st["stories"][key]
+    v.update(status=BUILDING, helper=helper, since_head=git(code, "rev-parse", "HEAD").stdout.strip(),
+             started=now(), tries=v["tries"] + 1)
+    done = sum(1 for x in st["stories"].values() if x["status"] == MERGED)
+    log = code / ".elixa" / "build" / "helpers" / f"{helper}-{key}-{datetime.now():%H%M%S}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(log, "w")
+    p = subprocess.Popen(helper_cmd("row", key, f"{done + 1}/{len(st['order'])}"), cwd=wt, stdout=fh,
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    st["helpers"][helper] = {"story": key, "pid": p.pid, "area": v["area"], "log": str(log.relative_to(code)),
+                             "since": now()}
+    save(code, st)
+    journal(code, f"{helper} builds {key} (wave {v['wave']}, try {v['tries']})")
+    return p
+
+
+def outcome(wt: Path, key: str) -> dict:
+    try:
+        return json.loads((wt / ".elixa" / "rows" / f"{key}.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+# ── merging ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def changed_files(wt: Path, base: str) -> list:
+    return [f for f in git(wt, "diff", "--name-only", f"{base}...HEAD").stdout.splitlines() if f]
+
+
+def flags(code: Path, st: dict, key: str, files: list) -> list:
+    prof = profile(code)
+    contract = prof.get("contractFiles") or CONTRACT_DEFAULT
+    out = []
+    c = [f for f in files if any(fnmatch.fnmatch(f, p) or fnmatch.fnmatch("/" + f, "*/" + p.lstrip("*/"))
+                                 for p in contract)]
+    if c:
+        out.append("changes a contract file (only the lead may): " + ", ".join(c[:5]))
+    t = [f for f in files if f.startswith("tests/acceptance/") or f.endswith(("expected.json", "blind.json"))]
+    if t:
+        out.append("changes the blind tester's files: " + ", ".join(t[:5]))
+    v = st["stories"][key]
+    since = [m for m in st["merges"] if m["at_order"] > v.get("merges_seen", 0)]
+    mine = set(f for f in files if not f.startswith(".elixa/"))
+    clash = sorted({f for m in since for f in m["files"] if f in mine})
+    if clash:
+        out.append("changes files a story merged while it was building also changed: " + ", ".join(clash[:5]))
+    return out
+
+
+def checks(code: Path, wt: Path) -> list:
+    """The unit tests and the standards gate on the rebased story; the failures, as lines."""
+    prof = profile(code)
+    out = []
+    unit = prof.get("unitTest")
+    if unit:
+        r = subprocess.run(unit, shell=True, cwd=wt, capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            tail = (r.stdout + r.stderr).strip().splitlines()
+            out.append(f"unit tests fail ({unit}): " + (tail[-1][:200] if tail else f"exit {r.returncode}"))
+    if GATE.exists() and prof.get("planningRoot") and not os.environ.get("BUILDER_HELPER_CMD"):
+        r = subprocess.run([sys.executable, str(GATE), "--code", str(wt), "--planning", prof["planningRoot"]],
+                           cwd=wt, capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            out.append("the standards gate fails: " + " | ".join(l for l in r.stdout.splitlines()
+                                                                     if "BREACH" in l)[:300])
+    return out
+
+
+def merge_story(code: Path, st: dict, key: str) -> str:
+    """Rebase, check, flag, merge. Returns the new status of the story."""
+    v = st["stories"][key]
+    wt = tree_of(code, v["helper"])
+    base = main_branch(code)
+    r = git(wt, "rebase", base)
+    if r.returncode != 0:
+        git(wt, "rebase", "--abort")
+        if v["tries"] < 2:
+            journal(code, f"{key}: conflicts with the new main; built again from it")
+            v.update(status=WAITING, why="rebuilt after a conflict with main")
+            return WAITING
+        return flag(code, st, key, ["conflicts with main twice"])
+    files = changed_files(wt, base)
+    problems = checks(code, wt)
+    if problems:
+        if v["tries"] < 2:
+            journal(code, f"{key}: after rebasing, {'; '.join(problems)}: built again")
+            v.update(status=WAITING, why="; ".join(problems))
+            return WAITING
+        return flag(code, st, key, problems)
+    found = flags(code, st, key, files)
+    if found:
+        return lead_decides(code, st, key, found, files)
+    return land(code, st, key, files)
+
+
+def land(code: Path, st: dict, key: str, files: list) -> str:
+    v = st["stories"][key]
+    r = git(code, "merge", "--ff-only", f"story/{key}")
+    if r.returncode != 0:
+        return flag(code, st, key, ["main moved during the merge: " + r.stderr.strip()[:200]])
+    st["merges"].append({"key": key, "files": files, "at": now(), "at_order": len(st["merges"]) + 1})
+    v.update(status=MERGED, merged=now(), files=files, why="")
+    journal(code, f"{key} merged ({len(files)} files)")
+    return MERGED
+
+
+def flag(code: Path, st: dict, key: str, why: list) -> str:
+    st["stories"][key].update(status=FLAGGED, why="; ".join(why))
+    journal(code, f"{key} FLAGGED for a person: {'; '.join(why)}")
+    return FLAGGED
+
+
+def lead_decides(code: Path, st: dict, key: str, found: list, files: list) -> str:
+    """A fresh lead session judges a flagged merge, from the journal, the plan and the diff."""
+    v = st["stories"][key]
+    d = code / ".elixa" / "build" / "decisions"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{key}.flags.json").write_text(json.dumps({"story": key, "branch": f"story/{key}", "flags": found,
+                                                     "files": files, "worktree": str(tree_of(code, v["helper"]))},
+                                                    indent=1) + "\n")
+    journal(code, f"{key}: merge flagged ({'; '.join(found)}): the lead judges")
+    subprocess.run(helper_cmd("lead", key, ""), cwd=code, stdin=subprocess.DEVNULL, capture_output=True)
+    try:
+        verdict = json.loads((d / f"{key}.json").read_text())
+    except (OSError, ValueError):
+        return flag(code, st, key, found + ["the lead wrote no decision"])
+    what = verdict.get("verdict")
+    journal(code, f"{key}: the lead says {what}: {verdict.get('why', '')}")
+    if what == "merge":
+        return land(code, st, key, files)
+    if what == "send-back" and v["tries"] < 2:
+        v.update(status=WAITING, why=verdict.get("why", "sent back by the lead"))
+        return WAITING
+    if what == "park":
+        v.update(status=PARKED, why=verdict.get("why", "parked by the lead"))
+        return PARKED
+    return flag(code, st, key, found + [f"the lead: {verdict.get('why', what)}"])
+
+
+# ── the run ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def recover(code: Path, st: dict) -> None:
+    """Resume: a story building with no helper alive goes back to the queue."""
+    for k, v in st["stories"].items():
+        if v["status"] == BUILDING:
+            pid = (st["helpers"].get(v["helper"]) or {}).get("pid")
+            alive = False
+            if pid:
+                try:
+                    os.kill(pid, 0)
+                    alive = True
+                except OSError:
+                    pass
+            if not alive:
+                v.update(status=WAITING, tries=max(0, v["tries"] - 1))
+                journal(code, f"resume: {k} was building with no helper alive; back in the queue")
+    st["helpers"] = {}
+    save(code, st)
+
+
+def summary(st: dict) -> str:
+    c = {}
+    for v in st["stories"].values():
+        c[v["status"]] = c.get(v["status"], 0) + 1
+    return ", ".join(f"{n} {s}" for s, n in sorted(c.items()))
+
+
+def run(code: Path, helpers: int) -> int:
+    if git(code, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        print("the code folder has uncommitted changes: commit or stash them first")
+        return 2
+    ensure_merge_rule(code)
+    st = load(code)
+    recover(code, st)
+    live = {}                                    # helper -> Popen
+    names = [f"h{i + 1}" for i in range(helpers)]
+    stop, last_note = False, 0.0
+    while True:
+        # finished helpers: merge their story, one at a time
+        for h, p in list(live.items()):
+            if p.poll() is None:
+                continue
+            del live[h]
+            key = st["helpers"].pop(h)["story"]
+            v = st["stories"][key]
+            res = outcome(tree_of(code, h), key)
+            status = res.get("status")
+            if status == "done":
+                v["status"] = BUILT
+                v["merges_seen"] = v.get("merges_seen", 0)
+                merge_story(code, st, key)
+            elif status == "parked":
+                v.update(status=PARKED, why=res.get("note") or res.get("why") or "parked by its helper")
+                journal(code, f"{key} parked by {h}: {v['why']}")
+            else:
+                v.update(status=WAITING if v["tries"] < 2 else FLAGGED,
+                         why=f"the helper ended with no outcome (exit {p.returncode})")
+                journal(code, f"{key}: {h} ended with no outcome (exit {p.returncode})")
+            save(code, st)
+        # a person asked to stop: nothing new starts; running helpers finish their story
+        if time.monotonic() - last_note > NOTE_EVERY:
+            busy = ", ".join(f"{h} {st['helpers'][h]['story']}" for h in live) or "none"
+            stop = note(code, f"build: {summary(st)}; building {busy}") or stop
+            last_note = time.monotonic()
+        if not stop:
+            for h in names:
+                if h in live:
+                    continue
+                key = pick(st, h)
+                if not key:
+                    break
+                st["stories"][key]["merges_seen"] = len(st["merges"])
+                live[h] = start_helper(code, st, h, key, len(st["order"]))
+        save(code, st)
+        if not live:
+            break
+        time.sleep(TICK)
+    for k in blocked(st):
+        st["stories"][k].update(status=PARKED, why="a story it needs was parked or flagged")
+    save(code, st)
+    left = [k for k, v in st["stories"].items() if v["status"] in (WAITING, FLAGGED)]
+    journal(code, f"run ends: {summary(st)}" + (" (stopped by a person)" if stop else ""))
+    print(f"build: {summary(st)}")
+    for k in left:
+        print(f"NEEDS A PERSON {k}: {st['stories'][k].get('why') or st['stories'][k]['status']}")
+    return 3 if stop else 1 if left else 0
+
+
+def main(argv: list) -> int:
+    code = Path.cwd()
+    if not argv or argv[0] not in ("plan", "run", "start", "wait", "status"):
+        print(__doc__)
+        return 2
+    cmd = argv[0]
+    if cmd == "plan":
+        st = plan(code)
+        print(f"plan: {len(st['order'])} stories; {summary(st)}")
+        return 0
+    if cmd == "status":
+        st = load(code)
+        for k in st["order"]:
+            v = st["stories"][k]
+            print(f"{k} wave {v['wave']} {v['status']}" + (f" ({v['why']})" if v.get("why") else ""))
+        print(summary(st))
+        return 0
+    n = profile(code).get("helpers") or 3
+    if "--helpers" in argv:
+        n = int(argv[argv.index("--helpers") + 1])
+    if cmd == "run":
+        return run(code, n)
+    log = code / ".elixa" / "build" / "run.log"
+    if cmd == "start":
+        log.parent.mkdir(parents=True, exist_ok=True)
+        p = subprocess.Popen([sys.executable, __file__, "run", "--helpers", str(n)], cwd=code,
+                             stdout=open(log, "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                             start_new_session=True)
+        (code / ".elixa" / "build" / "run.pid").write_text(str(p.pid))
+        print(f"build started (pid {p.pid}); `build_run.py wait` until it ends")
+        return 0
+    # wait: up to 9 minutes, then say it still runs (call wait again)
+    pid = int((code / ".elixa" / "build" / "run.pid").read_text())
+    end = time.monotonic() + 540
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            print(log.read_text()[-3000:])
+            st = load(code)
+            left = [k for k, v in st["stories"].items() if v["status"] in (WAITING, FLAGGED)]
+            return 1 if left else 0
+        time.sleep(10)
+    print(f"still running: {summary(load(code))}; call `build_run.py wait` again")
+    return 4
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -5,19 +5,19 @@ Why (Elixa tasks/todo.md 5a items 3, 5, 9, 12): v3 spawned 361 agents and its lo
 history on every call. One fresh session per row, built from the project memory file and the row's pack, keeps each
 context small; the board, not a long chat, carries memory from row to row.
 
-    python3 run_session.py slice <S-n>              build the sprint's ready rows in ONE session (prompts/build-slice.md),
-                                                    Stop hook: row_guard.py over every row (5e item 23)
-    python3 run_session.py row  <KEY> <S-n> [i/n]   build one row (prompts/build-row.md), Stop hook: row_guard.py
-    python3 run_session.py slicefix <S-n> <KEY,KEY>  fix the round's failing rows in ONE session that reads its own
-                                                    slice plan (prompts/build-slice-fix.md; Elixa LEAN-REMAINDER-DESIGN
-                                                    B1), Stop hook: row_guard.py over every row
-    python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row (paired, or a row slicefix did not record)
+    python3 run_session.py row  <KEY> <S-n> [i/n]   build one row (prompts/build-row.md), Stop hook: row_guard.py;
+                                                    in a whole build, a helper (build_run.py) runs this in its worktree
+    python3 run_session.py fix  <KEY> <S-n> [i/n]   fix one failing row after a full-test round
+(The slice and slicefix modes, one session for a whole slice, went with the Cowork shape on 2026-12-14; their last
+version is the tag builder-slice-mode-final.)
     python3 run_session.py blind <S-n>              the blind tester (prompts/blind-tester.md); it may not read the code
     python3 run_session.py tidy <S-n>               the blind tester fixes static-analysis findings in its own tests
                                                     (prompts/blind-tidy.md), same limits and record as blind
     python3 run_session.py review <S-n>             the blind tester reviews the tests the builder questions
                                                     (.elixa/sprints/<S-n>/questioned-tests.md) against the
                                                     requirements, never the code (prompts/blind-review.md)
+    python3 run_session.py lead <KEY> <S-n>         the lead judges one flagged merge of a whole build (build_run.py;
+                                                    prompts/lead-merge.md); it writes .elixa/build/decisions/<KEY>.json
     python3 run_session.py adopt <S-n>              full auto: the blind tester keeps or undoes each test commit
                                                     nobody accounts for (the end check's item 9t), instead of a
                                                     person recording it (prompts/blind-adopt.md; Bharath 2026-12-13)
@@ -514,7 +514,7 @@ def main(argv: list) -> int:
     # "Tester reviews its own", after Study Anchors SL-04 carried two rows on a test helper that edits nothing)
     base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"]) else 3
     fixed_len = ("blind", "slice", "tidy", "review", "adopt", "slicefix")
-    if not argv or argv[0] not in ("row", "fix", "blind", "slice", "tidy", "review", "adopt", "slicefix") or \
+    if not argv or argv[0] not in ("row", "fix", "blind", "tidy", "review", "adopt", "lead") or \
             len(argv) not in (base, base + (argv[0] not in fixed_len)):
         print(__doc__)
         return 2
@@ -549,7 +549,8 @@ def main(argv: list) -> int:
         (code / ".elixa" / "sprints" / sprint / "unrecorded-tests.json").write_text(json.dumps(unrecorded, indent=1) + "\n")
     prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md", "review": "blind-review.md",
                                        "adopt": "blind-adopt.md",
-                                       "slice": "build-slice.md", "slicefix": "build-slice-fix.md"}.get(mode, "build-row.md")
+                                       "slice": "build-slice.md", "slicefix": "build-slice-fix.md",
+                                       "lead": "lead-merge.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
@@ -557,13 +558,17 @@ def main(argv: list) -> int:
                  "{ROWS}": listed, "{ROUND}": str(last_round(code, sprint))}.items():
         prompt = prompt.replace(k, v)
     lean, mcp_file = lean_args(code)
-    cmd = ["claude", "-p", prompt, "--model", profile.get("rowModel", "sonnet"), "--allowedTools", ALLOWED] + lean
+    model = profile.get("leadModel", "opus") if mode == "lead" else profile.get("rowModel", "sonnet")
+    cmd = ["claude", "-p", prompt, "--model", model, "--allowedTools", ALLOWED] + lean
     settings = {}
     if tester:
         deny = []
         for d in profile.get("sourceDirs") or []:
             deny += [f"Read(./{d}/**)", f"Grep(./{d}/**)", f"Glob(./{d}/**)"]
         settings["permissions"] = {"deny": deny}
+    elif mode == "lead":
+        # the lead judges and writes its decision; it changes no code and no test
+        settings["permissions"] = {"deny": protected_denies(code)}
     else:
         # the blind tester's tests, expected results and record of its commits are not the row's to change (5c item
         # 19). `Edit(...)` covers Edit, Write and NotebookEdit; a `Write(path)` rule never matches (Claude Code

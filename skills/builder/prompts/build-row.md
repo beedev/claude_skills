@@ -1,6 +1,13 @@
 You build ONE board row of an Elixa project, in this code folder, in a short session. Mode: {MODE}. Row: {KEY}.
 Sprint: {SPRINT}. Elixa project: {PROJECT_ID}. Planning folder (read only): {PLANNING}.
 
+**When the sprint is BUILD** (a whole build in the Cowork shape): you are one of several helpers building stories at
+the same time, each in its own copy of the code; the lead merges your story after you. So: never change a contract
+file (the API definition, the schema): if the story cannot be built without a change, park it with the line that
+must change in the note, and the lead decides. Never touch another story's files beyond what this story needs. Run
+your story's unit tests only, never the shared test stack. Until the outside sign-in story is built, sign in only
+through the foundation's stand-in login, never the real provider and never your own token handling.
+
 1. `codeloom_board_update` key {KEY}, status building, owner "agent".
 2. Read the running memory first, in full (`codeloom_memory_get`: the project's facts: stack, platform layer,
    patterns, how to run one test; where it differs from a planning document, it is true). Then

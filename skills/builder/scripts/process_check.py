@@ -201,14 +201,28 @@ def effective_refs(r: dict, stories: dict) -> tuple:
     return refs, where
 
 
-def fetch_board(sdir: Path, sprint: str, read) -> tuple:
+BUILD = "BUILD"   # a whole build in the Cowork shape (build_run.py): every story of the planner's build waves
+
+
+def build_keys(planning: Path) -> list:
+    """The stories of a whole build: `docs/deliverables/build-waves.json` in the planning folder (pack_sprints.py)."""
+    f = planning / "docs" / "deliverables" / "build-waves.json"
+    return [s["id"] for s in json.loads(f.read_text())["stories"]]
+
+
+def fetch_board(sdir: Path, sprint: str, read, planning: Path = None) -> tuple:
     """(board, error). The script, not the model, saves the sprint's board (5c item 22 follow-up, 2026-11-28): the
     CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17 rows, though
     Elixa's answer had them. A check must not rest on a file the model retypes. So codeloom_board_get sprint SPRINT is
     read here and written to board.json exactly as returned (run_session.py and later steps read that file). When Elixa
     cannot answer, nothing is written, any old board.json is not used, and the error is returned."""
     try:
-        board = read("codeloom_board_get", {"sprint": sprint})
+        if sprint == BUILD:
+            board = read("codeloom_board_get", {"keys": build_keys(planning or Path("."))})
+            if isinstance(board, dict):
+                board = {**board, "sprint": BUILD}
+        else:
+            board = read("codeloom_board_get", {"sprint": sprint})
         if not isinstance(board, dict):
             raise RuntimeError(f"the answer is not a board: {str(board)[:120]}")
     except Exception as e:  # noqa: BLE001 - the check fails with the reason
@@ -541,7 +555,7 @@ def main(argv: list) -> int:
                "codeloom_memory_add, read with codeloom_memory_get)"])
     sys.path.insert(0, str(HERE))
     from elixa_send import read_tool  # noqa: E402
-    board, fetch_error = fetch_board(sdir, sprint, lambda tool, args: read_tool(code, tool, args))
+    board, fetch_error = fetch_board(sdir, sprint, lambda tool, args: read_tool(code, tool, args), planning)
     if fetch_error:
         check("9/14", "board rows", [f"the sprint's board could not be read from Elixa ({fetch_error}); nothing is "
                                      "checked against a board.json written by hand: make Elixa answer, then run the "

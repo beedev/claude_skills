@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project sprint by sprint from the AI SDLC Planner's documents, row by row from Elixa's work board - one session per slice that builds its rows one by one, each from its exact pack, the prototype as the frontend's reference, a blind acceptance tester, one sprint test of at most 3 rounds against a stack that stays up, leftovers carried to the next sprint, scripted process checks, and a person's (or a scripted PO) approval. Paired (row by row with the person) or autonomous (claude -p, one session per slice). Use for "/builder init", "/builder sprint <S-n> [full-auto]", "/builder slice <SL-id>", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
+description: Builds an Elixa project from the AI SDLC Planner's documents in one build, the Cowork shape - the foundation first (with a stand-in login), a blind acceptance tester who writes every test in one pass, several helpers building stories at the same time in their own git worktrees in the planner's dependency order (build waves), each story merged one at a time after checks and judged by a lead when flagged, one full test of at most 3 rounds, outside services (an enterprise sign-in) connected last, scripted process checks, and one approval. Use for "/builder init", "/builder build [full-auto]", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -91,12 +91,20 @@ make, so it is fixed in the skills repository for everyone.
    true). Keep it current: when a fact changes, add an entry that `supersedes` the old one; a decision that changes
    what a planning document says is an `override` naming the document and section. Commit.
 
-## /builder sprint <S-n> [paired|autonomous] [auto-approve by "<name>"] [po-decides] [full-auto]
+## /builder build [auto-approve by "<name>"] [po-decides] [full-auto]
 
-`/builder slice <SL-id> …` is the same with the slice as a one-slice sprint. Default: paired for the first sprint,
-then what the person chose. `SPRINT` below is the key given.
+The whole plan in one build, the Cowork shape (Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md, approved by
+Bharath 14 Dec; it replaced `/builder sprint` and `/builder slice`, whose last version is the skills repo tag
+`builder-slice-mode-final`). One mind judges, many hands build: you lay the foundation and judge; the blind tester
+writes every acceptance test once; `scripts/build_run.py` runs the helpers, several stories at the same time, in the
+planner's dependency order (`docs/deliverables/build-waves.json`, written by the planner's pack_sprints.py), and
+merges them one at a time; one full test at the end; one approval. The planner's slices stay the delivery increments
+(what a person sees grow); they are no longer where the build stops and starts. `SPRINT` below is `BUILD`: the
+build's records live in `.elixa/sprints/BUILD/`, and every step below that names SPRINT uses it. When the planning
+folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
+`python3 SKILL_DIR/../planner/scripts/pack_sprints.py` in the planning folder first; it changes no sprint.
 
-0. **Start.** `RUN start builder "<the command as given, e.g. /builder sprint S-3 autonomous>"`. `codeloom_get_responses` (source "builder") and apply them. `RUN check "start check"`, then run
+0. **Start.** `RUN start builder "<the command as given, e.g. /builder build full-auto>"`. `codeloom_get_responses` (source "builder") and apply them. `RUN check "start check"`, then run
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT` (its first check: the skills and this Elixa fit, see
    the planner's `elixa_compat.py`; on a misfit say its words and stop): it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
@@ -131,7 +139,13 @@ then what the person chose. `SPRINT` below is the key given.
    never from memory; tables from `schema.sql`; API types and stubs generated from the OpenAPI files; the frontend
    shell (with a standards pack: from the pack's kit and example screen; without one: from the prototype's code);
    one screen that calls one API that writes one table, end to end; the stack up
-   and staying up. **The cross-cutting layers** (sign-in and grants, errors, logging, configuration, cache, HTTP
+   and staying up. **The stand-in login** (Bharath 2026-12-14: "you cannot develop login first; a dummy login,
+   finish everything, then integrate the enterprise login"): when a story of the build is marked outside
+   (`build-waves.json`, `outside: true`) because it connects an enterprise sign-in, build a local stand-in now: a
+   sign-in with test users and roles (named in the running memory), behind the same interface the real provider
+   will fill (the pack's auth module's interface when the standards name one). Roles and grants are the app's own and
+   are enforced from the first story against it. The outside story, built last, swaps the stand-in for the real
+   provider and proves one real sign-in end to end; nothing else changes then. **The cross-cutting layers** (sign-in and grants, errors, logging, configuration, cache, HTTP
    client, AI gateway, audit, whatever else the architecture lists): the list is the planner's, `layers` in
    `<planning>/architecture-generated/architecture.json`, each needed or not needed with why. (A supplied
    architecture has no such list: write each layer's id, name and needed into builder.json yourself, from that
@@ -157,8 +171,8 @@ then what the person chose. `SPRINT` below is the key given.
    adjusted to the folders you made. **One coverage entry for every part that has its own tests**, the frontend as
    much as the backend (the CRM App reported backend coverage only for 17 sprints, 2026-12-04); prove it once with
    `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
-2. **Blind tests.** `python3 SKILL_DIR/scripts/run_session.py blind SPRINT`. It writes `expected.json` and
-   `tests/acceptance/SPRINT/` from the requirements without seeing the code. Its "unspecified" criteria go to the
+2. **Blind tests, every story in one pass, while nothing is built yet.** `python3 SKILL_DIR/scripts/run_session.py
+   blind BUILD`. It writes `expected.json` and `tests/acceptance/BUILD/` from the requirements without seeing the code. Its "unspecified" criteria go to the
    person in one ask notification. Testing follows the change (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.4): each
    row runs its unit tests (build-row.md step 4), and the sprint test runs this sprint's blind tests, every unit test
    (seconds; they hold the contracts older stories rely on, which the story designs name under "Touches existing
@@ -174,25 +188,26 @@ then what the person chose. `SPRINT` below is the key given.
    ask the person, never switch it off.
    **No full suite at the end of an increment** (LEAN-BUILD-DESIGN section 2.4): every test runs only when a
    person presses "Run every test" in Elixa (`/builder check tests`).
-3. **Rows**, ready rows in board order, numbered i of n (n = the ready rows). **Autonomous: one session for the
-   slice** (5e item 23): `python3 SKILL_DIR/scripts/run_session.py slice SPRINT`. It plans the slice once
-   (`slice-plan.md`), then builds each row as build-row.md says, each with its own commit, row file, as-built note and
-   board update; the Stop hook checks every row. It prints a **warning** for a large slice (over 12 rows or 40
-   criteria; Elixa shows the same on the sprint): say it in the start notification and go on, the planner made the
-   slice. Then read `.elixa/rows/<KEY>.json` for each row; a row it did not record (the session ran out, or a guard
-   failed) is built on its own: `run_session.py row <KEY> SPRINT <i>/<n>`. **Paired:** row by row, here, following
-   `SKILL_DIR/prompts/build-row.md`; show the person the first finished row (the screen beside its prototype) before
-   starting the second. **Stop between rows:** paired, run `RUN check "building <KEY> (i of n)"` before each row; the
-   slice session and `run_session.py row` make that check themselves. Exit 3 (or rows recorded "skipped") means a
-   person asked in Elixa to stop: start no new row, skip the sprint test, save the board, send the report
-   notification (rows done, rows left) and `RUN finish stopped "<rows done, rows left>"`.
+3. **The stories, by the helpers, at the same time.** `RUN check "building the stories"`, then
+   `python3 SKILL_DIR/scripts/build_run.py plan` (the build's state from the saved board and the waves), then
+   `python3 SKILL_DIR/scripts/build_run.py start` and `build_run.py wait` again each time it says "still running"
+   (a tool call times out; the build does not). What it does, so you can judge what it reports: a story starts as
+   soon as every story it needs is merged; up to builder.json `helpers` (default 3) stories build at once, each by
+   `run_session.py row <KEY> BUILD` in the helper's own git worktree (`.elixa-worktrees/`), with every row guard;
+   each finished story is rebased onto main, checked (builder.json `unitTest` and the standards gate) and merged
+   one at a time; a merge that changes a contract file, the blind tester's files, or a file a story merged meanwhile
+   also changed is judged by a fresh lead session (`run_session.py lead`, prompts/lead-merge.md), which reads the
+   lead journal `.elixa/build/lead-journal.md`; the outside stories go last. The journal and
+   `.elixa/build/state.json` are the build's memory: after a stop, `build_run.py start` again resumes. Exit 3 means
+   a person asked in Elixa to stop: helpers finished their story, nothing new started; skip the full test, save the
+   board, send the report and `RUN finish stopped "<stories merged, left>"`. Lines "NEEDS A PERSON <KEY>: <why>"
+   are stories flagged twice or with no outcome: in full auto, park each with its why (`codeloom_board_update`); a
+   story that needs a parked one was parked by the script. Never build a story by hand around the conductor.
    **A target row gets a time budget** (Bharath 2026-12-05; the CRM App's RQ-113 "reach 90% line coverage" took most
    of SL-16's 4h40 and was carried anyway). A row whose "done" is a measured number rather than a behaviour (line
-   coverage at least N%, a response time, a bundle size, a score) is built last in its sprint, with **45 minutes** of
-   work: measure first, work on the largest gaps, measure again. When the budget is spent, record what was reached
-   (the number, how it was measured) in the row's evidence: done when it meets the target; otherwise carried once,
-   with the reached number in its note. A target row carried once already goes to the person (ask), never carried
-   twice.
+   coverage at least N%, a response time, a bundle size, a score) gets **45 minutes** of work: measure first, work on
+   the largest gaps, measure again. When the budget is spent, record what was reached (the number, how it was
+   measured) in the row's evidence: done when it meets the target; otherwise parked with the reached number.
    **A test that looks wrong is never yours to fix.** Nobody in a build (you, a row or fix session, a subagent)
    edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
    with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in
@@ -209,16 +224,14 @@ then what the person chose. `SPRINT` below is the key given.
    Build tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
    only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
    and is not read.
-4. **Sprint test**, once the sprint's rows are in: `python3 SKILL_DIR/scripts/sprint_test.py SPRINT` (it sends
-   "sprint test, round N" itself). On failures, fix the failing rows in **one** session that holds the slice plan:
-   `run_session.py slicefix SPRINT <KEY,KEY>` (Elixa LEAN-REMAINDER-DESIGN-2026-12-13 B1; a row it did not record:
-   `run_session.py fix <KEY> SPRINT`; paired, here, after `RUN check "fixing <KEY> (i of n), round N"`), then run the
+4. **One full test**, once every story is merged: `python3 SKILL_DIR/scripts/sprint_test.py BUILD` (every story's
+   blind tests, every unit test, the key flows, the screens; it sends "sprint test, round N" itself). On failures,
+   fix each failing story with `run_session.py fix <KEY> BUILD` in the code folder, one after another, then run the
    next round. **The next round reruns only what failed** (with RERUN_FAILED=1) and records the rest "passed-earlier";
    when it passes the script exits 5: run it once more for the **confirming full round**, which may be one over the
    limit. No round after a full pass; the sprint is green only when a full round passed. **At most 3 rounds** (the
-   script refuses a fourth, except that confirming round). What still fails becomes a row at the top of the next sprint:
-   `codeloom_board_update` with `carry_over` {…, found_by "sprint-test", evidence: the round file}; mark the row
-   failed. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
+   script refuses a fourth, except that confirming round). What still fails after the last round is parked with the round file as evidence
+   (`codeloom_board_update` status parked, the failure as note): there is no next sprint to carry it to. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
    **Then code quality:** `RUN check "code quality"`, `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT`.
    Coverage is reported, never a target: do not write tests to raise the number. A static analysis finding is a
@@ -248,8 +261,8 @@ then what the person chose. `SPRINT` below is the key given.
      every other case it goes to the person as above.
    - `full-auto` (Elixa runs the project in full auto, 5e part D; nobody waits to approve): the sprint is never left
      waiting for a result a person would only confirm. When the last round has failures but **no blocker**, and each
-     failing row was carried into the next sprint (step 4): record the rows that passed as accepted, each failing row
-     as rejected with the note "carried to <next sprint> as <new key>: <the failure>", and approve the sprint with
+     failing row was parked (step 4): record the rows that passed as accepted, each failing row
+     as rejected with the note "parked after the full test: <the failure>", and approve the build with
      by_name "PO agent (full auto)". The builder's own exceptions take the safe side instead of waiting: an amendment
      (a known vulnerability accepted, a stack change, a requirement read differently) is not made, the decided
      version or requirement is kept and the row is parked with the question; a manual item is parked.
@@ -271,11 +284,13 @@ then what the person chose. `SPRINT` below is the key given.
      **Screens that differ from the prototype** (Bharath 2026-12-06: "Builder fixes, then carries"): a failing screen
      comparison is a sprint-test failure like any other: fix it in the rounds (the rows whose screens differ, against
      their prototype screen), at most 2 fix rounds for the screens. What still differs after them is **carried**: the
-     row is rejected with the note "carried to <next sprint> as <new key>: screen <name> differs from the prototype
+     row is rejected with the note "parked: screen <name> differs from the prototype
      (<diff>)", and the report notification lists each screen with its images. Never an ask, and never a switch of the
      check mode (pixels to tokens) to make it pass: a check mode is the planner's (its prototype) to give.
-   - Once every row has a decision and none is "changes": `codeloom_board_update` with `approve_sprint` SPRINT and
-     by_name the approver. Elixa folds each accepted change row into its requirement (its delta) and records it, so
+   - Once every row has a decision and none is "changes": **one approval for the build**, recorded on every slice
+     of the delivery plan: `codeloom_board_update` with `approve_sprint` <SL-nn> for each, by_name the approver, and
+     a note "approved as part of the whole build, full test round N" (a slice record must never look as if a slice
+     test ran that did not). Elixa folds each accepted change row into its requirement (its delta) and records it, so
      the board holds one current version. A refusal names the rows still undecided or sent back: those go back to
      the person; never record a decision to get past it.
    - Then start the approved version on this computer: `python3 SKILL_DIR/scripts/deploy_local.py SPRINT` from the
