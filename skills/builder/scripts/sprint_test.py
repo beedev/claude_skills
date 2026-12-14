@@ -31,7 +31,8 @@ may be one over the limit. No round runs after a full pass. A sprint is green on
 round that passed.
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
 3 the round limit is reached, 4 a person asked in Elixa to stop (no round is run), 5 the failures are fixed: run the
-confirming full round next, 6 (BUILD) stories are not merged yet: no round is run or counted.
+confirming full round next, 6 (BUILD) stories are not merged yet, 7 a row questions a test the blind tester has not
+reviewed (run_session.py review first): in both no round is run or counted.
 A failed-only round reruns only the failed tests when builder.json sprintTest.lastFailedFile names the runner's list
 (each round keeps its own copy); without it the kinds that failed run whole. Before the round it sends Elixa a
 heartbeat whose note is the step ("sprint test, round 2"): the Build tab's Now line (Elixa 5c items 20 and 25).
@@ -50,6 +51,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MAX_ROUNDS = 3
 NOT_MERGED = 6        # exit code: a whole build still has stories to merge; no round is run or counted
+UNREVIEWED = 7        # exit code: a row questions a test the blind tester has not reviewed; no round is run
 ORDER = ["start", "architecture", "acceptance", "regression", "screens", "unit"]
 
 
@@ -171,6 +173,13 @@ def main(argv: list) -> int:
             print(f"No round: {len(left)} stories are not merged or parked yet ({', '.join(left)}). The full test runs "
                   f"once every story is merged; finish the build first. No round was used.")
             return NOT_MERGED
+    import questioned as qmod
+    open_q = qmod.unreviewed(code)
+    if open_q:
+        print(f"No round: {len(open_q)} questioned test(s) the blind tester has not reviewed: "
+              + "; ".join(f"{q['test']} ({q['row']})" for q in open_q)
+              + f". Run `python3 {HERE / 'run_session.py'} review {sprint}` first. No round was used.")
+        return UNREVIEWED
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
     st = profile.get("sprintTest") or {}
     sdir = code / ".elixa" / "sprints" / sprint

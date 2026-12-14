@@ -58,8 +58,12 @@ demo seed or another test's data (counts, phone numbers, names); the demo reset 
    that question; the scripted PO does not decide the customer's standards.
 5. Commit: `git add` the files you changed, `git commit -m "{KEY}: <title>"`.
 6. Write `.elixa/rows/{KEY}.json` = {"key", "status", "evidence": [{"kind", "ref", "note"}], "quickCheck":
-   {"command", "exit"}, "commit", "reason", "asBuilt"} and send the same to `codeloom_board_update` (status,
-   evidence, note).
+   {"command", "exit"}, "commit", "reason", "asBuilt", "questionedTests"} and send the same to `codeloom_board_update`
+   (status, evidence, note). **`questionedTests`** = [{"test": "path::name", "why": what the test expects, and the
+   requirement, contract or standards-pack words it contradicts}] for every acceptance test you judge wrong ([] when
+   none). Never change such a test and never build to a wrong one: name it here, and build what the requirement says.
+   The blind tester reviews each one before the next test round (sprint_test.py runs no round until it has), so a
+   test questioned only in prose is never reviewed.
    - done: evidence names the commit, the test file and its result, and the **as-built note**: `asBuilt` =
      {"design": the refs "design" you followed, "criteria": [{"criterion": the WHEN/THEN text, "files": [the code
      files that implement it, paths from the code folder], "tests": [the tests that prove it, `path::name`]}],

@@ -250,7 +250,11 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    edits `tests/acceptance/`, `expected.json` or `blind.json`: the harness denies the file tools there, and doing it
    with Bash is the same breach. Only the blind tester (`run_session.py blind`, which records its commits in
    blind.json) or a person changes them. A row that fails on a test it thinks is wrong is marked failed with the
-   test, the reason and a recommendation (build-row.md step 8). **In full auto** (Bharath 2026-12-06: "Tester reviews
+   test, the reason and a recommendation (build-row.md step 8), and names it in its record's `questionedTests`
+   (build-row.md step 6): **sprint_test.py runs no round (exit 7) while a questioned test is not reviewed**, and
+   `run_session.py review SPRINT` adds every unreviewed one to questioned-tests.md and records them as reviewed in
+   blind.json (CRM rerun 6, 14 Dec: ten rows questioned tests in prose only and no review ran in the final rounds).
+   **In full auto** (Bharath 2026-12-06: "Tester reviews
    its own"), write every such test of the sprint into `.elixa/sprints/SPRINT/questioned-tests.md` (per test the row,
    `path::name`, what it expects, what the requirement or contract says, the failure, your recommendation) and run
    `python3 SKILL_DIR/scripts/run_session.py review SPRINT`: the blind tester judges each against the requirement,

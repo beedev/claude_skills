@@ -106,3 +106,29 @@ def test_a_whole_builds_board_is_read_in_batches_that_halve_when_too_large():
     board = process_check.read_rows(read, [f"K{i}" for i in range(43)])
     assert len(board["rows"]) == 43 and board["counts"] == {"done": 43} and board["retired_tests"] == [{"story": "X"}]
     assert max(asked) == 8 and all(n <= 3 for n in asked[1:] if n not in (8, 4))
+
+
+def test_a_questioned_test_holds_the_next_round_until_the_blind_tester_reviewed_it(tmp_path):
+    """CRM rerun 6: rows questioned tests in prose, no review ran, and three rounds fixed code only. A row names the
+    test in its record; no round runs until a review session was given it."""
+    import questioned
+    code = code_folder(tmp_path, {"sprintTest": {"start": "true", "architecture": "true", "acceptance": "true"}})
+    _state(code, {"A": {"status": "merged"}})
+    (code / ".elixa" / "rows").mkdir(parents=True)
+    (code / ".elixa" / "rows" / "DN-008.json").write_text(json.dumps({"key": "DN-008", "questionedTests": [
+        {"test": "BUILD/DN-008.spec.ts::AC-1", "why": "DELETE without the If-Match the contract requires"}]}))
+    r = run("sprint_test.py", ["BUILD"], code)
+    assert r.returncode == 7 and "DN-008.spec.ts::AC-1" in r.stdout and "review BUILD" in r.stdout
+    assert not list((code / ".elixa" / "sprints" / "BUILD").glob("round-*.json"))
+    assert questioned.write_for_review(code, "BUILD") == ["BUILD/DN-008.spec.ts::AC-1"]
+    assert "If-Match" in (code / ".elixa" / "sprints" / "BUILD" / "questioned-tests.md").read_text()
+    # what run_session.py records after the review session
+    import run_session
+    subprocess.run(["git", "init", "-q"], cwd=code)
+    log = code / ".elixa" / "sprints" / "BUILD" / "sessions" / "review.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("")
+    from datetime import datetime
+    run_session.record_blind(code, "BUILD", "", datetime.now(), log, reviewed=["BUILD/DN-008.spec.ts::AC-1"])
+    assert questioned.unreviewed(code) == []
+    assert run("sprint_test.py", ["BUILD"], code).returncode == 0

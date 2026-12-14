@@ -128,7 +128,7 @@ def _git(code: Path, *args: str) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def record_blind(code: Path, sprint: str, head_before: str, started: datetime, log: Path) -> list:
+def record_blind(code: Path, sprint: str, head_before: str, started: datetime, log: Path, reviewed: list = None) -> list:
     """After a blind session: write the commits it made (git, from the HEAD before it to the HEAD after) into
     `.elixa/sprints/<S>/blind.json`. This script writes it, not the model; builder sessions are denied Edit/Write on
     it. process_check.py end accepts a test-changing commit as the blind tester's only when a file like this names
@@ -143,7 +143,8 @@ def record_blind(code: Path, sprint: str, head_before: str, started: datetime, l
     data.setdefault("sessions", []).append({"started": started.isoformat(timespec="seconds"),
                                             "ended": datetime.now().isoformat(timespec="seconds"),
                                             "headBefore": head_before or None, "commits": commits,
-                                            "log": str(log.relative_to(code))})
+                                            "log": str(log.relative_to(code)),
+                                            **({"reviewed": reviewed} if reviewed else {})})
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(data, indent=2) + "\n")
     return commits
@@ -536,6 +537,10 @@ def main(argv: list) -> int:
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
     key, sprint = ((None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt", "slicefix")
                    else (argv[1].upper(), argv[2]))
+    to_review = []
+    if mode == "review":
+        import questioned as qmod
+        to_review = qmod.write_for_review(code, sprint)
     if mode == "review" and not (code / ".elixa" / "sprints" / sprint / "questioned-tests.md").is_file():
         print(f"review {sprint}: no .elixa/sprints/{sprint}/questioned-tests.md: write the questioned tests first")
         return 2
@@ -610,7 +615,7 @@ def main(argv: list) -> int:
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
     if tester:
-        made = record_blind(code, sprint, head_before, started_at, log)
+        made = record_blind(code, sprint, head_before, started_at, log, reviewed=to_review if mode == "review" else None)
         print(f"{mode} {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
         if mode != "blind":                 # the first writing adds tests; every later change is guarded
             guard_session(code, sprint, mode, made)
