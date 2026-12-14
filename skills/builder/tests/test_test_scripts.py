@@ -324,3 +324,11 @@ window.addEventListener('hashchange', draw); draw();</script>""")
     d = {x["prototypeScreen"]: x for x in screen_map.draft(screens, {"staff": "desktop"})}
     assert d["contact"]["prototypeRoute"] == "/contacts/C-001"
     assert d["list"]["prototypeRoute"] == "/contacts"
+
+
+def test_a_pill_is_a_pill_however_large_the_browser_reports_its_corner():
+    """CRM rerun 7: Tailwind's rounded-full reads as 3.35544e+07px; the prototype's pill is 999px. Same shape."""
+    import screen_check
+    assert screen_check._radius_ok("3.35544e+07px", {"999px", "8px"})
+    assert not screen_check._radius_ok("3.35544e+07px", {"8px"})       # no pill in the design: still a difference
+    assert not screen_check._radius_ok("5px", {"999px", "8px"})

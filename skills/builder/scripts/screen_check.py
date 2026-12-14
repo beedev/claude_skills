@@ -172,7 +172,7 @@ def parse_colour(text: str):
 
 
 def _px(v) -> list:
-    return [float(x) for x in re.findall(r"(-?\d+(?:\.\d+)?)px", str(v or ""))]
+    return [float(x) for x in re.findall(r"(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)px", str(v or ""))]   # 3.35544e+07px
 
 
 def load_tokens(profile: dict, s: dict) -> tuple:
@@ -226,10 +226,15 @@ def _in_palette(c, palette) -> bool:
     return any(all(abs(c[i] - p[i]) <= COLOUR_TOL for i in range(3)) for p in palette)
 
 
+PILL = 500.0     # px: any corner this round is a pill; Chrome reports Tailwind's rounded-full as 3.35544e+07px
+
+
 def _radius_ok(v: str, radii: set) -> bool:
     if v in ("", "0px"):
         return True
-    allowed_px = {x for r in radii for x in _px(r)}
+    allowed_px = {min(x, PILL) for r in radii for x in _px(r)}
+    v = " ".join(f"{PILL:g}px" if part.endswith("px") and _px(part) and _px(part)[0] >= PILL else part
+                 for part in v.split())
     for part in v.split():
         if part.endswith("%"):
             if part not in radii:
