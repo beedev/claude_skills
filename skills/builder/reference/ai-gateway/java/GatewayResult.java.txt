@@ -1,0 +1,31 @@
+package com.example.app.client;
+
+/**
+ * What the gateway gives back: either an answer or a typed "unavailable". A caller that gets Unavailable carries on
+ * without AI (OC-04): the person types instead, and standard search still works. The gateway never throws for a provider
+ * problem.
+ *
+ * @param <T> the kind of value an answer holds
+ */
+public sealed interface GatewayResult<T> {
+
+    /**
+     * The result that holds a good answer.
+     *
+     * @param value the answer, already checked against the schema the caller gave
+     * @param model the model that produced it (N11: versions are stamped on every result)
+     * @param promptVersion the prompt version the caller named
+     * @param <T> the kind of value
+     */
+    public record Answer<T>(T value, String model, String promptVersion) implements GatewayResult<T> {
+    }
+
+    /**
+     * No answer could be had.
+     *
+     * @param reason a short, plain reason for the log and the caller's decision; it never holds personal data
+     * @param <T> the kind of value an answer would have held
+     */
+    public record Unavailable<T>(String reason) implements GatewayResult<T> {
+    }
+}

@@ -1,0 +1,291 @@
+package com.example.app.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import com.example.app.TestcontainersConfiguration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+// no REST endpoint is used here: AI gateway against a fake provider; no endpoint reaches its repair and cap branches.
+/**
+ * Proves the AI gateway against a small fake provider on this machine (no real key, no real network): a good answer, a
+ * wrong-shaped answer repaired within two repairs and refused after that, a slow provider cut off, a missing key, the
+ * daily token cap, embeddings, and that a web search sends only the person's name, title and organisation.
+ */
+@SpringBootTest(properties = {"app.ai.api-key=test-key", "app.ai.timeout=PT1S", "app.ai.daily-token-cap=100",
+        "app.tavily.api-key=tavily-key", "app.tavily.timeout=PT2S"})
+@Import(TestcontainersConfiguration.class)
+class GatewayTest {
+
+    private static HttpServer server;
+    private static final List<String> bodies = new CopyOnWriteArrayList<>();
+    private static volatile Function<Integer, String> chatReply;
+    private static final AtomicInteger chatCalls = new AtomicInteger();
+    private static volatile long chatDelayMs;
+
+    static {
+        try {
+            server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        server.createContext("/chat/completions", ex -> {
+            bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            int n = chatCalls.incrementAndGet();
+            try { Thread.sleep(chatDelayMs); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            reply(ex, chatReply.apply(n));
+        });
+        server.createContext("/embeddings", ex -> {
+            bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            reply(ex, "{\"data\":[{\"embedding\":[0.5,0.25]},{\"embedding\":[1.0,2.0]}],\"usage\":{\"total_tokens\":7}}");
+        });
+        server.createContext("/search", ex -> {
+            bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            reply(ex, "{\"results\":[{\"title\":\"T\",\"url\":\"https://example.org/a\",\"content\":\"C\"}]}");
+        });
+        // one thread per request: the busy-line test sends many slow calls at once (audit A04)
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        server.start();
+    }
+
+    private static void reply(com.sun.net.httpserver.HttpExchange ex, String json) throws java.io.IOException {
+        byte[] b = json.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(200, b.length);
+        ex.getResponseBody().write(b);
+        ex.close();
+    }
+
+    @DynamicPropertySource
+    static void providers(DynamicPropertyRegistry r) {
+        String base = "http://localhost:" + server.getAddress().getPort();
+        r.add("app.ai.base-url", () -> base);
+        r.add("app.tavily.base-url", () -> base);
+    }
+
+    @Autowired AiGateway gateway;
+    @Autowired ObjectMapper mapper;
+    @Autowired JdbcClient jdbc;
+
+    @BeforeEach
+    void reset() {
+        bodies.clear();
+        chatCalls.set(0);
+        chatDelayMs = 0;
+    }
+
+    @AfterEach
+    void noop() { }
+
+    private static String chat(String content, int tokens) {
+        return "{\"choices\":[{\"message\":{\"content\":" + new ObjectMapper().writeValueAsString(content) + "}}],\"usage\":{\"total_tokens\":" + tokens + "}}";
+    }
+
+    private CompletionRequest request(UUID user) {
+        JsonNode schema = mapper.readTree("{\"type\":\"object\",\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}},\"additionalProperties\":false}");
+        return new CompletionRequest(Purpose.EXTRACTION, user, "v1", "read the card", "text", List.of(), "card", schema);
+    }
+
+    private UUID account() {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO staff_account (id, email, display_name) VALUES (:id, :e, 'G')").param("id", id).param("e", id + "@example.org").update();
+        return id;
+    }
+
+    @Test
+    void aGoodAnswerIsReturnedWithTheModelAndPromptVersion() {
+        chatReply = n -> chat("{\"name\":\"Asha\"}", 10);
+        var r = gateway.complete(request(account()));
+        assertThat(r).isInstanceOf(GatewayResult.Answer.class);
+        var a = (GatewayResult.Answer<JsonNode>) r;
+        assertThat(a.value().get("name").asString()).isEqualTo("Asha");
+        assertThat(a.model()).isEqualTo("gpt-4.1");
+        assertThat(a.promptVersion()).isEqualTo("v1");
+    }
+
+    @Test
+    void aWrongShapedAnswerIsRepairedWithinTwoRepairs() {
+        chatReply = n -> n < 3 ? chat("{\"wrong\":1}", 5) : chat("{\"name\":\"Asha\"}", 5);
+        assertThat(gateway.complete(request(account()))).isInstanceOf(GatewayResult.Answer.class);
+        assertThat(chatCalls.get()).isEqualTo(3);
+    }
+
+    @Test
+    void anAnswerThatNeverFollowsTheSchemaIsRefusedAsUnavailable() {
+        chatReply = n -> chat("{\"wrong\":1}", 5);
+        assertThat(gateway.complete(request(account()))).isInstanceOf(GatewayResult.Unavailable.class);
+    }
+
+    @Test
+    void aSlowProviderIsCutOffAtTheTimeLimitAndTheCallerGetsUnavailable() {
+        chatReply = n -> chat("{\"name\":\"Asha\"}", 5);
+        chatDelayMs = 3000;
+        long start = System.currentTimeMillis();
+        assertThat(gateway.complete(request(account()))).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(System.currentTimeMillis() - start).isLessThan(6000);
+    }
+
+    @Test
+    void aPersonWhoUsedTheirDailyTokensGetsUnavailableWithoutACall() {
+        UUID u = account();
+        chatReply = n -> chat("{\"name\":\"Asha\"}", 150);
+        assertThat(gateway.complete(request(u))).isInstanceOf(GatewayResult.Answer.class);
+        int before = chatCalls.get();
+        assertThat(gateway.complete(request(u))).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(chatCalls.get()).isEqualTo(before);
+    }
+
+    @Test
+    void embeddingsComeBackInOrder() {
+        var r = (GatewayResult.Answer<List<float[]>>) gateway.embed(null, List.of("a", "b"));
+        assertThat(r.value()).hasSize(2);
+        assertThat(r.value().get(1)[1]).isEqualTo(2.0f);
+        assertThat(bodies.get(0)).contains("text-embedding-3-small");
+    }
+
+    @Test
+    void anEmbeddingIsRefusedWithoutACallWhenTheDailyCapIsUsedAndIsCountedToThePersonWhoAsked() {
+        UUID user = account();
+        gateway.embed(user, List.of("a", "b"));
+        assertThat(tokens(user)).isEqualTo(7);
+        jdbc.sql("INSERT INTO ai_token_counter (staff_account_id, usage_day, tokens) VALUES (:u, CURRENT_DATE, 100) "
+                + "ON CONFLICT (staff_account_id, usage_day) DO UPDATE SET tokens = 100").param("u", user).update();
+        bodies.clear();
+        assertThat(gateway.embed(user, List.of("a", "b"))).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(bodies).isEmpty();
+    }
+
+    @Test
+    void theIndexersEmbeddingsAreCountedToTheSystemJobAndRefusedWhenItsCapIsUsed() {
+        long before = tokens(AiGateway.SYSTEM_JOB);
+        gateway.embed(null, List.of("a", "b"));
+        assertThat(tokens(AiGateway.SYSTEM_JOB)).isEqualTo(before + 7);
+        jdbc.sql("INSERT INTO ai_token_counter (staff_account_id, usage_day, tokens) VALUES (:u, CURRENT_DATE, 100) "
+                + "ON CONFLICT (staff_account_id, usage_day) DO UPDATE SET tokens = 100").param("u", AiGateway.SYSTEM_JOB).update();
+        bodies.clear();
+        assertThat(gateway.embed(null, List.of("a", "b"))).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(bodies).isEmpty();
+        jdbc.sql("DELETE FROM ai_token_counter WHERE staff_account_id = :u").param("u", AiGateway.SYSTEM_JOB).update();
+    }
+
+    private long tokens(UUID who) {
+        return jdbc.sql("SELECT coalesce(sum(tokens), 0) FROM ai_token_counter WHERE staff_account_id = :u AND usage_day = CURRENT_DATE")
+                .param("u", who).query(Long.class).single();
+    }
+
+    @Test
+    void aWebSearchIsCountedToThePersonAndRefusedWithoutACallWhenTheirDailyBudgetIsUsed() {
+        UUID user = account();
+        assertThat(gateway.webSearch(user, "Asha Rao", null, null)).isInstanceOf(GatewayResult.Answer.class);
+        assertThat(tokens(user)).isEqualTo(1000);
+        bodies.clear();
+        assertThat(gateway.webSearch(user, "Asha Rao", null, null)).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(bodies).isEmpty();
+        assertThat(tokens(user)).isEqualTo(1000);
+    }
+
+    @Test
+    void aWebSearchIsRefusedWhenModelCallsAlreadyUsedTheBudget() {
+        UUID user = account();
+        jdbc.sql("INSERT INTO ai_token_counter (staff_account_id, usage_day, tokens) VALUES (:u, CURRENT_DATE, 100)")
+                .param("u", user).update();
+        assertThat(gateway.webSearch(user, "Asha Rao", null, null)).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(bodies).isEmpty();
+    }
+
+    @Test
+    void aWebSearchSendsOnlyNameTitleAndOrganisation() {
+        var r = (GatewayResult.Answer<List<WebHit>>) gateway.webSearch(account(), "Asha Rao", "Director", "Kalakshetra");
+        assertThat(r.value()).extracting(WebHit::url).containsExactly("https://example.org/a");
+        JsonNode sent = mapper.readTree(bodies.get(0));
+        assertThat(sent.propertyNames()).containsExactlyInAnyOrder("query", "max_results");
+        assertThat(sent.get("query").asString()).isEqualTo("Asha Rao Director Kalakshetra");
+    }
+
+    // ---- security audit 2026-11-29: A12 budget, A04 bounded line and one deadline ----
+
+    @Test
+    void parallelCallsNearTheLimitCannotAllPassOnTheSameBalance() throws Exception {
+        UUID u = account();
+        jdbc.sql("INSERT INTO ai_token_counter (staff_account_id, usage_day, tokens) VALUES (:u, CURRENT_DATE, 99)").param("u", u).update();
+        chatReply = n -> chat("{\"name\":\"Asha\"}", 5);
+        chatDelayMs = 200;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(5);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<GatewayResult<JsonNode>>>();
+            for (int i = 0; i < 5; i++) {
+                futures.add(pool.submit(() -> gateway.complete(request(u))));
+            }
+            long answers = 0;
+            for (var f : futures) {
+                answers += f.get() instanceof GatewayResult.Answer ? 1 : 0;
+            }
+            assertThat(answers).as("only one call may pass on a balance of 99 of 100").isEqualTo(1);
+            assertThat(chatCalls.get()).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void whenTheWaitingLineIsFullACallIsRefusedAtOnceAsBusy() throws Exception {
+        chatReply = n -> chat("{\"name\":\"Asha\"}", 5);
+        chatDelayMs = 900;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(60);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<Object[]>>();
+            for (int i = 0; i < 60; i++) {
+                futures.add(pool.submit(() -> {
+                    long t = System.nanoTime();
+                    var r = gateway.complete(request(null));
+                    return new Object[] {r, (System.nanoTime() - t) / 1_000_000};
+                }));
+            }
+            long busyFast = 0;
+            for (var f : futures) {
+                Object[] r = f.get();
+                if (r[0] instanceof GatewayResult.Unavailable<?> un && un.reason().contains("busy") && (long) r[1] < 500) {
+                    busyFast++;
+                }
+            }
+            assertThat(busyFast).as("calls beyond 8 running + 32 waiting are refused at once").isGreaterThan(0);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void repairsAndTheFallbackModelShareOneDeadline() {
+        chatReply = n -> chat("{\"wrong\":1}", 1);
+        chatDelayMs = 400;
+        long start = System.currentTimeMillis();
+        assertThat(gateway.complete(request(null))).isInstanceOf(GatewayResult.Unavailable.class);
+        assertThat(System.currentTimeMillis() - start).as("one 1-second deadline for every round and the fallback").isLessThan(1700);
+    }
+
+    @Test
+    void everyAnswerIsCappedInLength() {
+        chatReply = n -> chat("{\"name\":\"Asha\"}", 5);
+        gateway.complete(request(account()));
+        assertThat(mapper.readTree(bodies.get(0)).get("max_tokens").asInt()).isEqualTo(3000);
+    }
+}

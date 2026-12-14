@@ -1,0 +1,33 @@
+package com.example.app.client;
+
+/** Why a model is being called. The gateway picks the model for each purpose from configuration (section 3.5). */
+public enum Purpose {
+    /** Reading a visiting card image or a pasted message into the standard card record. */
+    EXTRACTION("extraction"),
+    /** Turning a plain-words question into a checked search structure. */
+    SEARCH_PROPOSAL("search-proposal"),
+    /** Making a vector for a contact or a question. */
+    EMBEDDING("embedding"),
+    /** Reading web search results about one person: is it them, one clean sentence, which activity (2026-11-29). */
+    WEB_READING("web-reading");
+
+    private final String key; // NOPMD - accessor named after the field on purpose
+
+    /**
+     * Creates a purpose with its configuration key.
+     *
+     * @param key the key under which the purpose's model is set in the configuration
+     */
+    Purpose(String key) {
+        this.key = key;
+    }
+
+    /**
+     * Gives the key under which the purpose's model is set in the configuration.
+     *
+     * @return the configuration key, for example "extraction"
+     */
+    public String key() {
+        return key;
+    }
+}

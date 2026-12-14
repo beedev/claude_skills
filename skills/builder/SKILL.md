@@ -169,6 +169,12 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    layer build the code, at least one test that exercises it, and the architecture's rule for it as an architecture
    test (ArchUnit, dependency-cruiser or the stack's equivalent, run by `sprintTest.architecture`), e.g. no
    controller calls an outside HTTP client, only the AI gateway calls a model, no feature reads the environment.
+   **The AI gateway, when the layers list one, is built from `SKILL_DIR/reference/ai-gateway/`** (Bharath, 14 Dec:
+   the CRM November gateway, proven; CRM rerun 6's story-by-story client could reach no provider and broke N2). Read
+   its README and the files, then write the project's own gateway in its stack, package root, configuration names
+   and standards, keeping every rule in the README's table with its test; never copy the files as they are. The web
+   search port (when the design names a search service) goes in the same gateway, its method taking only the fields
+   the design allows. The stack smoke then makes one real call through it.
    Record each in builder.json `layers`: `{id, where: [paths], tests: [paths], rules: [{file, name}]}`; a rule
    that cannot be written is `{none: "<why>", decidedBy: "<person>"}`, only after asking. Name each in the running
    memory. **The approved version's deployment** (local Docker): an env file (`.env.approved`) with a second set of

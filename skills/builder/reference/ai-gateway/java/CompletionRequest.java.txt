@@ -1,0 +1,27 @@
+package com.example.app.client;
+
+import java.util.List;
+import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * One request for a structured answer from a model.
+ *
+ * @param purpose why the model is called; chooses the model
+ * @param userId the signed-in person on whose behalf it is called, for the daily token cap
+ * @param promptVersion the version name of the prompt text, stamped on the result
+ * @param systemPrompt the fixed instructions
+ * @param userText the person's text (a pasted message or a question); may be empty when only images are sent
+ * @param imageDataUrls card images as data URLs, held in memory only and never stored (ADR-005); may be empty
+ * @param schemaName a short name for the answer's schema
+ * @param schema the JSON Schema the answer must follow; the answer is checked against it
+ */
+public record CompletionRequest(Purpose purpose, UUID userId, String promptVersion, String systemPrompt, String userText,
+                                List<String> imageDataUrls, String schemaName, JsonNode schema) {
+    /**
+     * Keeps its own read-only copy of the collections and arrays it is given, so that no caller can change this value later.
+     */
+    public CompletionRequest {
+        imageDataUrls = imageDataUrls == null ? null : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(imageDataUrls)); // NOPMD - null means not given
+    }
+}

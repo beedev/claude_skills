@@ -1,0 +1,12 @@
+package com.example.app.client;
+
+/**
+ * One web search result about a person. It is only a suggestion for the reviewer; nothing is saved until a reviewer
+ * accepts it, and it always keeps its source (ADR-027).
+ *
+ * @param title the page title
+ * @param url the page address, the finding's source
+ * @param snippet a short text from the page
+ */
+public record WebHit(String title, String url, String snippet) {
+}

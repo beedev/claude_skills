@@ -1,0 +1,373 @@
+package com.example.app.client;
+
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import com.example.app.config.AppProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.example.app.repository.client.AiTokenRepository;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The gateway for an OpenAI-compatible provider and for Tavily. Every provider call runs on the gateway's own pool: at
+ * most pool-size calls run at once and four per worker may wait; a call that finds the line full is refused at once as
+ * "AI busy" (audit A04). A completion, its repairs and its fallback model share one deadline (the configured time-out,
+ * 30 seconds). The caller's thread still waits for its own call, so the time-out bounds how long a request can be held.
+ * Tokens are reserved against the daily limit before each call and settled after it (audit A12). Nothing here throws for a provider problem: the answer is Unavailable and the
+ * caller carries on without AI (OC-04).
+ *
+ * <p>It logs only the purpose, the model and the outcome, never a prompt, an image, an answer or a key.
+ */
+@Component
+public class OpenAiGateway implements AiGateway {
+
+    private static final Logger LOG = LoggerFactory.getLogger("app.aigateway");
+    private static final SchemaRegistry SCHEMAS = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+
+    private final AppProperties.Ai ai;
+    private final AppProperties.Tavily tavily;
+    private final ObjectMapper mapper;
+    private final AiTokenRepository counter;
+    private final Clock clock;
+    private final HttpClient http;
+    private final ExecutorService pool; // NOPMD - the AI gateway own bounded pool, by design
+
+    /** How many calls may wait per worker before new ones are refused (A04). */
+    static final int QUEUE_PER_WORKER = 4;
+    /** The most tokens one answer may use (A12): bounds the cost of a single call. */
+    static final int MAX_ANSWER_TOKENS = 3000;
+    /** What an embedding call reserves before it runs (A12); settled with the actual use afterwards. */
+    static final long EMBEDDING_RESERVE = 2000;
+
+    /**
+     * Creates the gateway.
+     *
+     * @param properties the application settings (provider addresses, keys, models, limits)
+     * @param mapper the JSON mapper
+     * @param tokens the repository of the daily token counter
+     * @param clock the application clock, so the "day" of a token count can be tested
+     */
+    public OpenAiGateway(AppProperties properties, ObjectMapper mapper, AiTokenRepository tokens, Clock clock) {
+        this.ai = properties.ai();
+        this.tavily = properties.tavily();
+        this.mapper = mapper;
+        this.counter = tokens;
+        this.clock = clock;
+        this.http = HttpClient.newBuilder().connectTimeout(ai.timeout()).build();
+        // A04 (audit 2026-11-29): a fixed pool alone has an unbounded waiting line; this one holds at most
+        // QUEUE_PER_WORKER calls per worker, and a call that finds it full is refused at once ("AI busy").
+        this.pool = new ThreadPoolExecutor(ai.poolSize(), ai.poolSize(), 0L, TimeUnit.MILLISECONDS, // NOPMD - the AI gateway own bounded pool, by design
+                new ArrayBlockingQueue<>(ai.poolSize() * QUEUE_PER_WORKER), r -> {
+                    Thread t = new Thread(r, "ai-gateway"); // NOPMD - the AI gateway own bounded pool, by design
+                    t.setDaemon(true);
+                    return t;
+                }, new ThreadPoolExecutor.AbortPolicy()); // NOPMD - the AI gateway own bounded pool, by design
+    }
+
+    /**
+     * Asks a model for a structured answer, repairing a wrong-shaped answer at most the configured number of times.
+     *
+     * @param request what to ask and the schema the answer must follow
+     * @return the checked answer, or Unavailable
+     */
+    @Override
+    public GatewayResult<JsonNode> complete(CompletionRequest request) {
+        if (ai.apiKey() == null || ai.apiKey().isBlank()) {
+            return new GatewayResult.Unavailable<>("no AI key is configured");
+        }
+        if (request.userId() != null && tokensToday(request.userId()) >= ai.dailyTokenCap()) {
+            return new GatewayResult.Unavailable<>("the daily token limit is used");
+        }
+        // A04: one deadline for the whole call, repairs and the fallback model included
+        long deadline = System.nanoTime() + ai.timeout().toNanos();
+        String primary = ai.models().get(request.purpose().key());
+        String fallback = ai.fallbackModels() == null ? null : ai.fallbackModels().get(request.purpose().key());
+        GatewayResult<JsonNode> first = attempt(request, primary, deadline);
+        if (first instanceof GatewayResult.Unavailable<JsonNode> && fallback != null && !fallback.equals(primary)
+                && System.nanoTime() < deadline) {
+            return attempt(request, fallback, deadline);
+        }
+        return first;
+    }
+
+    /**
+     * Makes one vector for each text with the embedding model.
+     *
+     * @param userId the person on whose behalf, or null for the system's own indexer (counted to {@link AiGateway#SYSTEM_JOB})
+     * @param texts the texts to embed
+     * @return one vector per text in order, or Unavailable
+     */
+    @Override
+    public GatewayResult<List<float[]>> embed(UUID userId, List<String> texts) {
+        if (ai.apiKey() == null || ai.apiKey().isBlank()) {
+            return new GatewayResult.Unavailable<>("no AI key is configured");
+        }
+        UUID payer = userId == null ? SYSTEM_JOB : userId;
+        if (!reserve(payer, EMBEDDING_RESERVE)) {
+            return new GatewayResult.Unavailable<>("the daily token limit is used");
+        }
+        String model = ai.models().get(Purpose.EMBEDDING.key());
+        ObjectNode body = mapper.createObjectNode();
+        body.put("model", model);
+        ArrayNode input = body.putArray("input");
+        texts.forEach(input::add);
+        try {
+            JsonNode reply = post(ai.baseUrl() + "/embeddings", ai.apiKey(), body, ai.timeout());
+            List<float[]> vectors = new ArrayList<>();
+            for (JsonNode item : reply.path("data")) {
+                JsonNode e = item.path("embedding");
+                float[] v = new float[e.size()]; // NOPMD - each pass builds its own result object
+                for (int i = 0; i < v.length; i++) {
+                    v[i] = (float) e.get(i).asDouble();
+                }
+                vectors.add(v);
+            }
+            settle(payer, reply.path("usage").path("total_tokens").asLong(0) - EMBEDDING_RESERVE);
+            if (vectors.size() != texts.size()) {
+                return new GatewayResult.Unavailable<>("the provider returned the wrong number of vectors");
+            }
+            return new GatewayResult.Answer<>(vectors, model, "embedding");
+        } catch (Exception e) {
+            settle(payer, -EMBEDDING_RESERVE);
+            LOG.warn("embedding unavailable: {}", e.getClass().getSimpleName()); // NOPMD - arguments are plain values, nothing costly is built
+            return new GatewayResult.Unavailable<>("the embedding call failed");
+        }
+    }
+
+    /**
+     * Searches the web for a person with Tavily. The query is built here from the three allowed fields only.
+     *
+     * @param userId the person who runs the search, whose daily budget is checked and charged
+     * @param name the person's name
+     * @param title the person's title, or null
+     * @param organisation the person's organisation, or null
+     * @return the results with their sources, or Unavailable
+     */
+    @Override
+    public GatewayResult<List<WebHit>> webSearch(UUID userId, String name, String title, String organisation) {
+        if (tavily.apiKey() == null || tavily.apiKey().isBlank()) {
+            return new GatewayResult.Unavailable<>("no search key is configured");
+        }
+        if (!reserve(userId, ai.webSearchTokens())) {
+            return new GatewayResult.Unavailable<>("the daily limit is used");
+        }
+        StringBuilder query = new StringBuilder(name);
+        if (title != null && !title.isBlank()) {
+            query.append(' ').append(title);
+        }
+        if (organisation != null && !organisation.isBlank()) {
+            query.append(' ').append(organisation);
+        }
+        ObjectNode body = mapper.createObjectNode();
+        body.put("query", query.toString());
+        body.put("max_results", 10);  // 10, not 5: which 5 Tavily returns varies between runs; the AI reading picks the ones about the person (Bharath, 2026-11-29)
+        try {
+            JsonNode reply;
+            try {
+                reply = post(tavily.baseUrl() + "/search", tavily.apiKey(), body, tavily.timeout());
+            } catch (Exception e) {
+                settle(userId, -ai.webSearchTokens());
+                throw e;
+            }
+            List<WebHit> hits = new ArrayList<>();
+            for (JsonNode r : reply.path("results")) {
+                hits.add(new WebHit(r.path("title").asString(""), r.path("url").asString(""), r.path("content").asString(""))); // NOPMD - protocol key repeated by design, a constant adds nothing
+            }
+            return new GatewayResult.Answer<>(hits, "tavily", "web-search");
+        } catch (Exception e) {
+            LOG.warn("web search unavailable: {}", e.getClass().getSimpleName()); // NOPMD - arguments are plain values, nothing costly is built
+            return new GatewayResult.Unavailable<>("the web search failed");
+        }
+    }
+
+    /**
+     * Tries one model: asks, checks the answer against the schema, and asks again to repair it up to the allowed number
+     * of times.
+     *
+     * @param request what to ask
+     * @param model the model to use
+     * @param deadline the System.nanoTime by which the whole call must end (A04)
+     * @return the checked answer, or Unavailable
+     */
+    private GatewayResult<JsonNode> attempt(CompletionRequest request, String model, long deadline) {
+        ArrayNode messages = mapper.createArrayNode();
+        messages.addObject().put("role", "system").put("content", request.systemPrompt()); // NOPMD - protocol key repeated by design, a constant adds nothing
+        ObjectNode user = messages.addObject().put("role", "user");
+        ArrayNode parts = user.putArray("content");
+        if (request.userText() != null && !request.userText().isBlank()) {
+            parts.addObject().put("type", "text").put("text", request.userText());
+        }
+        for (String url : request.imageDataUrls()) {
+            parts.addObject().put("type", "image_url").putObject("image_url").put("url", url);
+        }
+        Schema schema = SCHEMAS.getSchema(request.schema());
+        try {
+            for (int round = 0; round <= ai.maxRepairs(); round++) {
+                ObjectNode body = mapper.createObjectNode();
+                body.put("model", model);
+                body.set("messages", messages);
+                ObjectNode format = body.putObject("response_format");
+                format.put("type", "json_schema");
+                ObjectNode js = format.putObject("json_schema");
+                js.put("name", request.schemaName());
+                js.put("strict", true);
+                js.set("schema", request.schema());
+                body.put("max_tokens", MAX_ANSWER_TOKENS);
+                long reserve = reserveFor(request);
+                if (request.userId() != null && !reserve(request.userId(), reserve)) {
+                    return new GatewayResult.Unavailable<>("the daily token limit is used");
+                }
+                JsonNode reply;
+                try {
+                    reply = post(ai.baseUrl() + "/chat/completions", ai.apiKey(), body, remaining(deadline));
+                } catch (Exception e) {
+                    settle(request.userId(), -reserve);
+                    throw e;
+                }
+                settle(request.userId(), reply.path("usage").path("total_tokens").asLong(0) - reserve);
+                String content = reply.path("choices").path(0).path("message").path("content").asString("");
+                List<Error> errors;
+                JsonNode answer;
+                try {
+                    answer = mapper.readTree(content);
+                    errors = schema.validate(answer);
+                } catch (RuntimeException e) {
+                    answer = null; // NOPMD - null means not given
+                    errors = List.of();
+                }
+                if (answer != null && errors.isEmpty()) {
+                    return new GatewayResult.Answer<>(answer, model, request.promptVersion());
+                }
+                messages.addObject().put("role", "assistant").put("content", content);
+                messages.addObject().put("role", "user").put("content",
+                        "Your answer did not follow the schema. Answer again with JSON that follows it exactly.");
+            }
+            LOG.warn("answer broke the schema after {} repairs, purpose={}, model={}", ai.maxRepairs(), request.purpose().key(), model); // NOPMD - arguments are plain values, nothing costly is built
+            return new GatewayResult.Unavailable<>("the answer did not follow the schema");
+        } catch (RejectedExecutionException e) {
+            LOG.warn("AI busy, call refused, purpose={}", request.purpose().key()); // NOPMD - arguments are plain values, nothing costly is built
+            return new GatewayResult.Unavailable<>("the AI is busy");
+        } catch (Exception e) {
+            LOG.warn("model call failed, purpose={}, model={}, error={}", request.purpose().key(), model, e.getClass().getSimpleName()); // NOPMD - arguments are plain values, nothing costly is built
+            return new GatewayResult.Unavailable<>("the model call failed");
+        }
+    }
+
+    /**
+     * Sends one JSON POST on the gateway's own thread pool and waits no longer than the time-out.
+     *
+     * @param url the address to post to
+     * @param key the bearer key
+     * @param body the JSON body
+     * @param timeout the longest to wait
+     * @return the JSON answer
+     * @throws Exception when the call fails, answers with a non-2xx status, or runs past the time-out
+     */
+    private JsonNode post(String url, String key, JsonNode body, java.time.Duration timeout) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(timeout)
+                .header("Authorization", "Bearer " + key).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build();
+        Future<HttpResponse<String>> f = pool.submit(() -> http.send(req, HttpResponse.BodyHandlers.ofString())); // NOPMD - the AI gateway own bounded pool, by design
+        try {
+            HttpResponse<String> res = f.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            if (res.statusCode() / 100 != 2) { // NOPMD - the literal is a protocol fact, named in the comment above
+                throw new IllegalStateException("provider answered " + res.statusCode());
+            }
+            return mapper.readTree(res.body());
+        } catch (TimeoutException | ExecutionException e) {
+            f.cancel(true);
+            throw e;
+        }
+    }
+
+    /**
+     * Reads how many tokens a person has used today.
+     *
+     * @param userId the person
+     * @return today's tokens, 0 when none
+     */
+    private long tokensToday(UUID userId) {
+        return counter.tokensOn(userId, java.time.LocalDate.now(clock));
+    }
+
+    /**
+     * Reserves tokens against today's limit before a call (A12, audit 2026-11-29). The rule stays "allowed while under
+     * the limit", but the check and the count are now one statement: each call adds its reservation as it passes, so
+     * parallel calls see each other and are refused once the reservations reach the limit. The most a person can go
+     * over is one call's worth, not one call per parallel request.
+     *
+     * @param userId the person, or null for work that is not counted
+     * @param tokens how many to reserve
+     * @return true when reserved (or not counted), false when today's count has reached the limit
+     */
+    private boolean reserve(UUID userId, long tokens) {
+        if (userId == null || tokens <= 0) {
+            return true;
+        }
+        return counter.reserve(userId, java.time.LocalDate.now(clock), tokens, ai.dailyTokenCap());
+    }
+
+    /**
+     * Corrects today's count after a call: adds what the call used beyond its reservation, or gives back what it did
+     * not use (a negative difference). Never below zero.
+     *
+     * @param userId the person, or null for work that is not counted
+     * @param difference actual use minus the reservation
+     */
+    private void settle(UUID userId, long difference) {
+        if (userId == null || difference == 0) {
+            return;
+        }
+        counter.settle(userId, java.time.LocalDate.now(clock), difference);
+    }
+
+    /**
+     * What a completion reserves: the longest answer plus an estimate of the question (about four characters a token;
+     * an image counts as about a thousand).
+     *
+     * @param request the call
+     * @return the tokens to reserve
+     */
+    private static long reserveFor(CompletionRequest request) {
+        long text = (request.systemPrompt() == null ? 0 : request.systemPrompt().length())
+                + (request.userText() == null ? 0 : request.userText().length());
+        return MAX_ANSWER_TOKENS + text / 4 + 1000L * request.imageDataUrls().size();
+    }
+
+    /**
+     * The time left before a deadline, for one provider call.
+     *
+     * @param deadline the System.nanoTime by which the call must end
+     * @return the time left
+     * @throws TimeoutException when none is left
+     */
+    private java.time.Duration remaining(long deadline) throws TimeoutException {
+        long left = deadline - System.nanoTime();
+        if (left <= 0) {
+            throw new TimeoutException("the call's deadline has passed");
+        }
+        return java.time.Duration.ofNanos(left);
+    }
+}

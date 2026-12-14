@@ -1,0 +1,48 @@
+package com.example.app.client;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The only door to any model or search service (ADR-007, "N2"). Only the intake and discovery modules may call it; an
+ * architecture test enforces that. It speaks the OpenAI-compatible API, owns the time-out and the thread pool, checks
+ * answers against a JSON Schema (asking the model to repair a wrong answer at most twice), caps tokens, and stamps the
+ * model and prompt version on every result.
+ */
+public interface AiGateway {
+
+    /** The id of the system account that background jobs (the contact indexer) are counted against in the daily cap. */
+    UUID SYSTEM_JOB = UUID.fromString("00000000-0000-0000-0000-000000000a11");
+
+    /**
+     * Asks a model for a structured answer.
+     *
+     * @param request what to ask and the schema the answer must follow
+     * @return the checked answer, or Unavailable when the provider is down, too slow (over 30 seconds), has no key, the
+     *     person has used their daily tokens, or the answer still broke the schema after two repairs
+     */
+    GatewayResult<tools.jackson.databind.JsonNode> complete(CompletionRequest request);
+
+    /**
+     * Makes one vector for each text.
+     *
+     * @param userId the person on whose behalf the vectors are made, for the daily token cap; null for the system's own
+     *     indexer, which is counted against {@link #SYSTEM_JOB}
+     * @param texts the texts to embed; only the allowed fields of a contact ever go here (ADR-043)
+     * @return one vector per text in the same order, or Unavailable
+     */
+    GatewayResult<List<float[]>> embed(UUID userId, List<String> texts);
+
+    /**
+     * Searches the web for a person. Only the name, title and organisation leave the system; no phone, email or address
+     * can be passed because the method does not accept them (D-24).
+     *
+     * @param userId the person who runs the search; it is refused when their daily budget is used, and every search is
+     *     counted to them (the same budget as the model calls)
+     * @param name the person's name
+     * @param title the person's title, or null
+     * @param organisation the person's organisation, or null
+     * @return up to a few results with their sources, or Unavailable (no key, budget used, provider down or slow)
+     */
+    GatewayResult<List<WebHit>> webSearch(UUID userId, String name, String title, String organisation);
+}
