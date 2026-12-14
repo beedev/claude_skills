@@ -131,7 +131,13 @@ def fetch_rows(code: Path, keys: list) -> list:
 
 def plan(code: Path, rows: list = None) -> dict:
     """The state of a new build: every story of the waves with its needs, area and board status. A story the board
-    already holds as done is merged from the start (an earlier build made it)."""
+    already holds as done is merged from the start (an earlier build made it). A build already in progress keeps its
+    state: the skill runs `plan` again on every resume, and a fresh state from the board saved at the build's start
+    would put merged stories back in the queue (CRM rerun 6, 14 Dec)."""
+    if rows is None and (code / STATE).is_file():
+        st = load(code)
+        journal(code, "plan: the build in progress is kept (resume)")
+        return st
     waves = json.loads(waves_file(code).read_text())
     ids = [s["id"] for s in waves["stories"]]
     board = code / ".elixa" / "sprints" / SPRINT / "board.json"
@@ -317,8 +323,9 @@ def checks(code: Path, wt: Path) -> list:
         if r.returncode != 0:
             tail = (r.stdout + r.stderr).strip().splitlines()
             out.append(f"unit tests fail ({unit}): " + (tail[-1][:200] if tail else f"exit {r.returncode}"))
-    if GATE.exists() and prof.get("planningRoot") and not os.environ.get("BUILDER_HELPER_CMD"):
-        r = subprocess.run([sys.executable, str(GATE), "--code", str(wt), "--planning", prof["planningRoot"]],
+    if GATE.exists() and prof.get("planningRoot"):          # no standards pack: the gate passes
+        r = subprocess.run([sys.executable, str(GATE), "--code", str(wt), "--planning", prof["planningRoot"],
+                            "--committed", "--name", code.name],
                            cwd=wt, capture_output=True, text=True, timeout=1800)
         if r.returncode != 0:
             out.append("the standards gate fails: " + " | ".join(l for l in r.stdout.splitlines()
@@ -425,12 +432,28 @@ def summary(st: dict) -> str:
 
 
 def run(code: Path, helpers: int) -> int:
-    if git(code, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+    dirty = [l for l in git(code, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+             if not l[3:].startswith(".elixa/build/")]      # the conductor's own records change as it runs
+    if dirty:
         print("the code folder has uncommitted changes: commit or stash them first")
         return 2
     ensure_merge_rule(code)
     st = load(code)
     recover(code, st)
+    # the foundation, as committed, before any helper builds on it (CRM rerun 6, 14 Dec: an empty dto/ folder made
+    # the foundation pass on disk and fail in every helper's copy): one fix in main, not one park per story
+    prof = profile(code)
+    if not st.get("foundation_ok") and GATE.exists() and prof.get("planningRoot"):
+        r = subprocess.run([sys.executable, str(GATE), "--code", str(code), "--planning", prof["planningRoot"],
+                            "--committed"], cwd=code, capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            breaches = [l for l in r.stdout.splitlines() if "BREACH" in l] or r.stdout.splitlines()[-5:]
+            journal(code, "the foundation fails the standards gate as committed: " + " | ".join(breaches)[:400])
+            print("FOUNDATION FAILS the standards gate as committed:\n" + "\n".join(breaches))
+            return 5
+        st["foundation_ok"] = now()
+        save(code, st)
+        journal(code, "the foundation passes the standards gate as committed")
     live = {}                                    # helper -> Popen
     names = [f"h{i + 1}" for i in range(helpers)]
     stop, last_note = False, 0.0
@@ -499,6 +522,31 @@ def run(code: Path, helpers: int) -> int:
 
 def main(argv: list) -> int:
     code = Path.cwd()
+    if argv and argv[0] == "retry" and len(argv) == 2:
+        # a person's (or full auto's) decision: a story parked for a cause now fixed goes back to the queue, once
+        pidf = code / ".elixa" / "build" / "run.pid"
+        try:
+            os.kill(int(pidf.read_text()), 0)
+            print("the build is running: stop it first (its next save would undo the retry)")
+            return 2
+        except (OSError, ValueError):
+            pass
+        st = load(code)
+        v = st["stories"].get(argv[1])
+        if not v or v["status"] not in (PARKED, FLAGGED):
+            print(f"{argv[1]} is not parked or flagged")
+            return 2
+        v.update(status=WAITING, why="", tries=0)
+        freed = [k for k, x in st["stories"].items() if x["status"] == PARKED
+                 and x.get("why") == "a story it needs was parked or flagged" and argv[1] in (x.get("needs") or [])]
+        for k in freed:
+            st["stories"][k].update(status=WAITING, why="")
+        if freed:
+            journal(code, f"waiting again with {argv[1]}: {', '.join(freed)}")
+        save(code, st)
+        journal(code, f"{argv[1]} back to the queue: its cause is fixed")
+        print(f"{argv[1]} waits again")
+        return 0
     if not argv or argv[0] not in ("plan", "run", "start", "wait", "status"):
         print(__doc__)
         return 2
@@ -518,10 +566,14 @@ def main(argv: list) -> int:
     if "--helpers" in argv:
         n = int(argv[argv.index("--helpers") + 1])
     if cmd == "run":
-        return run(code, n)
+        rc = run(code, n)
+        # the conductor runs detached: `wait` reads its exit from here (3 a person's stop, 5 the foundation fails)
+        (code / ".elixa" / "build" / "run.exit").write_text(str(rc))
+        return rc
     log = code / ".elixa" / "build" / "run.log"
     if cmd == "start":
         log.parent.mkdir(parents=True, exist_ok=True)
+        (code / ".elixa" / "build" / "run.exit").unlink(missing_ok=True)
         p = subprocess.Popen([sys.executable, __file__, "run", "--helpers", str(n)], cwd=code,
                              stdout=open(log, "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                              start_new_session=True)
@@ -536,6 +588,9 @@ def main(argv: list) -> int:
             os.kill(pid, 0)
         except OSError:
             print(log.read_text()[-3000:])
+            ex = code / ".elixa" / "build" / "run.exit"
+            if ex.exists() and ex.read_text().strip().isdigit():
+                return int(ex.read_text().strip())
             st = load(code)
             left = [k for k, v in st["stories"].items() if v["status"] in (WAITING, FLAGGED)]
             return 1 if left else 0

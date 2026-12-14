@@ -77,7 +77,8 @@ def build(tmp, code, spec, helpers=2):
         os.chdir(cwd)
     r = subprocess.run([sys.executable, str(CONDUCTOR), "run", "--helpers", str(helpers)], cwd=code, env=env,
                        capture_output=True, text=True, timeout=120)
-    events = [l.split() for l in (tmp / "events.log").read_text().splitlines()]
+    log = tmp / "events.log"
+    events = [l.split() for l in log.read_text().splitlines()] if log.exists() else []
     return r, json.loads((code / ".elixa/build/state.json").read_text()), events
 
 
@@ -157,3 +158,96 @@ def test_a_stuck_helper_is_stopped_and_its_story_built_again(tmp_path, monkeypat
     assert "stopped as stuck" in journal
     assert st["stories"]["A"]["status"] == "flagged" and st["stories"]["A"]["tries"] == 2
     assert r.returncode == 1 and "NEEDS A PERSON A" in r.stdout
+
+
+PACK = textwrap.dedent('''
+    import argparse, json
+    from pathlib import Path
+    ap = argparse.ArgumentParser(); ap.add_argument("--code"); ap.add_argument("--pack"); ap.add_argument("--json")
+    a = ap.parse_args()
+    ok = (Path(a.code) / "src" / "dto").is_dir()
+    Path(a.json).write_text(json.dumps({"counts": {}, "results": [{"id": "skeleton", "rule": "a dto package folder",
+        "status": "PASS" if ok else "FAIL", "findings": [] if ok else ["src:1 no dto/ package folder"]}]}))
+''')
+
+
+def with_pack(code):
+    planning = Path(json.loads((code / ".elixa/builder.json").read_text())["planningRoot"])
+    (planning / "inputs/standards/checks").mkdir(parents=True)
+    (planning / "inputs/standards/checks/run.py").write_text(PACK)
+    (code / "src/dto").mkdir(parents=True)            # an empty folder: on disk, never in git
+    return planning
+
+
+def test_the_gate_judges_the_committed_code_not_the_disk(tmp_path):
+    """CRM rerun 6: sprint zero's empty dto/ folder passed the gate on disk while the committed code broke the rule."""
+    code = make_project(tmp_path, [])
+    planning = with_pack(code)
+    gate = [sys.executable, str(SCRIPTS / "standards_gate.py"), "--code", str(code), "--planning", str(planning)]
+    assert subprocess.run(gate, capture_output=True, text=True).returncode == 0           # the disk has the folder
+    r = subprocess.run(gate + ["--committed"], capture_output=True, text=True)
+    assert r.returncode == 1 and "BREACH skeleton" in r.stdout                           # git does not
+    (code / "src/dto/package-info.java").write_text("/** DTOs generated from the API definition. */\npackage dto;\n")
+    sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "dto package")
+    assert subprocess.run(gate + ["--committed"], capture_output=True, text=True).returncode == 0
+
+
+def test_a_foundation_that_fails_as_committed_stops_the_build_before_any_helper(tmp_path):
+    stories = [{"id": "A", "needs": [], "area": "X"}]
+    code = make_project(tmp_path, stories)
+    with_pack(code)
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}}}, helpers=1)
+    assert r.returncode == 5 and "FOUNDATION FAILS" in r.stdout
+    assert ev == [] and st["stories"]["A"]["status"] == "waiting"                    # no helper started
+    assert "fails the standards gate as committed" in (code / ".elixa/build/lead-journal.md").read_text()
+
+
+def test_wait_reports_the_conductors_own_exit(tmp_path):
+    """The skill sees the build only through `wait`: it must pass on the conductor's exit (5 here), not a count."""
+    code = make_project(tmp_path, [{"id": "A", "needs": [], "area": "X"}])
+    with_pack(code)
+    sys.path.insert(0, str(SCRIPTS))
+    import build_run
+    cwd = os.getcwd()
+    try:
+        os.chdir(code)
+        build_run.plan(code, rows=[{"key": "A", "ready": True, "status": "todo"}])
+    finally:
+        os.chdir(cwd)
+    assert subprocess.run([sys.executable, str(CONDUCTOR), "start"], cwd=code).returncode == 0
+    w = subprocess.run([sys.executable, str(CONDUCTOR), "wait"], cwd=code, capture_output=True, text=True, timeout=120)
+    assert w.returncode == 5 and "FOUNDATION FAILS" in w.stdout
+
+
+def test_retry_puts_a_parked_story_and_the_stories_waiting_on_it_back_in_the_queue(tmp_path):
+    code = make_project(tmp_path, [{"id": "A", "needs": [], "area": "X"}, {"id": "B", "needs": ["A"], "area": "X"}])
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}, "status": "parked"}, "B": {"files": {"b.txt": "b"}}},
+                      helpers=1)
+    assert st["stories"]["A"]["status"] == "parked" and st["stories"]["B"]["status"] == "parked"
+    assert subprocess.run([sys.executable, str(CONDUCTOR), "retry", "A"], cwd=code).returncode == 0
+    st = json.loads((code / ".elixa/build/state.json").read_text())
+    assert st["stories"]["A"]["status"] == "waiting" and st["stories"]["B"]["status"] == "waiting"
+
+
+def test_export_ignore_cannot_hide_a_file_from_the_committed_gate(tmp_path):
+    code = make_project(tmp_path, [])
+    planning = with_pack(code)
+    (code / "src/dto/package-info.java").write_text("package dto;\n")
+    (code / ".gitattributes").write_text("src/dto/** export-ignore\n")
+    sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "dto, hidden from git archive")
+    gate = [sys.executable, str(SCRIPTS / "standards_gate.py"), "--code", str(code), "--planning", str(planning),
+            "--committed"]
+    assert subprocess.run(gate, capture_output=True, text=True).returncode == 0
+
+
+def test_plan_again_on_resume_keeps_the_merged_stories(tmp_path):
+    code = make_project(tmp_path, [{"id": "A", "needs": [], "area": "X"}])
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}}}, helpers=1)
+    assert st["stories"]["A"]["status"] == "merged"
+    board = code / ".elixa/sprints/BUILD/board.json"
+    board.parent.mkdir(parents=True, exist_ok=True)
+    board.write_text(json.dumps({"rows": [{"key": "A", "ready": True, "status": "todo"}]}))   # the start's snapshot
+    assert subprocess.run([sys.executable, str(CONDUCTOR), "plan"], cwd=code).returncode == 0
+    assert json.loads((code / ".elixa/build/state.json").read_text())["stories"]["A"]["status"] == "merged"

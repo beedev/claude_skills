@@ -502,7 +502,7 @@ def standards_problems(code: Path, planning: Path) -> list:
     if not (planning / "inputs" / "standards" / "checks" / "run.py").exists():
         return []
     p = subprocess.run([sys.executable, str(HERE / "standards_gate.py"), "--code", str(code), "--planning",
-                        str(planning)], capture_output=True, text=True, timeout=1800)
+                        str(planning), "--committed"], capture_output=True, text=True, timeout=1800)
     if p.returncode == 0:
         return []
     lines = [l for l in p.stdout.splitlines() if l.startswith(("BREACH ", "CHECK ERROR "))]

@@ -27,6 +27,7 @@ Exit 0 clean (or no pack), 1 a blocking breach, 2 the runner could not run.
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -52,6 +53,35 @@ def accepted(where: Path) -> set:
     return {(r.get("rule"), r.get("file"), r.get("what")) for r in rows if isinstance(r, dict)}
 
 
+def _committed(code: Path, a) -> int:
+    """Run the gate on the committed code: HEAD exported to a folder of the same name (results keep that name)."""
+    import shutil
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="standards-gate-"))
+    try:
+        exp = tmp / (a.name or code.name)
+        exp.mkdir()
+        # checkout-index from HEAD's tree, not `git archive`: .gitattributes export-ignore cannot hide a file from the
+        # gate (submodules are not exported; LFS files arrive as pointers)
+        env = dict(os.environ, GIT_INDEX_FILE=str(tmp / "index"))
+        for cmd in (["read-tree", "HEAD"], ["checkout-index", "-a", f"--prefix={exp}/"]):
+            r = subprocess.run(["git", "-C", str(code)] + cmd, capture_output=True, text=True, env=env)
+            if r.returncode != 0:
+                print(f"the committed code could not be read (git {cmd[0]}): {r.stderr[-400:]}")
+                return 2
+        argv = [sys.argv[0], "--code", str(exp), "--planning", a.planning] + (["--json", a.json] if a.json else []) \
+            + (["--name", a.name] if a.name else []) \
+            + (["--report"] if a.report else [])
+        old = sys.argv
+        sys.argv = argv
+        try:
+            return main()
+        finally:
+            sys.argv = old
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--code", required=True)
@@ -60,15 +90,23 @@ def main() -> int:
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--base")                       # ignored: the gate judges the whole code (14 Dec)
     ap.add_argument("--all", action="store_true")   # ignored: the same
+    # what ships, not what is on disk (CRM rerun 6, 14 Dec): sprint zero left an empty dto/ folder, which git cannot
+    # hold; the gate passed the folder while the committed code broke hfn-java-skeleton, and each helper's copy
+    # passed or failed depending on whether it had the empty folder. --committed judges `git archive HEAD` only
+    ap.add_argument("--committed", action="store_true")
+    ap.add_argument("--name")       # the code folder's name for the results and baseline (a worktree passes main's)
     a = ap.parse_args()
     code = Path(a.code).resolve()
+    if a.committed:
+        return _committed(code, a)
     planning = Path(a.planning).expanduser().resolve()
     pack = planning / "inputs" / "standards"
     runner = pack / "checks" / "run.py"
     if not runner.exists():
         print("no standards pack in the planning folder: nothing to gate")
         return 0
-    out = planning / ".elixa" / "standards" / f"{code.name}-last.json"
+    name = a.name or code.name
+    out = planning / ".elixa" / "standards" / f"{name}-last.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     p = subprocess.run([sys.executable, str(runner), "--code", str(code), "--pack", str(pack), "--json", str(out)],
                        capture_output=True, text=True, timeout=1800)
@@ -77,7 +115,7 @@ def main() -> int:
     except (OSError, ValueError):
         print("the standards runner wrote no results:\n" + (p.stdout + p.stderr)[-1500:])
         return 2
-    ok = accepted(out.parent / f"{code.name}-baseline.json")
+    ok = accepted(out.parent / f"{name}-baseline.json")
     blocking, kept, errors, review = [], [], [], []
     for r in res["results"]:
         if r["status"] == "ERROR":
@@ -96,7 +134,7 @@ def main() -> int:
     for e in errors:
         print("CHECK ERROR " + e)
     if kept:
-        print(f"{len(kept)} accepted finding(s) ({out.parent.name}/{code.name}-baseline.json)")
+        print(f"{len(kept)} accepted finding(s) ({out.parent.name}/{name}-baseline.json)")
     if a.report:
         print(f"standards: {len(blocking)} breach(es), {len(errors)} check error(s), {len(review)} rule(s) for a "
               f"person to judge (REVIEW)")

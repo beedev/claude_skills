@@ -131,7 +131,8 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    Env files with secrets (`.env.approved`, `.env.test`) are never committed: write `scripts/make-env` that creates
    them from `.env.example` with random values when missing, list them in `.gitignore`, and have `deploy` and
    `sprintTest.start` run it first. Sprint zero cannot end until `python3 SKILL_DIR/scripts/standards_gate.py
-   --code . --planning <planning folder>` passes on the whole code (`process_check end` runs it too, every sprint).
+   --code . --planning <planning folder> --committed` passes on the whole code as committed (an empty folder or an
+   uncommitted file passes on disk and fails in every helper's copy: CRM rerun 6) (`process_check end` runs it too, every sprint).
    Then judge each rule the gate lists for a person (REVIEW) against the foundation once: built to it, or why it
    does not apply yet, in `.elixa/sprints/SPRINT/standards-review.md`.
    Build the walking skeleton and the platform
@@ -205,7 +206,11 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    one at a time; a merge that changes a contract file, the blind tester's files, or a file a story merged meanwhile
    also changed is judged by a fresh lead session (`run_session.py lead`, prompts/lead-merge.md), which reads the
    lead journal `.elixa/build/lead-journal.md`; the outside stories go last. The journal and
-   `.elixa/build/state.json` are the build's memory: after a stop, `build_run.py start` again resumes. Exit 3 means
+   `.elixa/build/state.json` are the build's memory: after a stop, `build_run.py start` again resumes. `wait` ends with the conductor's own exit (2: it could not start, read
+   its line). Exit 5 ("FOUNDATION FAILS") means the
+   foundation, as committed, breaks a standard: fix it yourself in the code folder's main (you built it), to the rule's
+   meaning, never a placeholder that passes the script without meeting the rule; commit; `build_run.py retry <KEY>` for
+   each story a helper parked for that cause; then `build_run.py start` again. Exit 3 means
    a person asked in Elixa to stop: helpers finished their story, nothing new started; skip the full test, save the
    board, send the report and `RUN finish stopped "<stories merged, left>"`. Lines "NEEDS A PERSON <KEY>: <why>"
    are stories flagged twice or with no outcome: in full auto, park each with its why (`codeloom_board_update`); a
