@@ -18,6 +18,9 @@ person's decision; a new build has none. A finding matches by rule, file and tex
 in the planning folder for the same reason as the results: it quotes the findings, and inside the code the pack
 would find them again.
 
+The locked architecture answers with a scripted check (arch_checks.py, e.g. N2: model calls through an OpenAI-compatible
+gateway, base URL, key and model from configuration) are judged with the pack, as rules `arch-<id>`, pack or no pack.
+
 A check that crashed (ERROR) blocks too: a rule nobody could check is not a rule that passed.
 `--report`: print every finding, never block (exit 0), as the end review does (it reports, it fixes nothing).
 The runner's full results go to `<planning>/.elixa/standards/<code folder name>-last.json`, never into the code
@@ -102,19 +105,28 @@ def main() -> int:
     planning = Path(a.planning).expanduser().resolve()
     pack = planning / "inputs" / "standards"
     runner = pack / "checks" / "run.py"
-    if not runner.exists():
-        print("no standards pack in the planning folder: nothing to gate")
-        return 0
+    # the locked architecture answers with a scripted check (arch_checks.py; CRM rerun 6: N2 was broken unnoticed)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import arch_checks
+    arch = [{"id": rid, "rule": rule, "status": "FAIL" if fs else "PASS", "findings": fs}
+            for rid, rule, fs in arch_checks.run(code, planning)]
     name = a.name or code.name
     out = planning / ".elixa" / "standards" / f"{name}-last.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    p = subprocess.run([sys.executable, str(runner), "--code", str(code), "--pack", str(pack), "--json", str(out)],
-                       capture_output=True, text=True, timeout=1800)
-    try:
-        res = json.loads(out.read_text())
-    except (OSError, ValueError):
-        print("the standards runner wrote no results:\n" + (p.stdout + p.stderr)[-1500:])
-        return 2
+    if not runner.exists():
+        if not arch:
+            print("no standards pack in the planning folder: nothing to gate")
+            return 0
+        res = {"results": [], "counts": {}}
+    else:
+        p = subprocess.run([sys.executable, str(runner), "--code", str(code), "--pack", str(pack), "--json",
+                            str(out)], capture_output=True, text=True, timeout=1800)
+        try:
+            res = json.loads(out.read_text())
+        except (OSError, ValueError):
+            print("the standards runner wrote no results:\n" + (p.stdout + p.stderr)[-1500:])
+            return 2
+    res["results"] = list(res.get("results") or []) + arch
     ok = accepted(out.parent / f"{name}-baseline.json")
     blocking, kept, errors, review = [], [], [], []
     for r in res["results"]:

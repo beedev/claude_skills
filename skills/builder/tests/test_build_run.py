@@ -23,6 +23,8 @@ STUB = textwrap.dedent('''
         (d / f"{key}.json").write_text(json.dumps({"verdict": spec.get("lead", "merge"), "why": "stand-in lead"}))
         say("lead"); sys.exit(0)
     say("start")
+    if Path(".elixa/build/previous-try.md").exists():
+        say("PREV")
     for n in spec.get("needs_files", []):          # what it needs must already be in main when it starts
         if not Path(n).exists():
             say("MISSING-NEED"); sys.exit(1)
@@ -30,6 +32,10 @@ STUB = textwrap.dedent('''
     for f, text in spec.get("files", {}).items():
         Path(f).parent.mkdir(parents=True, exist_ok=True)
         Path(f).write_text(text)
+    for f, text in spec.get("append", {}).items():
+        Path(f).parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "a") as fh:
+            fh.write(text)
     Path(".elixa/rows").mkdir(parents=True, exist_ok=True)
     Path(f".elixa/rows/{key}.json").write_text(json.dumps({"status": spec.get("status", "done"), "note": "stub"}))
     Path(".elixa/row.json").write_text(json.dumps({"key": key}))
@@ -43,17 +49,21 @@ def sh(cwd, *a):
     return subprocess.run(list(a), cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
-def make_project(tmp, stories):
+def make_project(tmp, stories, profile=None):
     code, planning = tmp / "code", tmp / "planning"
     (planning / "docs/deliverables").mkdir(parents=True)
     (planning / "docs/deliverables/build-waves.json").write_text(json.dumps({"stories": stories, "waves": [],
                                                                               "longest_chain": []}))
     (code / ".elixa").mkdir(parents=True)
-    (code / ".elixa/builder.json").write_text(json.dumps({"planningRoot": str(planning)}))
+    (code / ".elixa/builder.json").write_text(json.dumps({"planningRoot": str(planning), **(profile or {})}))
     (code / ".elixa/row.json").write_text("{}")
     (code / "shared.txt").write_text("line one\n")
     (code / "api").mkdir()
     (code / "api/openapi.yaml").write_text("openapi: 3.1.0\n")
+    (code / "docs/changes").mkdir(parents=True)
+    (code / "docs/changes/CHANGES-today.md").write_text("# Changes\n")
+    (code / "db/migration").mkdir(parents=True)
+    (code / "db/migration/V1.1__start.sql").write_text("select 1;\n")
     sh(code, "git", "init", "-qb", "main")
     sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "start")
@@ -225,9 +235,14 @@ def test_retry_puts_a_parked_story_and_the_stories_waiting_on_it_back_in_the_que
     r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}, "status": "parked"}, "B": {"files": {"b.txt": "b"}}},
                       helpers=1)
     assert st["stories"]["A"]["status"] == "parked" and st["stories"]["B"]["status"] == "parked"
-    assert subprocess.run([sys.executable, str(CONDUCTOR), "retry", "A"], cwd=code).returncode == 0
+    assert subprocess.run([sys.executable, str(CONDUCTOR), "retry", "A"], cwd=code).returncode == 2   # no reason
+    assert subprocess.run([sys.executable, str(CONDUCTOR), "retry", "A", "--why", "the seed is fixed in main"],
+                          cwd=code).returncode == 0
     st = json.loads((code / ".elixa/build/state.json").read_text())
     assert st["stories"]["A"]["status"] == "waiting" and st["stories"]["B"]["status"] == "waiting"
+    journal = (code / ".elixa/build/lead-journal.md").read_text()
+    assert "A back to the queue by the build session (try 2 of 4): the seed is fixed in main" in journal
+    assert "its cause is fixed" not in journal
 
 
 def test_export_ignore_cannot_hide_a_file_from_the_committed_gate(tmp_path):
@@ -251,3 +266,120 @@ def test_plan_again_on_resume_keeps_the_merged_stories(tmp_path):
     board.write_text(json.dumps({"rows": [{"key": "A", "ready": True, "status": "todo"}]}))   # the start's snapshot
     assert subprocess.run([sys.executable, str(CONDUCTOR), "plan"], cwd=code).returncode == 0
     assert json.loads((code / ".elixa/build/state.json").read_text())["stories"]["A"]["status"] == "merged"
+
+
+# ── CRM rerun 6 fixes (14 Dec) ──────────────────────────────────────────────────────────────────────────────────────
+def test_retry_never_resets_the_builds_try_limit(tmp_path):
+    """DR-024 went round seven times: retry set its tries to 0 every time."""
+    code = make_project(tmp_path, [{"id": "A", "needs": [], "area": "X"}], {"maxTries": 2})
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}, "status": "parked"}}, helpers=1)
+    assert st["stories"]["A"]["attempts"] == 1
+    assert subprocess.run([sys.executable, str(CONDUCTOR), "retry", "A", "--why", "x"], cwd=code).returncode == 0
+    st = json.loads((code / ".elixa/build/state.json").read_text())
+    st["stories"]["A"].update(status="parked", attempts=2)
+    (code / ".elixa/build/state.json").write_text(json.dumps(st))
+    r = subprocess.run([sys.executable, str(CONDUCTOR), "retry", "A", "--why", "again"], cwd=code,
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "needs a person" in r.stdout
+    assert json.loads((code / ".elixa/build/state.json").read_text())["stories"]["A"]["status"] == "parked"
+
+
+FAILING_UNIT = ('echo "[ERROR] Tests run: 9, Failures: 1, Errors: 0"; '
+                'echo "[ERROR]   ActivityCatalogTest.listStartsWithSeven:41 expected: <7> but was: <9>"; '
+                'echo "OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes"; exit 1')
+
+
+def test_a_unit_test_failure_names_the_failing_test_and_the_helper_reads_it(tmp_path):
+    """The reason was always the JVM warning, the output's last line; the retry learned nothing."""
+    code = make_project(tmp_path, [{"id": "A", "needs": [], "area": "X"}], {"unitTest": FAILING_UNIT})
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}}}, helpers=1)
+    why = st["stories"]["A"]["why"]
+    reason = why.split("exit 1): ", 1)[1]                            # after the command line itself
+    assert st["stories"]["A"]["status"] == "flagged"
+    assert "ActivityCatalogTest.listStartsWithSeven" in reason and "OpenJDK" not in reason
+    assert "full output .elixa/build/checks/" in why
+    assert [e[1] for e in ev if e[2] == "A"].count("PREV") == 1     # the second try was told why the first failed
+    prev = (code / ".elixa-worktrees/h1/.elixa/build/previous-try.md")
+    assert prev.exists() and "listStartsWithSeven" in prev.read_text()
+
+
+def test_two_stories_writing_the_days_change_log_both_merge_without_a_rebuild(tmp_path):
+    """43% of first merge attempts conflicted, mostly on the shared change log."""
+    stories = [{"id": "A", "needs": [], "area": "X"}, {"id": "B", "needs": [], "area": "Y"}]
+    spec = {"A": {"files": {"src/a.txt": "a"}, "append": {"docs/changes/CHANGES-today.md": "- A did a\n"},
+                  "sleep": 0.3},
+            "B": {"files": {"src/b.txt": "b"}, "append": {"docs/changes/CHANGES-today.md": "- B did b\n"},
+                  "sleep": 1.2}}
+    code = make_project(tmp_path, stories)
+    r, st, ev = build(tmp_path, code, spec)
+    assert st["stories"]["A"]["status"] == st["stories"]["B"]["status"] == "merged"
+    assert st["stories"]["B"]["tries"] == 1                         # no conflict, no rebuild
+    log = (code / "docs/changes/CHANGES-today.md").read_text()
+    assert "- A did a" in log and "- B did b" in log
+    assert ".gitattributes" not in sh(code, "git", "ls-files")      # the rule lives in .git/info, not the repo
+
+
+def test_a_story_behind_a_story_behind_a_parked_one_is_parked_too(tmp_path):
+    """blocked() looked one level deep: DR-021 and DR-022 kept waiting behind DR-020."""
+    stories = [{"id": "A", "needs": [], "area": "X"}, {"id": "B", "needs": ["A"], "area": "X"},
+               {"id": "C", "needs": ["B"], "area": "X"}]
+    code = make_project(tmp_path, stories)
+    r, st, ev = build(tmp_path, code, {"A": {"status": "parked"}, "B": {}, "C": {}}, helpers=1)
+    assert {k: v["status"] for k, v in st["stories"].items()} == {"A": "parked", "B": "parked", "C": "parked"}
+    assert r.returncode == 0
+
+
+def test_two_stories_adding_the_same_migration_version_both_land_in_order(tmp_path):
+    """Built from the same main, A and B each add V1.2; Flyway refuses a version below one already applied."""
+    stories = [{"id": "A", "needs": [], "area": "X"}, {"id": "B", "needs": [], "area": "Y"}]
+    spec = {"A": {"files": {"db/migration/V1.2__activities.sql": "select 2;\n"}, "sleep": 0.3},
+            "B": {"files": {"db/migration/V1.2__contacts.sql": "select 3;\n"}, "sleep": 1.2}}
+    code = make_project(tmp_path, stories)
+    r, st, ev = build(tmp_path, code, spec)
+    assert st["stories"]["A"]["status"] == st["stories"]["B"]["status"] == "merged"
+    names = sorted(p.name for p in (code / "db/migration").iterdir())
+    assert names == ["V1.1__start.sql", "V1.2__activities.sql", "V1.3__contacts.sql"]
+    assert "migration renumbered" in (code / ".elixa/build/lead-journal.md").read_text()
+
+
+def test_a_broken_test_stack_stops_the_build_before_any_helper(tmp_path):
+    """The stack's faults surfaced only at the final full test, two of its three rounds lost."""
+    stories = [{"id": "A", "needs": [], "area": "X"}]
+    code = make_project(tmp_path, stories, {"sprintTest": {"start": "true"},
+                                            "stackSmoke": "echo upload failed: file store unavailable; exit 1"})
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}}}, helpers=1)
+    assert r.returncode == 6 and "TEST STACK FAILS" in r.stdout and "file store unavailable" in r.stdout
+    assert ev == [] and st["stories"]["A"]["status"] == "waiting"
+
+
+def test_a_working_test_stack_is_checked_once_and_the_build_goes_on(tmp_path):
+    stories = [{"id": "A", "needs": [], "area": "X"}]
+    code = make_project(tmp_path, stories, {"sprintTest": {"start": "true"}, "stackSmoke": "true"})
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"a.txt": "a"}}}, helpers=1)
+    assert r.returncode == 0 and st["stories"]["A"]["status"] == "merged" and st.get("stack_ok")
+
+
+N2 = {"answers": [{"id": "N2", "question": "How the code reaches the models", "status": "answered", "locked": True,
+                   "value": "an LLM gateway in the application, speaking the OpenAI-compatible API",
+                   "check": "every model call goes through the gateway module"}]}
+
+
+def test_the_gate_fails_an_ai_client_that_breaks_locked_answer_n2(tmp_path):
+    """CRM's AiProviderClient posted its own request shape to a bare address; nothing ran N2's check."""
+    code = make_project(tmp_path, [])
+    planning = Path(json.loads((code / ".elixa/builder.json").read_text())["planningRoot"])
+    (planning / ".elixa").mkdir(parents=True, exist_ok=True)
+    (planning / ".elixa/architecture.json").write_text(json.dumps(N2))
+    src = code / "src/aigateway"
+    src.mkdir(parents=True)
+    (src / "AiProviderClient.java").write_text("class AiProviderClient { void ask() { http.post(url, body); } }\n")
+    (code / ".env.example").write_text("AI_PROVIDER_URL=\n")
+    gate = [sys.executable, str(SCRIPTS / "standards_gate.py"), "--code", str(code), "--planning", str(planning)]
+    r = subprocess.run(gate, capture_output=True, text=True)
+    assert r.returncode == 1 and "BREACH arch-N2" in r.stdout and "chat/completions" in r.stdout
+    assert "src/aigateway/AiProviderClient.java" in r.stdout
+    (src / "AiProviderClient.java").write_text(
+        'class AiProviderClient { void ask() { http.post(baseUrl + "/chat/completions", body); } }\n')
+    (code / ".env.example").write_text("AI_BASE_URL=\nOPENAI_API_KEY=\nAI_CARD_READ_MODEL=\n")
+    r = subprocess.run(gate, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout

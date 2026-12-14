@@ -135,6 +135,14 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    uncommitted file passes on disk and fails in every helper's copy: CRM rerun 6) (`process_check end` runs it too, every sprint).
    Then judge each rule the gate lists for a person (REVIEW) against the foundation once: built to it, or why it
    does not apply yet, in `.elixa/sprints/SPRINT/standards-review.md`.
+   **The stack smoke** (CRM rerun 6: a broken test stack surfaced only at the final full test and cost two of its
+   three rounds): write `scripts/stack-smoke`, run against the test stack `sprintTest.start` brought up with the
+   real `.env.test`, and set builder.json `"stackSmoke": "scripts/stack-smoke"`. It proves, each in a line or two:
+   the API answers its health check; a web page address without a trailing slash opens (redirects keep the port);
+   one file uploads to the file store and reads back; one call goes through the AI gateway to the configured
+   provider (or the stand-in, if a setting chooses it); every setting `.env.example` names is present in
+   `.env.test`. The conductor runs it before any helper starts (exit 6 when it fails). A story that adds a setting
+   adds it to `.env.example` in the same commit (`make-env` copies it into the env files).
    Build the walking skeleton and the platform
    layer before any feature: generate the starter from the chosen versions (e.g. Spring Initializr, `npm create`),
    never from memory; tables from `schema.sql`; API types and stubs generated from the OpenAPI files; the frontend
@@ -210,7 +218,13 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    its line). Exit 5 ("FOUNDATION FAILS") means the
    foundation, as committed, breaks a standard: fix it yourself in the code folder's main (you built it), to the rule's
    meaning, never a placeholder that passes the script without meeting the rule; commit; `build_run.py retry <KEY>` for
-   each story a helper parked for that cause; then `build_run.py start` again. Exit 3 means
+   each story a helper parked for that cause; then `build_run.py start` again. Exit 6 ("TEST STACK FAILS") means the
+   test stack does not start or the stack smoke fails on main: fix it in main (the foundation is yours), commit,
+   `start` again. **A retry needs a reason and has a limit:** `build_run.py retry <KEY> --why "<what changed since
+   the last try>"` only after you changed something that answers the story's last failure (read its reason and the
+   full output it names: the failing tests, never the last line); a conflict or a repeated failure is never retried
+   unchanged; a story that has used builder.json `maxTries` (default 4) tries over the build is refused and goes to
+   a person. The helper reads the last failure first (`.elixa/build/previous-try.md` in its worktree). Exit 3 means
    a person asked in Elixa to stop: helpers finished their story, nothing new started; skip the full test, save the
    board, send the report and `RUN finish stopped "<stories merged, left>"`. Lines "NEEDS A PERSON <KEY>: <why>"
    are stories flagged twice or with no outcome: in full auto, park each with its why (`codeloom_board_update`); a

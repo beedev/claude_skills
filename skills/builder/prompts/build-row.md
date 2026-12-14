@@ -7,6 +7,12 @@ file (the API definition, the schema): if the story cannot be built without a ch
 must change in the note, and the lead decides. Never touch another story's files beyond what this story needs. Run
 your story's unit tests only, never the shared test stack. Until the outside sign-in story is built, sign in only
 through the foundation's stand-in login, never the real provider and never your own token handling.
+**A story built again** (BUILD): when `.elixa/build/previous-try.md` exists, read it before anything else. It
+says why your last try did not merge (the failing tests and where the full output is, or a conflict with main):
+the story is not merged, whatever the board says, so build it again on the current code and answer that failure
+first. Retrying the same change is never the answer (CRM rerun 6: a try that only touched the row record failed the
+same way). **Tests own their data:** a unit or acceptance test creates the records it needs and never assumes the
+demo seed or another test's data (counts, phone numbers, names); the demo reset may replace any seeded row.
 
 1. `codeloom_board_update` key {KEY}, status building, owner "agent".
 2. Read the running memory first, in full (`codeloom_memory_get`: the project's facts: stack, platform layer,

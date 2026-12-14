@@ -7,6 +7,8 @@ judges what goes in (Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md, appro
                                            "helpers", else 3), each in its own git worktree; merge one at a time
     python3 build_run.py start / wait      `run` detached / wait for it (a tool call times out; the build does not)
     python3 build_run.py status            one line per story
+    python3 build_run.py retry KEY --why "what changed" [--by NAME]
+                                           a parked or flagged story back to the queue, within the build's try limit
 
 Run from the code folder, on its main branch, with a clean working tree.
 
@@ -36,7 +38,8 @@ Merging, one story at a time (design section 3.2 step 4):
      `.elixa/build/decisions/<KEY>.json` {"verdict": "merge" | "send-back" | "park", "why"}.
 
 Exit 0 every story merged or parked with a reason, 1 something needs a person (listed), 3 a person asked the run to
-stop in Elixa (running helpers finish their story; nothing new starts), 2 bad use.
+stop in Elixa (running helpers finish their story; nothing new starts), 5 the foundation fails the standards gate as
+committed, 6 the test stack does not work (sprintTest.start or "stackSmoke"), 2 bad use.
 
 Test hook: BUILDER_HELPER_CMD replaces the helper and lead command (a scenario test stands in for the model only).
 """
@@ -65,6 +68,9 @@ SHARED_DEPS = ["node_modules", "frontend/node_modules", "web/node_modules", "ui/
 TICK = float(os.environ.get("BUILDER_TICK") or 5)
 NOTE_EVERY = 60
 STORY_MINUTES = 60      # a helper on one story longer than this is stuck: stopped, the story goes back once
+MAX_TRIES = 4           # tries of one story over the whole build; `retry` never resets the count (CRM rerun 6)
+UNION_DEFAULT = ["docs/changes/*.md", "CHANGELOG.md"]       # append-only logs every story writes: keep both sides
+MIGRATION_DEFAULT = "**/db/migration/V*__*.sql"             # Flyway: a version below main's newest is refused
 WAITING, BUILDING, BUILT, MERGED, PARKED, FLAGGED = "waiting", "building", "built", "merged", "parked", "flagged"
 
 
@@ -194,11 +200,24 @@ def pick(st: dict, helper: str) -> str:
 
 
 def blocked(st: dict) -> list:
-    """Stories that can never start: a need parked or flagged."""
+    """Stories that can never start: a need parked or flagged, at any depth (a story behind a story behind a parked
+    one is blocked too; one level only left DR-021 and DR-022 waiting in CRM rerun 6)."""
     s = st["stories"]
-    bad = (PARKED, FLAGGED)
-    return [k for k, v in s.items() if v["status"] == WAITING and any(s.get(n, {}).get("status") in bad
-                                                                       for n in v["needs"])]
+    bad = {k for k, v in s.items() if v["status"] in (PARKED, FLAGGED)}
+    out = []
+    grew = True
+    while grew:
+        grew = False
+        for k, v in s.items():
+            if k not in out and v["status"] == WAITING and any(n in bad for n in v["needs"]):
+                out.append(k)
+                bad.add(k)
+                grew = True
+    return out
+
+
+def max_tries(code: Path) -> int:
+    return int(profile(code).get("maxTries") or MAX_TRIES)
 
 
 # ── worktrees ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,10 +230,15 @@ def ensure_merge_rule(code: Path) -> None:
     git(code, "config", "merge.ours.driver", "true")
     attrs = code / ".git" / "info" / "attributes"
     attrs.parent.mkdir(parents=True, exist_ok=True)
-    line = ".elixa/row.json merge=ours"
-    if line not in (attrs.read_text() if attrs.exists() else ""):
-        with attrs.open("a") as fh:
-            fh.write(line + "\n")
+    # the day's change log is append-only and every story writes it: union keeps both sides' lines, no conflict
+    # (CRM rerun 6: 43% of first merge attempts conflicted, mostly here). In .git/info, never the customer's repo.
+    have = attrs.read_text() if attrs.exists() else ""
+    lines = [".elixa/row.json merge=ours"] + [f"{p} merge=union" for p in
+                                               (profile(code).get("unionFiles") or UNION_DEFAULT)]
+    with attrs.open("a") as fh:
+        for line in lines:
+            if line not in have:
+                fh.write(line + "\n")
     # the conductor's own files and the helpers' worktrees are never part of the code
     exclude = code / ".git" / "info" / "exclude"
     have = exclude.read_text() if exclude.exists() else ""
@@ -266,8 +290,16 @@ def start_helper(code: Path, st: dict, helper: str, key: str, n: int) -> subproc
     base = main_branch(code)
     wt = prepare_tree(code, helper, key, base)
     v = st["stories"][key]
+    # why the last try did not merge, for the helper to read first (a retry told nothing repeats the same failure)
+    prev = wt / ".elixa" / "build" / "previous-try.md"
+    prev.parent.mkdir(parents=True, exist_ok=True)
+    if v.get("why"):
+        prev.write_text(f"# Why the last try of {key} did not merge\n\n{v['why']}\n"
+                        + (f"\nFull output: {v['check_log']}\n" if v.get("check_log") else ""))
+    else:
+        prev.unlink(missing_ok=True)
     v.update(status=BUILDING, helper=helper, since_head=git(code, "rev-parse", "HEAD").stdout.strip(),
-             started=now(), tries=v["tries"] + 1)
+             started=now(), tries=v["tries"] + 1, attempts=v.get("attempts", 0) + 1)
     done = sum(1 for x in st["stories"].values() if x["status"] == MERGED)
     log = code / ".elixa" / "build" / "helpers" / f"{helper}-{key}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -313,16 +345,42 @@ def flags(code: Path, st: dict, key: str, files: list) -> list:
     return out
 
 
-def checks(code: Path, wt: Path) -> list:
-    """The unit tests and the standards gate on the rebased story; the failures, as lines."""
+NOISE = ("OpenJDK 64-Bit Server VM warning", "WARNING: A terminally deprecated", "WARNING: sun.misc",
+         "Picked up JAVA_TOOL_OPTIONS")
+
+
+def failing_tests(text: str) -> str:
+    """What failed, from the test runners' own summaries, not the output's last line (CRM rerun 6: the last line was
+    always a JVM warning, so neither the helper nor a person could tell which test failed)."""
+    lines = [l.rstrip() for l in text.splitlines() if l.strip() and not l.strip().startswith(NOISE)]
+    keep = []
+    for l in lines:
+        t = l.strip()
+        if (t.startswith("[ERROR]") and ("Tests run:" in t or "FAIL" in t or ":" in t and "»" in t
+                                         or t.startswith("[ERROR]   "))) \
+                or t.startswith(("FAIL ", "× ", "✗ ", "❯ ")) or " FAIL " in t \
+                or "AssertionError" in t or "expected:" in t or t.startswith(("Tests ", "Test Files ")) and "fail" in t:
+            if t not in keep:
+                keep.append(t)
+    if not keep:
+        keep = lines[-20:]
+    return " | ".join(keep[:12])[:900]
+
+
+def checks(code: Path, wt: Path, key: str = "") -> list:
+    """The unit tests and the standards gate on the rebased story; the failures, as lines. The full output is kept
+    in .elixa/build/checks/ and named in the reason."""
     prof = profile(code)
     out = []
     unit = prof.get("unitTest")
     if unit:
         r = subprocess.run(unit, shell=True, cwd=wt, capture_output=True, text=True, timeout=1800)
         if r.returncode != 0:
-            tail = (r.stdout + r.stderr).strip().splitlines()
-            out.append(f"unit tests fail ({unit}): " + (tail[-1][:200] if tail else f"exit {r.returncode}"))
+            log = code / ".elixa" / "build" / "checks" / f"{key or 'story'}-{datetime.now():%H%M%S}.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(r.stdout + "\n" + r.stderr)
+            what = failing_tests(r.stdout + "\n" + r.stderr) or f"exit {r.returncode}"
+            out.append(f"unit tests fail ({unit}): {what} (full output {log.relative_to(code)})")
     if GATE.exists() and prof.get("planningRoot"):          # no standards pack: the gate passes
         r = subprocess.run([sys.executable, str(GATE), "--code", str(wt), "--planning", prof["planningRoot"],
                             "--committed", "--name", code.name],
@@ -331,6 +389,44 @@ def checks(code: Path, wt: Path) -> list:
             out.append("the standards gate fails: " + " | ".join(l for l in r.stdout.splitlines()
                                                                      if "BREACH" in l)[:300])
     return out
+
+
+def _version(name: str) -> tuple:
+    try:
+        return tuple(int(x) for x in name.split("__", 1)[0].lstrip("V").replace("_", ".").split("."))
+    except ValueError:
+        return ()
+
+
+def renumber_migrations(code: Path, wt: Path, base: str, key: str) -> list:
+    """Stories built at the same time each add a database migration from the same main: after a rebase, one may sort
+    below a version another story merged first, which Flyway refuses (CRM rerun 6, DR-024's V1.2 after V1.3). The
+    conductor hands out the next free version at merge time and commits the rename on the story branch."""
+    pattern = profile(code).get("migrationGlob") or MIGRATION_DEFAULT
+    added = [f for f in git(wt, "diff", "--name-only", "--diff-filter=A", f"{base}...HEAD").stdout.splitlines()
+             if fnmatch.fnmatch(f, pattern) or fnmatch.fnmatch("/" + f, "*/" + pattern.lstrip("*/"))]
+    if not added:
+        return []
+    on_main = [f for f in git(code, "ls-tree", "-r", "--name-only", base).stdout.splitlines()
+               if fnmatch.fnmatch(f, pattern) or fnmatch.fnmatch("/" + f, "*/" + pattern.lstrip("*/"))]
+    top = max((_version(Path(f).name) for f in on_main if _version(Path(f).name)), default=())
+    moved = []
+    for f in sorted(added, key=lambda x: _version(Path(x).name)):
+        ver = _version(Path(f).name)
+        if not ver or not top or ver > top:
+            top = max(top, ver) if ver else top
+            continue
+        new = top[:-1] + (top[-1] + 1,)
+        name = "V" + ".".join(str(n) for n in new) + "__" + Path(f).name.split("__", 1)[1]
+        dest = str(Path(f).parent / name)
+        git(wt, "mv", f, dest, check=True)
+        moved.append(f"{Path(f).name} -> {name}")
+        top = new
+    if moved:
+        git(wt, "commit", "-qm", f"BUILD: {key} migration renumbered after main moved ({'; '.join(moved)})",
+            check=True)
+        journal(code, f"{key}: migration renumbered after main moved: {'; '.join(moved)}")
+    return moved
 
 
 def merge_story(code: Path, st: dict, key: str) -> str:
@@ -346,9 +442,12 @@ def merge_story(code: Path, st: dict, key: str) -> str:
             v.update(status=WAITING, why="rebuilt after a conflict with main")
             return WAITING
         return flag(code, st, key, ["conflicts with main twice"])
+    renumber_migrations(code, wt, base, key)
     files = changed_files(wt, base)
-    problems = checks(code, wt)
+    problems = checks(code, wt, key)
     if problems:
+        logs = [p.rsplit("(full output ", 1)[1].rstrip(")") for p in problems if "(full output " in p]
+        v["check_log"] = logs[0] if logs else ""
         if v["tries"] < 2:
             journal(code, f"{key}: after rebasing, {'; '.join(problems)}: built again")
             v.update(status=WAITING, why="; ".join(problems))
@@ -418,10 +517,35 @@ def recover(code: Path, st: dict) -> None:
                 except OSError:
                     pass
             if not alive:
-                v.update(status=WAITING, tries=max(0, v["tries"] - 1))
+                v.update(status=WAITING, tries=max(0, v["tries"] - 1), attempts=max(0, v.get("attempts", 1) - 1))
                 journal(code, f"resume: {k} was building with no helper alive; back in the queue")
     st["helpers"] = {}
     save(code, st)
+
+
+def stack_problems(code: Path):
+    """builder.json sprintTest.start, then "stackSmoke" (written in sprint zero: a page without a trailing slash, one
+    upload, one AI call, the app started with the real .env.test). None when the project names neither (nothing to
+    check); else the failures, as lines ([] when it works)."""
+    prof = profile(code)
+    cmds = [("start", (prof.get("sprintTest") or {}).get("start")), ("stack smoke", prof.get("stackSmoke"))]
+    cmds = [(n, c) for n, c in cmds if c]
+    if not cmds:
+        return None
+    out = []
+    log = code / ".elixa" / "build" / "checks" / f"stack-{datetime.now():%H%M%S}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("w") as fh:
+        for name, cmd in cmds:
+            r = subprocess.run(cmd, shell=True, cwd=code, capture_output=True, text=True,
+                               timeout=int((prof.get("sprintTest") or {}).get("timeoutSec", 1800)))
+            fh.write(f"$ {cmd}\n{r.stdout}\n{r.stderr}\n")
+            if r.returncode != 0:
+                tail = [l for l in (r.stdout + r.stderr).splitlines() if l.strip()][-8:]
+                out.append(f"{name} fails ({cmd}, exit {r.returncode}): " + " | ".join(tail)[:500]
+                           + f" (full output {log.relative_to(code)})")
+                break
+    return out
 
 
 def summary(st: dict) -> str:
@@ -454,6 +578,19 @@ def run(code: Path, helpers: int) -> int:
         st["foundation_ok"] = now()
         save(code, st)
         journal(code, "the foundation passes the standards gate as committed")
+    # the test stack works, before any story is built on it (CRM rerun 6, 14 Dec: the web redirect dropped the port,
+    # the file store was not writable, no AI was reachable and a setting was missing from .env.test; the merge check
+    # runs unit tests only, so all of it surfaced at the final full test and cost two of its three rounds)
+    if not st.get("stack_ok"):
+        bad = stack_problems(code)
+        if bad:
+            journal(code, "the test stack does not work: " + " | ".join(bad)[:600])
+            print("TEST STACK FAILS:\n" + "\n".join(bad))
+            return 6
+        if bad is not None:
+            st["stack_ok"] = now()
+            save(code, st)
+            journal(code, "the test stack works: it starts and the stack smoke passes")
     live = {}                                    # helper -> Popen
     names = [f"h{i + 1}" for i in range(helpers)]
     stop, last_note = False, 0.0
@@ -522,8 +659,15 @@ def run(code: Path, helpers: int) -> int:
 
 def main(argv: list) -> int:
     code = Path.cwd()
-    if argv and argv[0] == "retry" and len(argv) == 2:
-        # a person's (or full auto's) decision: a story parked for a cause now fixed goes back to the queue, once
+    if argv and argv[0] == "retry":
+        # a decision by a person or the build session: a story parked or flagged goes back to the queue, with the
+        # reason given (`--why`) and within the build's try limit, which retry never resets (CRM rerun 6: retry set
+        # the tries to 0 and logged "its cause is fixed" whatever the cause, so DR-024 went round seven times)
+        if len(argv) < 2 or "--why" not in argv or not argv[argv.index("--why") + 1:]:
+            print('usage: build_run.py retry KEY --why "what changed since the last try" [--by NAME]')
+            return 2
+        why = argv[argv.index("--why") + 1]
+        by = argv[argv.index("--by") + 1] if "--by" in argv and argv[argv.index("--by") + 1:] else "the build session"
         pidf = code / ".elixa" / "build" / "run.pid"
         try:
             os.kill(int(pidf.read_text()), 0)
@@ -536,7 +680,13 @@ def main(argv: list) -> int:
         if not v or v["status"] not in (PARKED, FLAGGED):
             print(f"{argv[1]} is not parked or flagged")
             return 2
-        v.update(status=WAITING, why="", tries=0)
+        limit = max_tries(code)
+        if v.get("attempts", v.get("tries", 0)) >= limit:
+            print(f"{argv[1]} has used {v.get('attempts', v.get('tries', 0))} of {limit} tries: it needs a person "
+                  f"(builder.json \"maxTries\" raises the limit for this build)")
+            journal(code, f"retry {argv[1]} refused: {limit} tries used ({by}: {why})")
+            return 2
+        v.update(status=WAITING, why=f"retried by {by}: {why}; last failure: {v.get('why', '')}"[:1200], tries=0)
         freed = [k for k, x in st["stories"].items() if x["status"] == PARKED
                  and x.get("why") == "a story it needs was parked or flagged" and argv[1] in (x.get("needs") or [])]
         for k in freed:
@@ -544,7 +694,7 @@ def main(argv: list) -> int:
         if freed:
             journal(code, f"waiting again with {argv[1]}: {', '.join(freed)}")
         save(code, st)
-        journal(code, f"{argv[1]} back to the queue: its cause is fixed")
+        journal(code, f"{argv[1]} back to the queue by {by} (try {v.get('attempts', 0) + 1} of {limit}): {why}")
         print(f"{argv[1]} waits again")
         return 0
     if not argv or argv[0] not in ("plan", "run", "start", "wait", "status"):
