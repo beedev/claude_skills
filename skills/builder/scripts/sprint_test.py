@@ -31,7 +31,9 @@ may be one over the limit. No round runs after a full pass. A sprint is green on
 round that passed.
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
 3 the round limit is reached, 4 a person asked in Elixa to stop (no round is run), 5 the failures are fixed: run the
-confirming full round next. Before the round it sends Elixa a
+confirming full round next, 6 (BUILD) stories are not merged yet: no round is run or counted.
+A failed-only round reruns only the failed tests when builder.json sprintTest.lastFailedFile names the runner's list
+(each round keeps its own copy); without it the kinds that failed run whole. Before the round it sends Elixa a
 heartbeat whose note is the step ("sprint test, round 2"): the Build tab's Now line (Elixa 5c items 20 and 25).
 """
 from __future__ import annotations
@@ -47,6 +49,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MAX_ROUNDS = 3
+NOT_MERGED = 6        # exit code: a whole build still has stories to merge; no round is run or counted
 ORDER = ["start", "architecture", "acceptance", "regression", "screens", "unit"]
 
 
@@ -119,12 +122,55 @@ def rounds_limit(profile: dict) -> int:
     return max(1, min(MAX_ROUNDS, n))
 
 
+def unmerged(code: Path) -> list:
+    """A whole build's stories that are neither merged nor parked (waiting, building, built, flagged), outside
+    services excepted (they are connected after the full test). The full test is "one full test, once every story is
+    merged" (SKILL.md); in CRM rerun 6 its three rounds ran with 34 and 35 of 43 merged, and the round limit was spent
+    before the last stories merged."""
+    try:
+        st = json.loads((code / ".elixa" / "build" / "state.json").read_text())
+    except (OSError, ValueError):
+        return []
+    return sorted(k for k, v in (st.get("stories") or {}).items()
+                  if v.get("status") not in ("merged", "parked") and not v.get("outside"))
+
+
+def keep_last_failed(code: Path, st: dict, sdir: Path, n: int, restore: bool) -> bool:
+    """The runner's "last failed" list (builder.json sprintTest.lastFailedFile: Playwright's
+    test-results/.last-run.json, pytest's .pytest_cache/v/cache/lastfailed) is one file for the whole project, and any
+    later run overwrites it: the screens check, a fixer's own run, a full test (CRM rerun 6: round 2 reran 6 of 124
+    failing tests). So each round keeps its own copy (round-N-lastfailed), and a failed-only round puts its previous
+    round's copy back first. Returns False when there is no such list: the caller then reruns the failed kinds whole."""
+    name = st.get("lastFailedFile")
+    if not name:
+        return False
+    live, kept = code / name, sdir / "evidence" / f"round-{n}-lastfailed"
+    try:
+        if restore:
+            if not kept.is_file():
+                return False
+            live.parent.mkdir(parents=True, exist_ok=True)
+            live.write_bytes(kept.read_bytes())
+        elif live.is_file():
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_bytes(live.read_bytes())
+        return True
+    except OSError:
+        return False
+
+
 def main(argv: list) -> int:
     if len(argv) != 1:
         print(__doc__)
         return 2
     sprint = argv[0]
     code = Path.cwd()
+    if sprint == "BUILD":
+        left = unmerged(code)
+        if left:
+            print(f"No round: {len(left)} stories are not merged or parked yet ({', '.join(left)}). The full test runs "
+                  f"once every story is merged; finish the build first. No round was used.")
+            return NOT_MERGED
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
     st = profile.get("sprintTest") or {}
     sdir = code / ".elixa" / "sprints" / sprint
@@ -147,8 +193,8 @@ def main(argv: list) -> int:
     extra, gone = retired_env(sdir)
     env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir), **extra}
     rerun = set(prev.get("failures_worst_first") or []) if scope == "failed-only" else None
-    if rerun is not None:
-        env["RERUN_FAILED"] = "1"
+    if rerun is not None and keep_last_failed(code, st, sdir, n - 1, restore=True):
+        env["RERUN_FAILED"] = "1"          # its own round's list is back in place; without one the failed kinds run whole
     reg = sdir / "regression.txt"
     if reg.is_file():
         env["REGRESSION_LIST"] = str(reg)
@@ -182,6 +228,7 @@ def main(argv: list) -> int:
            "failures_worst_first": [r["kind"] for r in sorted(fails, key=lambda r: ORDER.index(r["kind"])
                                                              if r["kind"] in ORDER else 99)]}
     (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
+    keep_last_failed(code, st, sdir, n, restore=False)
     for r in results:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
     if gone:

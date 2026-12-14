@@ -55,8 +55,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
-KEY = re.compile(r"^(SL|S)-(\d+)$")
-PROJECT_KEY = "CHECK"
+sys.path.insert(0, str(HERE))
+from sprint_keys import PROJECT_KEY, is_key, latest as _latest, order as _order  # noqa: E402 - one definition
 TRIVY = "aquasec/trivy:0.76.2"   # 2026-11-05; 0.77.0 was a day old when this was written
 SERIOUS = ("CRITICAL", "HIGH")
 TIMEOUT = 1800
@@ -65,22 +65,14 @@ REPORT = Path("docs") / "quality-report.md"
 
 # ------------------------------------------------------------------------------------------------- helpers
 
-def order(name: str) -> Tuple[int, int]:
-    """Return a sort key for sprint keys: slices (SL-01 ...) by number, then sprints (S-1 ...).
-
-    name: a sprint key.
-    """
-    m = KEY.match(name)
-    return (0 if m.group(1) == "SL" else 1, int(m.group(2))) if m else (9, 0)
+def order(name: str) -> tuple:
+    """Return a sort key for sprint keys (sprint_keys.order: slices, then sprints, then BUILD)."""
+    return _order(name)
 
 
 def latest_sprint(code: Path) -> Optional[str]:
-    """Return the latest sprint folder's key under .elixa/sprints, or None when there is none.
-
-    code: the code folder.
-    """
-    keys = [p.name for p in (code / ".elixa" / "sprints").glob("*") if p.is_dir() and KEY.match(p.name)]
-    return sorted(keys, key=order)[-1] if keys else None
+    """Return the latest sprint folder's key under .elixa/sprints (BUILD included), or None when there is none."""
+    return _latest(code)
 
 
 def next_n(code: Path, kind: str) -> int:
@@ -477,7 +469,7 @@ def main(argv: List[str]) -> int:
         print(f"quality_check: wrote {path.relative_to(code)} ({head})")
         return 0
     sprint = (argv[1] if len(argv) == 2 else latest_sprint(code)) or PROJECT_KEY
-    if sprint != PROJECT_KEY and not KEY.match(sprint):
+    if sprint != PROJECT_KEY and not is_key(sprint):
         print(f"Not a sprint key: {sprint}")
         return 2
     kind = "quality" if argv[0] == "slice" else "scan"

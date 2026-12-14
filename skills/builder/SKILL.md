@@ -68,13 +68,17 @@ make, so it is fixed in the skills repository for everyone.
 3. Create the code folder (`git init -b main`, README naming the planning folder and commit, `.gitignore`), copy
    `SKILL_DIR/scripts/doc_check.py` to `scripts/`, and write `.elixa/builder.json`:
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
-   rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit}, criticalFlows: [..],
+   rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit, lastFailedFile}, criticalFlows: [..],
    screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
    refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}}` (a screen the prototype has: "pixels", the default; one it has not mapped:
    "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
    layers are filled in sprint zero). The `acceptance`, `regression` and `unit` commands pass the runner's "last
    failed" option when `$RERUN_FAILED` is set (pytest `${RERUN_FAILED:+--lf}`, Playwright `${RERUN_FAILED:+--last-failed}`,
-   the runner's equivalent; none: the whole kind reruns). The `acceptance` and `regression` commands pass `$RETIRED_GREP` to the test
+   the runner's equivalent; none: the whole kind reruns), and `lastFailedFile` names the runner's list (Playwright
+   `<outputDir>/.last-run.json`, pytest `.pytest_cache/v/cache/lastfailed`): sprint_test.py keeps each round's copy,
+   because any later run overwrites it; without it a failed kind reruns whole. The `acceptance` command runs one
+   sprint's folder, `tests/acceptance/$SPRINT` (full_test.py runs it once per sprint folder; one that ignores
+   `$SPRINT` runs once for all). The `acceptance` and `regression` commands pass `$RETIRED_GREP` to the test
    runner as its exclude filter (Playwright `--grep-invert "$RETIRED_GREP"`, or the runner's equivalent):
    sprint_test.py and full_test.py set it to the tests Elixa retired, and to a pattern that matches nothing when none
    is.
@@ -258,7 +262,8 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    Build tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
    only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
    and is not read.
-4. **One full test**, once every story is merged: `python3 SKILL_DIR/scripts/sprint_test.py BUILD` (every story's
+4. **One full test**, once every story is merged or parked (sprint_test.py refuses with exit 6 and runs no round
+   while one is waiting, building, built or flagged: finish the build first): `python3 SKILL_DIR/scripts/sprint_test.py BUILD` (every story's
    blind tests, every unit test, the key flows, the screens; it sends "sprint test, round N" itself). On failures,
    fix each failing story with `run_session.py fix <KEY> BUILD` in the code folder, one after another, then run the
    next round. **The next round reruns only what failed** (with RERUN_FAILED=1) and records the rest "passed-earlier";

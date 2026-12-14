@@ -46,33 +46,33 @@ sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
 import detach  # noqa: E402
 import sprint_test  # noqa: E402 - the retired tests, one rule for both scripts
+from sprint_keys import PROJECT_KEY, is_key, latest as latest_sprint, order  # noqa: E402 - one definition
 
-KEY = re.compile(r"^(SL|S)-(\d+)$")
-PROJECT_KEY = "CHECK"
-COUNTS = re.compile(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed)")
-
-
-def order(name: str):
-    m = KEY.match(name)
-    return (0 if m else 1, (0 if m.group(1) == "SL" else 1, int(m.group(2))) if m else (9, 0), name)
+# one count: "36 failed", "156 passed (5.5m)", "3 flaky", "1 did not run", "2 errors", pytest's "1 xfailed"
+COUNT = re.compile(r"(\d+) (passed|failed|errors?|skipped|flaky|did not run|interrupted|xfailed|xpassed)\b")
+# a summary line holds counts and nothing else: pytest "=== 3 failed, 212 passed in 2.1s ===", Playwright "  36 failed"
+SUMMARY = re.compile(r"^[=\s]*(\d+ [a-z ]+?(\s*\([^)]*\))?)(,\s*\d+ [a-z ]+?(\s*\([^)]*\))?)*(\s+in [\d.]+m?s.*)?[=\s]*$")
 
 
-def latest_sprint(code: Path) -> str | None:
-    sprints = [p.name for p in (code / ".elixa" / "sprints").glob("*") if p.is_dir() and KEY.match(p.name)]
-    return sorted(sprints, key=order)[-1] if sprints else None
-
-
-def counts(out: str) -> dict:
-    """pytest's summary line ("212 passed, 3 failed, 1 skipped"); None for a runner that prints none."""
-    found = {"passed": None, "failed": None, "errors": None, "skipped": None}
-    for line in reversed(out.splitlines()):
-        hits = COUNTS.findall(line)
-        if hits:
-            for n, word in hits:
-                k = "errors" if word.startswith("error") else word if word in found else None
-                if k:
-                    found[k] = int(n)
-            break
+def counts(out: str, exit_code: int = 0) -> dict:
+    """The run's counts: pytest's one summary line, or Playwright's summary block, whose lines come apart ("36 failed",
+    then the list of failures, then "156 passed"). Until 14 Dec 2026 only the last line was read, so the failures were
+    lost and full-run-3 of CRM rerun 6 was recorded "314 passed, 0 failed" while 36 had failed. Only lines that are
+    nothing but counts are read, from the last run's start ("Running N tests") on. A run that failed (exit code not 0)
+    with no failure counted says "unknown", never 0."""
+    found = {"passed": None, "failed": None, "errors": None, "skipped": None, "flaky": None, "did_not_run": None}
+    lines = out.splitlines()
+    start = max((i for i, l in enumerate(lines) if re.match(r"\s*Running \d+ tests?\b", l)), default=0)
+    for line in lines[start:]:
+        if not SUMMARY.match(line):
+            continue
+        for n, word in COUNT.findall(line):
+            k = ("errors" if word.startswith("error") else "did_not_run" if word == "did not run"
+                 else "failed" if word == "interrupted" else word)
+            if k in found:
+                found[k] = int(n)
+    if exit_code != 0 and not (found["failed"] or found["errors"]):
+        found["failed"] = "unknown"
     return found
 
 
@@ -89,12 +89,15 @@ def run(name: str, cmd: str, sdir: Path, n: int, env: dict, timeout: int) -> dic
     log.write_text(out)
     return {"name": name, "command": cmd, "status": "pass" if code == 0 else "fail", "exit": code,
             "seconds": round(time.time() - t0, 1), "log": str(log), "tail": "\n".join(out.splitlines()[-60:]),
-            **counts(out)}
+            **counts(out, code)}
 
 
 def suites(code: Path, profile: dict) -> list:
-    """The suites after start: builder.json fullTest.suites, else one acceptance run per tests/acceptance folder
-    and the regression."""
+    """The suites after start: builder.json fullTest.suites, else one acceptance run per sprint folder in
+    tests/acceptance and the regression. Only sprint folders (SL-nn, S-n, BUILD) and "regression" are suites: a
+    helper folder (support, fixtures) is not. An acceptance command that does not name $SPRINT runs every test at
+    once, so it runs once, as "acceptance" (CRM rerun 6: "BUILD" and "support" each ran the whole suite, and the key
+    flows a third time, on the same data)."""
     own = (profile.get("fullTest") or {}).get("suites")
     if own:
         return [(s["name"], s["command"], {}) for s in own]
@@ -102,10 +105,14 @@ def suites(code: Path, profile: dict) -> list:
     out = []
     acc = code / "tests" / "acceptance"
     if st.get("acceptance") and acc.is_dir():
-        for d in sorted((p.name for p in acc.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))), key=order):
-            if d == "regression" and st.get("regression"):
-                continue        # the regression command runs it, once
-            out.append((d, st["acceptance"], {"SPRINT": d}))
+        if "SPRINT" not in st["acceptance"]:
+            out.append(("acceptance", st["acceptance"], {}))
+        else:
+            for d in sorted((p.name for p in acc.iterdir() if p.is_dir() and (is_key(p.name) or p.name == "regression")),
+                            key=order):
+                if d == "regression" and st.get("regression"):
+                    continue        # the regression command runs it, once
+                out.append((d, st["acceptance"], {"SPRINT": d}))
     if st.get("regression"):
         out.append(("regression", st["regression"], {}))
     return out
@@ -134,8 +141,8 @@ def main(argv: list) -> int:
     # no sprint yet (a direct build, or before the first sprint): the record is the project's own, under CHECK
     # (Elixa tasks/todo.md 5e item 11; it used to refuse with "No sprint to keep the record under")
     sprint = (argv[0] if argv else latest_sprint(code)) or PROJECT_KEY
-    if sprint != PROJECT_KEY and not KEY.match(sprint):
-        print(f"Not a sprint key: {sprint} (SL-01 …, S-1 …, or {PROJECT_KEY}).")
+    if sprint != PROJECT_KEY and not is_key(sprint):
+        print(f"Not a sprint key: {sprint} (SL-01 …, S-1 …, BUILD, or {PROJECT_KEY}).")
         return 2
     sdir = code / ".elixa" / "sprints" / sprint
     sdir.mkdir(parents=True, exist_ok=True)
@@ -157,11 +164,15 @@ def main(argv: list) -> int:
         results.append(run("start", st["start"], sdir, n, env, timeout))
         blocker = results[-1]["status"] != "pass"
     if not blocker:
-        for name, cmd, extra in suites(code, profile):
+        for i, (name, cmd, extra) in enumerate(suites(code, profile)):
+            if i and profile.get("refreshData"):
+                # fresh data before every suite, as a sprint round has: one suite's data never fails the next one
+                results.append(run(f"refresh before {name}", profile["refreshData"], sdir, n, env, timeout))
             results.append(run(name, cmd, sdir, n, {**env, **extra}, timeout))
-    tested = [r for r in results if r["name"] not in ("refresh", "start")]
+    tested = [r for r in results if not r["name"].startswith("refresh") and r["name"] != "start"]
     passed = sum(r["passed"] or 0 for r in tested)
-    failed = sum((r["failed"] or 0) + (r["errors"] or 0) for r in tested)
+    unknown = [r["name"] for r in tested if r["failed"] == "unknown"]
+    failed = sum((r["failed"] if isinstance(r["failed"], int) else 0) + (r["errors"] or 0) for r in tested)
     bad = [r["name"] for r in results if r["status"] != "pass"]
     ok = not bad and bool(tested)
     if blocker:
@@ -169,7 +180,8 @@ def main(argv: list) -> int:
     elif not tested:
         summary = "No test suite found (builder.json sprintTest.acceptance / regression, or fullTest.suites)"
     else:
-        summary = f"{passed} passed, {failed} failed in {len(tested)} suites" + (f"; not passing: {', '.join(bad)}" if bad else "")
+        summary = (f"{passed} passed, {failed} failed" + (f" (and an unknown number in {', '.join(unknown)})" if unknown else "")
+                   + f" in {len(tested)} suites" + (f"; not passing: {', '.join(bad)}" if bad else ""))
     if gone:
         summary += f"; {sprint_test.retired_line(gone)}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,

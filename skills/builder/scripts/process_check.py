@@ -165,7 +165,7 @@ def changed_refs(rows: list, read=None) -> tuple:
             if not wanted:
                 break
             try:
-                some = read("codeloom_board_get", {"keys": sorted(wanted)})
+                some = read_rows(read, sorted(wanted))
             except Exception as e:  # noqa: BLE001 - the rows that needed it fail as before; the caller names the reason
                 error = str(e) or type(e).__name__
                 break
@@ -201,13 +201,49 @@ def effective_refs(r: dict, stories: dict) -> tuple:
     return refs, where
 
 
-BUILD = "BUILD"   # a whole build in the Cowork shape (build_run.py): every story of the planner's build waves
+from sprint_keys import BUILD  # noqa: E402 - a whole build in the Cowork shape (build_run.py); one definition
 
 
 def build_keys(planning: Path) -> list:
     """The stories of a whole build: `docs/deliverables/build-waves.json` in the planning folder (pack_sprints.py)."""
     f = planning / "docs" / "deliverables" / "build-waves.json"
     return [s["id"] for s in json.loads(f.read_text())["stories"]]
+
+
+LISTS = ("not_ready", "for_planner", "retired_tests")
+
+
+def read_rows(read, keys: list, size: int = 8) -> dict:
+    """codeloom_board_get for many keys, in batches joined into one board: the rows, the lists, the counts again. One
+    call with every key of a whole build is refused as payload_too_large once rows carry their as-built notes (CRM
+    rerun 6: 43 keys, the end check failed on "board rows"). A refused batch is halved and asked again; a single row
+    too large still raises, with Elixa's reason."""
+    board, todo = None, [list(keys[i:i + size]) for i in range(0, len(keys), size)]
+    while todo:
+        part = todo.pop(0)
+        try:
+            got = read("codeloom_board_get", {"keys": part})
+        except Exception as e:  # noqa: BLE001 - only "too large" is retried, smaller
+            if "payload_too_large" in str(e) and len(part) > 1:
+                half = len(part) // 2
+                todo[:0] = [part[:half], part[half:]]
+                continue
+            raise
+        if not isinstance(got, dict):
+            return got
+        if board is None:
+            board = {**got, "rows": list(got.get("rows") or [])}
+        else:
+            board["rows"] += list(got.get("rows") or [])
+            for k in LISTS:
+                if k in got or k in board:
+                    board[k] = list(board.get(k) or []) + [x for x in got.get(k) or [] if x not in (board.get(k) or [])]
+    board = board or {"rows": []}
+    counts = {}
+    for r in board["rows"]:
+        counts[r.get("status")] = counts.get(r.get("status"), 0) + 1
+    board["counts"] = counts
+    return board
 
 
 def fetch_board(sdir: Path, sprint: str, read, planning: Path = None) -> tuple:
@@ -218,7 +254,7 @@ def fetch_board(sdir: Path, sprint: str, read, planning: Path = None) -> tuple:
     cannot answer, nothing is written, any old board.json is not used, and the error is returned."""
     try:
         if sprint == BUILD:
-            board = read("codeloom_board_get", {"keys": build_keys(planning or Path("."))})
+            board = read_rows(read, build_keys(planning or Path(".")))
             if isinstance(board, dict):
                 board = {**board, "sprint": BUILD}
         else:
