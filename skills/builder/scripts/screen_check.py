@@ -503,6 +503,41 @@ def open_prototype(browser, base: str, s: dict, vp):
     return ctx, page
 
 
+CSS_SIZE = re.compile(r"font-size\s*:\s*([\d.]+)(px|rem)", re.I)
+CSS_RADIUS = re.compile(r"border(?:-[a-z]+)*-radius\s*:\s*([^;}]+)", re.I)
+STANDIN_MASK = [".standin-banner", "[data-standin]"]     # the test-only login notice: gone once the real login is on
+
+
+def design_css_values(profile: dict) -> dict:
+    """What the design system itself allows, read from its CSS: the standards pack's kit (inputs/standards/**/assets)
+    and the whole prototype's CSS. CRM rerun 7, round 2: every colour the check flagged (#f5f5f5 a kit table header,
+    #003a3a the prototype's own primary) was in both; the check read one prototype screen's computed values only, so
+    it failed the mandated kit and pushed fixers to override it (decision agent, 15 Dec)."""
+    root = Path(profile.get("planningRoot") or ".").expanduser()
+    files = list((root / "inputs" / "standards").rglob("assets/*.css")) if (root / "inputs" / "standards").is_dir() else []
+    pf = prototype_folder(profile)
+    if pf:
+        files += list(pf.glob("*.css")) + list(pf.glob("**/*.css"))
+    pal, sizes, radii = set(), set(), set()
+    for f in set(files):
+        try:
+            t = f.read_text(errors="ignore")
+        except OSError:
+            continue
+        for c in COLOUR_RE.findall(t):
+            pc = parse_colour(c)
+            if pc:
+                pal.add(pc[:3])
+        for v, unit in CSS_SIZE.findall(t):
+            sizes.add(float(v) * (16 if unit.lower() == "rem" else 1))
+        for v in CSS_RADIUS.findall(t):
+            if "infinity" in v or "9999" in v:
+                radii.add(f"{PILL:g}px")
+            for x, unit in re.findall(r"([\d.]+)(px|rem)", v):
+                radii.add(f"{float(x) * (16 if unit == 'rem' else 1):g}px")
+    return {"palette": pal, "sizes": sizes, "fonts": set(), "radii": radii}
+
+
 def layout_screen(browser, s: dict, profile: dict, base, out_dir: Path, rnd: str, viewport) -> dict:
     name = s["name"].replace("/", "-")
     pa, aa = out_dir / f"r{rnd}-{name}-prototype.png", out_dir / f"r{rnd}-{name}-app.png"
@@ -517,6 +552,10 @@ def layout_screen(browser, s: dict, profile: dict, base, out_dir: Path, rnd: str
         proto = ppage.evaluate(SKELETON_JS)
         roles = {**ROLES, **(profile.get("tokenRoles") or {}), **(s.get("tokenRoles") or {})}
         allow = page_values(ppage.evaluate(PAGE_JS, [s.get("mask") or [], roles]))
+        css = design_css_values(profile)
+        for k in ("palette", "sizes", "radii"):
+            allow[k] = set(allow[k]) | css[k]
+        s = {**s, "mask": list(s.get("mask") or []) + STANDIN_MASK}
         ppage.screenshot(path=str(pa), full_page=False)
         pctx.close()
         tok = tokens_screen(browser, s, profile, vp, aa, keep_text=True, allow=allow)

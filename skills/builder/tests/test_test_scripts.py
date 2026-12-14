@@ -358,3 +358,28 @@ def test_each_kind_reruns_its_own_failures_when_two_kinds_share_the_runners_list
     (code / ".elixa" / "sprints" / "BUILD" / "round-2.json").write_text(json.dumps(rec))
     run("sprint_test.py", ["BUILD"], code)
     assert (code / "acc-whole.txt").read_text().count("whole") == 2      # round 1, and round 3 after "No tests found"
+
+
+def test_the_mandated_kits_own_colours_are_allowed_and_an_off_brand_one_still_fails(tmp_path):
+    """CRM rerun 7, round 2: 0 of 27 screens passed, almost all on colours of the HFN kit the standards require
+    (#f5f5f5 its table header); the check never read the kit's CSS. An off-brand colour still fails."""
+    import screen_check
+    planning = tmp_path / "planning"
+    (planning / "inputs" / "standards" / "org" / "assets").mkdir(parents=True)
+    (planning / "inputs" / "standards" / "org" / "assets" / "kit.css").write_text(
+        "thead{background:#f5f5f5;font-size:1.5rem;border-radius:calc(infinity*1px)}")
+    (planning / "prototype-generated").mkdir()
+    (planning / "prototype-generated" / "index.html").write_text("<p>x</p>")
+    (planning / "prototype-generated" / "app.css").write_text(":root{--color-primary-500:#003a3a}")
+    v = screen_check.design_css_values({"planningRoot": str(planning)})
+    assert (245, 245, 245) in v["palette"] and (0, 58, 58) in v["palette"] and 24.0 in v["sizes"]
+    assert screen_check._radius_ok("3.35544e+07px", v["radii"])
+    page = {"elements": [{"el": "th", "text": True, "color": "rgb(0, 58, 58)", "bg": "rgb(245, 245, 245)",
+                          "outline": "", "fill": "", "stroke": "", "borders": [], "bgImage": "", "shadow": "",
+                          "size": "24px", "font": "x", "radius": "0px", "pad": "0px", "roles": []},
+                         {"el": "b", "text": True, "color": "rgb(255, 0, 170)", "bg": "", "outline": "", "fill": "",
+                          "stroke": "", "borders": [], "bgImage": "", "shadow": "", "size": "24px", "font": "x",
+                          "radius": "0px", "pad": "0px", "roles": []}], "text": "x", "password": False}
+    ds = {**v, "fonts": set(), "pads": {}}
+    probs = screen_check.tokens_problems(page, ds, False)
+    assert probs == ["colour not in the palette: #ff00aa (1 elements, e.g. b)"], probs
