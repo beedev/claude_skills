@@ -565,6 +565,10 @@ def main(argv: list) -> int:
     lean, mcp_file = lean_args(code)
     model = profile.get("leadModel", "opus") if mode == "lead" else profile.get("rowModel", "sonnet")
     cmd = ["claude", "-p", prompt, "--model", model, "--allowedTools", ALLOWED] + lean
+    if profile.get("planningRoot") and Path(profile["planningRoot"]).is_dir():
+        # the planning documents (requirements, designs, the standards pack) are every session's to read, the blind
+        # tester's included (blind-tester.md step 1 reads the pack's architecture.md and DESIGN.md)
+        cmd += ["--add-dir", profile["planningRoot"]]
     settings = {}
     if tester:
         deny = []

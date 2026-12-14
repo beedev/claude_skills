@@ -12,6 +12,10 @@ never against what was built.
      a helper that never makes the change the test then looks for): fix the test so it checks exactly the criterion.
      Change the expected value only when the requirement or contract gives a different one; quote it.
    - **the test is right** and the build must meet it: leave it, and say which words of the criterion it checks.
+   The customer's standards pack (`{PLANNING}/inputs/standards/`, each layer's `architecture.md` and `DESIGN.md`) is a
+   requirement document too: it wins over the prototype for addresses and components, so a test that opens the
+   prototype's own address or reaches into its markup, where the pack says otherwise, is wrong (blind-tester.md
+   step 1).
    Never weaken a test to make the build pass, never skip or delete one, and never decide from the build's behaviour.
 3. Run the tests you changed once to prove they run.
 4. Commit: `git add tests/acceptance .elixa/sprints` and `git commit -m "{SPRINT}: questioned tests reviewed (blind)"`,

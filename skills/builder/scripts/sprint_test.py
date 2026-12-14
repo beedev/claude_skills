@@ -21,7 +21,7 @@ matches a retired test's title, "<row key> ... <AC-n>", for `--grep-invert` in P
 project's runner; it matches nothing when none is retired) and RETIRED_TESTS (the list as a JSON file), and the round
 reports them apart ("2 retired, superseded by RQ-120").
 Nothing is rebuilt from zero here. Each result keeps its exit code, seconds and the last 60 lines of its log; the
-failures are listed worst harm first (start, architecture, acceptance, regression, screens, unit).
+failures are listed worst harm first (start, architecture, acceptance, regression, screens, accessibility, unit).
 **Round 2 and later rerun only what failed** (Elixa LEAN-REMAINDER-DESIGN-2026-12-13 B2; the CRM baseline: rounds 2
 and 3 took 247 of 443 test minutes, rerunning everything). The round after a failure runs `start` and only the kinds
 that failed, with RERUN_FAILED=1 in the environment (the project's commands pass it to the runner as its "last
@@ -52,7 +52,7 @@ HERE = Path(__file__).resolve().parent
 MAX_ROUNDS = 3
 NOT_MERGED = 6        # exit code: a whole build still has stories to merge; no round is run or counted
 UNREVIEWED = 7        # exit code: a row questions a test the blind tester has not reviewed; no round is run
-ORDER = ["start", "architecture", "acceptance", "regression", "screens", "unit"]
+ORDER = ["start", "architecture", "acceptance", "regression", "screens", "accessibility", "unit"]
 
 
 def run(kind: str, cmd: str, sdir: Path, n: int, env: dict, timeout: int) -> dict:
@@ -216,6 +216,12 @@ def main(argv: list) -> int:
             earlier = _passed_in(prev, kind, n - 1)
             if earlier is not None:
                 results.append({"kind": kind, "status": "passed-earlier", "command": None, "round": earlier})
+            continue
+        if kind == "accessibility":
+            # every control on the app's screens has a name (a11y_check.py); off only by builder.json "accessibility"
+            if profile.get("screens") and profile.get("accessibility") is not False:
+                results.append(run("accessibility", f"{sys.executable} {HERE / 'a11y_check.py'} {sprint} {n}", sdir, n,
+                                   env, timeout))
             continue
         if kind == "screens":
             if profile.get("screens"):

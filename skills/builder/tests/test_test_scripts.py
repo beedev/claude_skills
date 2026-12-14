@@ -132,3 +132,23 @@ def test_a_questioned_test_holds_the_next_round_until_the_blind_tester_reviewed_
     run_session.record_blind(code, "BUILD", "", datetime.now(), log, reviewed=["BUILD/DN-008.spec.ts::AC-1"])
     assert questioned.unreviewed(code) == []
     assert run("sprint_test.py", ["BUILD"], code).returncode == 0
+
+
+def test_the_accessibility_check_fails_a_dropdown_with_no_name_and_passes_a_labelled_one(tmp_path):
+    """CRM rerun 6: the pack's select took no id, so `<label for>` pointed at nothing and the dropdowns had no name
+    (10 acceptance tests failed late). Real browser, real pages."""
+    bad = tmp_path / "bad.html"
+    bad.write_text('<label for="sector">Primary sector</label><div role="combobox" tabindex="0"></div>'
+                   '<button><svg></svg></button>')
+    good = tmp_path / "good.html"
+    good.write_text('<label for="sector">Primary sector</label><select id="sector"><option>A</option></select>'
+                    '<div role="combobox" aria-label="Activity" tabindex="0"></div><button>Save contact</button>')
+    code = code_folder(tmp_path, {"screens": [{"name": "intake", "app": bad.as_uri()},
+                                              {"name": "contact", "app": good.as_uri()}]}, folders=())
+    r = run("a11y_check.py", ["BUILD", "1"], code)
+    assert r.returncode == 1, r.stdout + r.stderr
+    rec = json.loads((code / ".elixa" / "sprints" / "BUILD" / "a11y-1.json").read_text())
+    by = {s["name"]: s for s in rec["screens"]}
+    assert by["contact"]["ok"] is True
+    assert set(by["intake"]["problems"]) == {"1 button with no name", "1 combobox with no name",
+                                             'label "Primary sector" points at no control (for="sector")'}

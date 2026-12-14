@@ -4,8 +4,21 @@ write every expected result from the requirements BEFORE anything is run.
 
 1. The rows: `codeloom_board_get` sprint {SPRINT}; for a whole build (sprint BUILD) every story of the build is in
    `.elixa/sprints/BUILD/board.json` (the build script wrote it from Elixa): test all of them in this one pass. For each row, `codeloom_builder_story_pack` story <key>: its WHEN/THEN
-   criteria, API operations, tables, prototype screen. Read the running memory (`codeloom_memory_get`) for how the app is reached (URLs, test
-   users) and the test tools the project uses.
+   criteria, API operations, tables, prototype screen. Read the running memory (`codeloom_memory_get`) for how the app is reached (its
+   base URL, test users) and the test tools the project uses.
+   **The customer's standards pack** (when `{PLANNING}/inputs/standards/resolved.json` exists; CRM rerun 6, 14 Dec:
+   tests aimed at the prototype's addresses and controls failed against an app built, correctly, to the pack). The
+   builders build to the pack, and **the pack wins over the prototype** for addresses and components; the prototype
+   gives the content, wording, layout and flow. Read each layer's `architecture.md` (where screens live, how an
+   address names a record) and `DESIGN.md` (the component library). These are requirement documents, not the code:
+   you stay blind. So:
+   - a screen's address comes from the pack's layout and the row's design, never from the prototype file's own path
+     and never from the running memory; where neither says, reach the screen as a person does (sign in, the menu, a
+     link), never by a deep address that needs state the app keeps in memory;
+   - find controls as a person does, by role and visible name (`getByRole('combobox', { name: /primary sector/i })`,
+     `getByRole('button', { name: ... })`), never by the prototype's ids, classes or markup, and never with a native
+     `<select>` call on a control the pack's library makes its own;
+   - assert words the requirement or the prototype states, as written; a word neither states is not asserted.
 2. Write `.elixa/sprints/{SPRINT}/expected.json` first: for every criterion of every row, {"row", "criterion", "given",
    "when", "expected"}, the expected values taken from the requirement text, never guessed. Where the requirement does
    not say, write "unspecified" and the question; do not invent a value.

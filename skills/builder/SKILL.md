@@ -70,7 +70,7 @@ make, so it is fixed in the skills repository for everyone.
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
    rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit, lastFailedFile}, criticalFlows: [..],
    screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
-   refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}}` (a screen the prototype has: "pixels", the default; one it has not mapped:
+   refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}, accessibility?}` (a screen the prototype has: "pixels", the default; one it has not mapped:
    "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
    layers are filled in sprint zero). The `acceptance`, `regression` and `unit` commands pass the runner's "last
    failed" option when `$RERUN_FAILED` is set (pytest `${RERUN_FAILED:+--lf}`, Playwright `${RERUN_FAILED:+--last-failed}`,
@@ -276,6 +276,11 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    script refuses a fourth, except that confirming round). What still fails after the last round is parked with the round file as evidence
    (`codeloom_board_update` status parked, the failure as note): there is no next sprint to carry it to. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
+   **Accessibility** runs in every round after the screens (`a11y_check.py`, on the app side of builder.json
+   `screens`): every form control and button has a name, and every `<label for>` points at a control (CRM rerun 6:
+   the pack's select took no id, and 10 tests failed late). A failure is fixed in the rows like any other; it is off
+   only with builder.json `"accessibility": false`, which sprint zero sets when the customer's standards do not ask
+   for accessibility.
    **Then code quality:** `RUN check "code quality"`, `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT`.
    Coverage is reported, never a target: do not write tests to raise the number. A static analysis finding is a
    defect: fix it (in the row it belongs to, or here) and run the slice check again; when the fix changed code, the
