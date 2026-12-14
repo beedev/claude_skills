@@ -223,7 +223,9 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    `.elixa/build/state.json` are the build's memory: after a stop, `build_run.py start` again resumes. `wait` ends with the conductor's own exit (2: it could not start, read
    its line). Exit 5 ("FOUNDATION FAILS") means the
    foundation, as committed, breaks a standard: fix it yourself in the code folder's main (you built it), to the rule's
-   meaning, never a placeholder that passes the script without meeting the rule; commit; `build_run.py retry <KEY>` for
+   meaning, never a placeholder that passes the script without meeting the rule (a breach of `arch-N2`: rebuild the
+   AI gateway from `SKILL_DIR/reference/ai-gateway/` as sprint zero does, and move every model call onto it); commit;
+   `build_run.py retry <KEY>` for
    each story a helper parked for that cause; then `build_run.py start` again. Exit 6 ("TEST STACK FAILS") means the
    test stack does not start or the stack smoke fails on main: fix it in main (the foundation is yours), commit,
    `start` again. **A retry needs a reason and has a limit:** `build_run.py retry <KEY> --why "<what changed since
