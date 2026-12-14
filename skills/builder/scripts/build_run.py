@@ -64,6 +64,7 @@ CONTRACT_DEFAULT = ["**/openapi*.yaml", "**/openapi*.yml", "**/openapi*.json", "
 SHARED_DEPS = ["node_modules", "frontend/node_modules", "web/node_modules", "ui/node_modules"]
 TICK = float(os.environ.get("BUILDER_TICK") or 5)
 NOTE_EVERY = 60
+STORY_MINUTES = 60      # a helper on one story longer than this is stuck: stopped, the story goes back once
 WAITING, BUILDING, BUILT, MERGED, PARKED, FLAGGED = "waiting", "building", "built", "merged", "parked", "flagged"
 
 
@@ -433,7 +434,17 @@ def run(code: Path, helpers: int) -> int:
     live = {}                                    # helper -> Popen
     names = [f"h{i + 1}" for i in range(helpers)]
     stop, last_note = False, 0.0
+    limit = float(profile(code).get("storyMinutes") or os.environ.get("BUILDER_STORY_MINUTES") or STORY_MINUTES)
     while True:
+        # a stuck helper (the watcher sees one heartbeat for the build, so the conductor watches each helper itself)
+        for h, p in list(live.items()):
+            began = datetime.fromisoformat(st["helpers"][h]["since"])
+            if p.poll() is None and (datetime.now() - began).total_seconds() > limit * 60:
+                p.kill()
+                p.wait()
+                key = st["helpers"][h]["story"]
+                journal(code, f"{h} on {key} passed {limit:g} minutes: stopped as stuck")
+                st["stories"][key]["stuck"] = True
         # finished helpers: merge their story, one at a time
         for h, p in list(live.items()):
             if p.poll() is None:
@@ -457,8 +468,10 @@ def run(code: Path, helpers: int) -> int:
             save(code, st)
         # a person asked to stop: nothing new starts; running helpers finish their story
         if time.monotonic() - last_note > NOTE_EVERY:
-            busy = ", ".join(f"{h} {st['helpers'][h]['story']}" for h in live) or "none"
-            stop = note(code, f"build: {summary(st)}; building {busy}") or stop
+            busy = ", ".join(f"{h} {st['helpers'][h]['story']} (wave {st['stories'][st['helpers'][h]['story']]['wave']})"
+                             for h in live) or "none"
+            merged = sum(1 for v in st["stories"].values() if v["status"] == MERGED)
+            stop = note(code, f"{merged} of {len(st['order'])} merged; building {busy}") or stop
             last_note = time.monotonic()
         if not stop:
             for h in names:

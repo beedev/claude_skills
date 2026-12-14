@@ -145,3 +145,15 @@ def test_resume_puts_a_story_with_no_live_helper_back_in_the_queue(tmp_path):
     build_run.save(code, st)
     build_run.recover(code, st)
     assert st["stories"]["A"]["status"] == "waiting" and st["helpers"] == {}
+
+
+def test_a_stuck_helper_is_stopped_and_its_story_built_again(tmp_path, monkeypatch):
+    stories = [{"id": "A", "needs": [], "area": "X"}]
+    spec = {"A": {"files": {"src/a.txt": "a"}, "sleep": 30}}       # never finishes inside the limit
+    code = make_project(tmp_path, stories)
+    monkeypatch.setenv("BUILDER_STORY_MINUTES", "0.02")             # about one second
+    r, st, ev = build(tmp_path, code, spec, helpers=1)
+    journal = (code / ".elixa/build/lead-journal.md").read_text()
+    assert "stopped as stuck" in journal
+    assert st["stories"]["A"]["status"] == "flagged" and st["stories"]["A"]["tries"] == 2
+    assert r.returncode == 1 and "NEEDS A PERSON A" in r.stdout
