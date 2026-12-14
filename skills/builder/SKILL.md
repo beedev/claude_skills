@@ -287,9 +287,13 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    The quality gate can be deferred the same way (`quality: {deferred_to}`), when a planned row wires it.
    Then the approval, after `RUN check "waiting for the approval"`
    (or `"PO agent approving"` when it decides):
-   - Default: an **action** notification with the board counts, the round results, the screen images, carried rows
-     and the process check. The person approves in reply; record their decision on each row
-     (`codeloom_board_update` decision accepted|changes|rejected, by_name the person).
+   - Default: one **action** notification, the build's approval request: `source_ref` "BUILD", `done_when`
+     `{check: build_approved}` (only this request carries it: a blocker or a question is an ask, or an action
+     without it), and three `choices`: {label "Approve the build", reply "Approve the build", recommended when the
+     last full-test round and the process check passed}, {label "Send back for fixes", reply "Send back: "},
+     {label "Reject", reply "Reject: "}. The body gives the board counts, the full-test result, the process check,
+     the end review, carried rows and the screen images. Elixa's Build tab shows these choices as its buttons; the
+     person's reply starts `/builder respond` (below).
    - `po-decides` or `auto-approve`: only when the process check passed, the last round has no failure and no
      blocker, and nothing was skipped or assumed; record decisions with by_name "PO agent (scripted results)". In
      every other case it goes to the person as above.
@@ -554,6 +558,17 @@ Started by Elixa when a person replies. `RUN start builder "/builder respond <id
 rows it builds get `RUN check` first, as in a sprint. `codeloom_get_responses` (`project_id`, `notification_id`); do what it asks
 (answer → un-park the row and build it; an approval → record the decisions); then `codeloom_mark_responses_applied`
 and a short report notification.
+**The answer to the whole build's approval request** (`done_when` build_approved; the reply starts with one of the
+three choices, then the person's own words):
+- **"Approve the build"**: record every finished row: done → accepted, failed or parked → rejected with the note
+  "not passing at approval: <its failure or reason>", by_name the person; then the one approval on every slice as in
+  the build's approval step ("approved as part of the whole build, full test round N"). Their words, if any, go in
+  the approval note. Elixa closes the request when every slice is approved.
+- **"Send back: <what>"**: the build is not approved. Their words name what to fix, for the whole build or for named
+  rows: record "changes" with their words on each named row (none named: on the rows the words are about, else ask
+  which, as one ask), fix them with the full test (at most 3 rounds), then send a new approval request.
+- **"Reject: <why>"**: the build is not approved and nothing is fixed: record every undecided row as rejected with
+  their words, approve nothing, and report. What comes next is the person's (a new increment, a planner run).
 **The answer to a failed key-flow smoke at an increment's start** (Elixa asked "A key flow fails on the merged code:
 <S-n> waits for you"):
 - **Fixed:** `git fetch origin <base>` and `git rebase origin/<base>` (the branch holds only the intake commit), run
