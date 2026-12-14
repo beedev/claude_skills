@@ -16,7 +16,8 @@ Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, sp
    login"): a story that connects an outside service (an enterprise sign-in such as HFNAuth, Keycloak or Okta; a
    payment provider; an AI provider) gets `"outside": true`. Keep the needs on it as they are: the script builds it
    last, in its own sprint, and the stories that need it are built against the foundation's stand-in (a local
-   sign-in with test users and roles behind the same interface). Who may do what (roles, grants) is never outside:
+   sign-in with test users and roles behind the same interface, kept after the real one is connected as a switch
+   that anyone can test with and that production refuses). Who may do what (roles, grants) is never outside:
    the app enforces it from the first story. Then run
    `cd {{ROOT}} && python3 {{SCRIPTS}}/pack_sprints.py`: it writes the plan's `## Sprints` section, one `### SL-nn`
    section per sprint of up to the sprint size set in Elixa (`.elixa/planner.json` "sprints".sprintSize, 1 to 12),

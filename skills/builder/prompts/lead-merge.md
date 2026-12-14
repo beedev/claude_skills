@@ -15,7 +15,9 @@ merge of story {KEY} was flagged. You build nothing and edit no code.
      may not change a test. Send back; if the test itself is wrong, say so in "why" so the tester reviews it.
    - **Files a story merged meanwhile also changed.** Read both changes. Merge when they add to each other; send
      back when the later one undoes or duplicates the earlier one.
-   - **The sign-in.** Until the outside sign-in story is built, every story runs against the foundation's stand-in
-     login. A story that adds its own token handling or calls the real provider is sent back.
+   - **The sign-in.** Every story runs against the foundation's stand-in login, which stays in the app as a switch
+     (`auth.mode`) after the outside story adds the real provider. A story that adds its own token handling, calls
+     the real provider outside the outside story, makes the stand-in the default, or weakens its three guards
+     (enterprise default, refused under the production profile, a visible banner) is sent back.
 4. Write `.elixa/build/decisions/{KEY}.json` = {"verdict": "merge" | "send-back" | "park", "why": "one plain
    sentence a person understands"}. The script that called you applies it and writes it into the journal.

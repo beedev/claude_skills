@@ -144,8 +144,15 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    (`build-waves.json`, `outside: true`) because it connects an enterprise sign-in, build a local stand-in now: a
    sign-in with test users and roles (named in the running memory), behind the same interface the real provider
    will fill (the pack's auth module's interface when the standards name one). Roles and grants are the app's own and
-   are enforced from the first story against it. The outside story, built last, swaps the stand-in for the real
-   provider and proves one real sign-in end to end; nothing else changes then. **The cross-cutting layers** (sign-in and grants, errors, logging, configuration, cache, HTTP
+   are enforced from the first story against it. The outside story, built last, adds the real provider beside the
+   stand-in, never in its place (Bharath 2026-12-14: anyone can test without the enterprise credentials): one setting
+   picks the sign-in (`auth.mode` = `enterprise` | `standin`, or the pack's name for it), and the story proves one
+   real sign-in end to end. The switch has three guards, each with its own test, because a sign-in shortcut that
+   reaches production is the worst finding of CRM rerun 5 (result section 5.3): **enterprise is the default**; **the
+   app refuses to start with the stand-in under the production profile** (a startup check, not a comment); **the
+   stand-in shows it is on** (a banner "Test sign-in: not the enterprise login") and its test users and roles come
+   from a seed file, never from code. The acceptance tests sign in through the stand-in, except the outside story's
+   one real sign-in check. **The cross-cutting layers** (sign-in and grants, errors, logging, configuration, cache, HTTP
    client, AI gateway, audit, whatever else the architecture lists): the list is the planner's, `layers` in
    `<planning>/architecture-generated/architecture.json`, each needed or not needed with why. (A supplied
    architecture has no such list: write each layer's id, name and needed into builder.json yourself, from that
