@@ -1,5 +1,19 @@
 # planner skill: changes
 
+## 2026-12-14: the delivery plan says what can be built at the same time; outside services last
+- Why: the builder moves to the Cowork shape (Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md): helpers build
+  stories at once, each as soon as what it needs is built. Bharath: the dependencies are the delivery plan's job,
+  not the builder's. And "you cannot develop login first; a dummy login, finish everything, then integrate the
+  enterprise login": CRM's sign-in was story one and blocked the build all night.
+- `scripts/pack_sprints.py`: writes `## Build waves` in the delivery plan (each story's wave, the longest chain) and
+  `docs/deliverables/build-waves.json` for the builder. A story marked `"outside": true` is built last in its own
+  sprint; a need on it is met by the foundation's stand-in (`stand_in` in the JSON), not an order.
+- `prompts/delivery-plan.md`: the planner marks outside services (enterprise sign-in, payments, AI providers); roles
+  and grants are never outside.
+- Proved on a copy of CRM's real order: 43 stories in 9 waves, widest 11, longest chain 9 (8 with sign-in outside);
+  sign-in alone in the last sprint; Elixa's `parse_plan` reads the 5 sprints and ignores the new section.
+  `tests/test_pack_sprints_waves.py`, 4 tests.
+
 ## 2026-12-09: the prototype review's blind walk is blind by construction
 - Why: the review was told to walk the scenarios "before reading DESIGN-BRIEF.md"; it read the brief first and re-ran
   the generator's own walk, so the walk checked the design against itself. Bharath approved making it truly blind.

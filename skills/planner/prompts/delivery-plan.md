@@ -11,12 +11,22 @@ Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, sp
    every register story (and every row Elixa holds that `.elixa/board-slices.json` lists in `rows` and no approved or
    started sprint holds) once, in the order you would build them when nothing else decides. `needs` lists only real
    dependencies (it reads data, calls an operation or shows a screen another story makes; a decision or client answer
-   it waits on goes in "why", not in needs); `area` is the story's epic. Then run
+   it waits on goes in "why", not in needs); `area` is the story's epic. **Outside services last** (Bharath
+   2026-12-14: "you cannot develop login first; a dummy login, finish everything, then integrate the enterprise
+   login"): a story that connects an outside service (an enterprise sign-in such as HFNAuth, Keycloak or Okta; a
+   payment provider; an AI provider) gets `"outside": true`. Keep the needs on it as they are: the script builds it
+   last, in its own sprint, and the stories that need it are built against the foundation's stand-in (a local
+   sign-in with test users and roles behind the same interface). Who may do what (roles, grants) is never outside:
+   the app enforces it from the first story. Then run
    `cd {{ROOT}} && python3 {{SCRIPTS}}/pack_sprints.py`: it writes the plan's `## Sprints` section, one `### SL-nn`
    section per sprint of up to the sprint size set in Elixa (`.elixa/planner.json` "sprints".sprintSize, 1 to 12),
    needs first, stories of one area together; a sprint the board has approved or started keeps its stories and new
    sprints are numbered after the board's. A FAIL line names a cycle or a need on an unknown story: fix the order and
-   run it again. Never write or edit the `## Sprints` section by hand.
+   run it again. Never write or edit the `## Sprints` or `## Build waves` section by hand. The script also writes
+   `## Build waves` (which stories can be built at the same time, and the longest chain of needs) and
+   `docs/deliverables/build-waves.json`, which the builder reads: several helpers build at once, each story as soon
+   as everything it needs is built, so a real need left out makes two helpers clash and a need that is not real
+   makes the build wait.
    **The sprint lines are a contract with Elixa** (the script writes them; know them to read the plan):
 
    ```
