@@ -34,7 +34,15 @@ demo seed or another test's data (counts, phone numbers, names); the demo reset 
    Mode fix: also read the last `.elixa/sprints/{SPRINT}/round-*.json` and the failure that names {KEY}.
 3. Build it.
    - A screen starts from its prototype screen in the pack: copy its structure, styles and words, then wire it to
-     the API. Do not redesign it; the sprint test compares the two screens pixel by pixel.
+     the API. Do not redesign it: the same regions in the same arrangement (fields side by side where the prototype
+     puts them side by side, its table, its search, the menu with each item's own icon and one-line description),
+     and words, never codes (show "Administrator", not ADMINISTER). Open the prototype screen's own source (the
+     planning folder's prototype-generated/screens/*.js holds each screen's markup; builder.json "screens" names
+     its id as "prototypeScreen") and build the same structure with the pack's components. The full test checks
+     every screen against its prototype screen by script (screen_check.py "layout") and fails the build's rounds on
+     a difference.
+     Never remove or loosen an access guard (a sign-in, a grant, a committee code) to make a screen easier to reach
+     or check: the check's steps reach it the way a person does.
    - Use the cross-cutting layers named in the running memory (sign-in, errors, logging, configuration, cache, the HTTP
      client, the AI gateway, audit; the list is builder.json `layers`). Never write your own version of one, and
      never go around one: the architecture tests fail the sprint if you do. A row that needs a layer that is not

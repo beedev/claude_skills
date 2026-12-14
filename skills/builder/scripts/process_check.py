@@ -547,6 +547,21 @@ def standards_problems(code: Path, planning: Path) -> list:
     return lines[:40] + ([f"... and {len(lines) - 40} more"] if len(lines) > 40 else [])
 
 
+def screen_map_problems(profile: dict) -> list:
+    """Every screen the prototype has is in builder.json "screens" (layout check) or in "screensNotBuilt" with a reason
+    (Bharath 14 Dec 2026: reruns 3 and 6 mapped 2 and 1 of 27 screens, and the app looked nothing like the prototype)."""
+    if not profile.get("screens"):
+        return ["frontend project with no \"screens\" (python3 SKILL_DIR/scripts/screen_map.py draft writes one entry "
+                "per prototype screen)"]
+    sys.path.insert(0, str(HERE))
+    import screen_map  # noqa: E402
+    try:
+        screens, _ = screen_map.prototype_screens(profile)
+    except Exception as e:  # noqa: BLE001 - a prototype that cannot be read is a failure, not a pass
+        return [f"the prototype's screens could not be read: {e}"]
+    return screen_map.problems(profile, screens)
+
+
 def main(argv: list) -> int:
     if len(argv) != 2 or argv[0] not in ("start", "end"):
         print(__doc__)
@@ -584,8 +599,7 @@ def main(argv: list) -> int:
         check("2/20", "sprint test configured", [f"sprintTest.{k} is not set" for k in need]
               + ([] if "criticalFlows" in profile else ["criticalFlows is not set (the project's own; [] if none)"]))
         if profile.get("frontend"):
-            check("13", "prototype screens configured", [] if profile.get("screens") else
-                  ["frontend project with no \"screens\" (prototype URL vs app URL per screen)"])
+            check("13", "every prototype screen mapped", screen_map_problems(profile))
         check("9", "project memory", [] if len(memory_text(profile, code)) > 200 else
               ["the running memory is missing or empty (project facts, platform layer, critical flows: "
                "codeloom_memory_add, read with codeloom_memory_get)"])

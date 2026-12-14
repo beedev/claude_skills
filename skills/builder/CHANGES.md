@@ -1,5 +1,24 @@
 # builder skill: changes
 
+## 2026-12-14: every prototype screen is mapped, and a layout check compares each with its prototype screen
+- Why (Bharath: "The UI looks so childish"; "final design should match the prototype"): CRM rerun 6 stacked every
+  filter full width, gave every menu item one icon and showed grant codes; 1 of 27 prototype screens was mapped, by
+  tokens only. November mapped all 26, also by tokens (RQ-017); reruns 3 and 6 mapped 2 and 1, by the foundation's
+  judgement.
+- `scripts/screen_check.py`: "layout" (the default with "prototypeScreen"): the prototype served by the script, both
+  pages read as a skeleton (fields per row, table unless the app shows an empty state, search, tabs, the heading or,
+  on a record page, a heading at all, distinct menu icons and descriptions, codes not in the prototype's source, in
+  source case), then the tokens rules with the prototype page's values allowed. "signIn" signs in afresh and fails
+  when the same control stays on screen at the same address. `--only`. Results written after each screen; the app
+  side waits for load, not network idle.
+- New `scripts/screen_map.py` (list, draft with real record ids from the prototype's links, check); process check 13
+  fails sprint zero while a prototype screen is unmapped, a route keeps a placeholder, or a dropped screen's reason
+  cites no requirement or decision.
+- SKILL.md and build-row.md: the shell from the prototype; navigation fields may be corrected in fix rounds, the check
+  fields may not; an access guard is never removed or loosened to reach a screen.
+- A decision agent reviewed it before the commit; its five changes are in. 5 new scenario tests (real browser) fail
+  on the old code; 37 of 37 pass.
+
 ## 2026-12-14: the Cowork shape replaces slice mode (one build, several helpers, one mind judging)
 - Why: CRM took 10-11 hours one slice and one row at a time; the approved design (Elixa
   docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md) builds stories at the same time. Bharath: one way only (the old

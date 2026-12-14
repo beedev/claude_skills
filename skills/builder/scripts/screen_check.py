@@ -34,6 +34,20 @@ Two checks, chosen per screen by "check" (5c item 23, product owner decision RQ-
   no script error, no 401, 403 or 5xx answer while loading, not empty. A screen with no "prototype" must say
   "tokens". Area plays no part, so a decorative block of a prototype colour cannot make a screen pass; images are
   not looked inside.
+- "layout" (Bharath, 14 Dec 2026: "final design should match the prototype"; CRM rerun 6 stacked every filter full
+  width, gave every menu item the same icon and showed raw grant codes, and passed, because only one of 27 screens
+  was mapped and only by its tokens): the default for a screen the prototype has. The entry names the prototype's
+  own screen ("prototypeScreen": its id in P.screens, "prototypeRole": the persona, "prototypeRoute": the address
+  with real ids), and the script serves the planning folder's prototype itself (builder.json "prototypeFolder", else
+  <planningRoot>/prototype-generated or prototype/). Both pages are opened at the persona's device size and read as
+  a layout skeleton, which sample data cannot move: fields side by side or stacked, a table, a search box, tabs,
+  the prototype's heading, the menu's icons and its one-line descriptions, and words, not codes (an UPPER_CASE or
+  ALL-CAPS code the prototype never shows). Then the tokens rules run on the app page. Every difference is named.
+  `screen_map.py` fails sprint zero when a prototype screen has no entry.
+Fresh sign-in (CRM rerun 6: the saved state expired, so the "signed-in" screens were the sign-in page): builder.json
+"signIn": [{"state": path, "url": sign-in page, "steps": [screen_check steps]}] runs before the screens and saves
+each state anew. It fails when, after the steps, the last control clicked is still on screen (signing in left the
+person on the sign-in page). `--only <name>` checks one screen (a helper checks the screen its story builds).
 """
 from __future__ import annotations
 
@@ -50,15 +64,18 @@ TOLERANCE = 24
 
 def step(page, s: dict) -> None:
     """One action to reach a screen inside a flow (2026-11-27: a wizard's later steps have no URL of their own).
-    {"fill": selector, "value": text} | {"click": selector} | {"clickText": text} | {"wait": ms}."""
-    if "fill" in s:
+    {"fill": selector, "value": text} | {"click": selector} | {"clickText": text} | {"upload": selector, "file": path}
+    | {"wait": ms}. (upload, 2026-11-28: puts a file into a file input, for a screen reached only after a file is chosen.)"""
+    if "upload" in s:
+        page.locator(s["upload"]).first.set_input_files(str(s["file"]))
+    elif "fill" in s:
         page.locator(s["fill"]).first.fill(str(s.get("value", "")))
     elif "click" in s:
         page.locator(s["click"]).first.click()
     elif "clickText" in s:
         page.get_by_text(s["clickText"]).first.click()
     if "wait" in s or "fill" not in s:
-        page.wait_for_timeout(int(s.get("wait", 600)))
+        page.wait_for_timeout(int(s.get("wait", 600 if "upload" not in s else 1500)))
 
 
 def shot(browser, url: str, path: Path, viewport, mask, wait_ms: int, state=None, steps=None) -> None:
@@ -72,7 +89,10 @@ def shot(browser, url: str, path: Path, viewport, mask, wait_ms: int, state=None
         page.add_style_tag(content=f"{sel} {{ visibility: hidden !important; }}")
     page.wait_for_timeout(wait_ms)
     page.screenshot(path=str(path), full_page=False)
+    m = ERROR_TEXT.search(page.inner_text("body") or "")
+    found = m.group(0) if m else None       # an error box fails a screen whatever its colours (RQ-059)
     ctx.close()
+    return found
 
 
 def compare(a: Path, b: Path, diff: Path) -> float:
@@ -122,7 +142,7 @@ ROLES = {"primary": "button, input[type=submit], input[type=button]",
          "input": "input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=submit]):"
                   "not([type=button]):not([type=file]):not([type=range]):not([type=color]), select, textarea"}
 ERROR_TEXT = re.compile(r"page not found|\bnot found\b|\bforbidden\b|access denied|not authori[sz]ed|unauthori[sz]ed|"
-                        r"internal server error|something went wrong|unexpected application error|bad gateway|"
+                        r"internal server error|bad request|something went wrong|unexpected application error|bad gateway|"
                         r"service unavailable|you do not have (?:permission|access)|"
                         r"\berror\s*:?\s*(?:401|403|404|500|502|503)\b|\b(?:401|403|404|500|502|503)\s*[-:|]?\s*error",
                         re.I)  # a bare number is not an error (a count, a postal code); one next to "error" is
@@ -160,7 +180,8 @@ def load_tokens(profile: dict, s: dict) -> tuple:
     rel = s.get("designTokens") or profile.get("designTokens") or "prototype/tokens.json"
     p = Path(rel).expanduser()
     if not p.is_absolute():
-        p = Path(profile.get("planningRoot") or ".").expanduser() / p
+        here = Path.cwd() / p          # a tokens file the foundation wrote into the code folder (rerun 6)
+        p = here if here.is_file() else Path(profile.get("planningRoot") or ".").expanduser() / p
     return json.loads(p.read_text()), p
 
 
@@ -190,7 +211,8 @@ def design_system(tok: dict) -> dict:
 
 
 def _font(f: str) -> str:
-    return re.sub(r"[\s\"']", "", f).lower()
+    """The font asked for first: the fallbacks after it differ between a kit and a page and decide nothing."""
+    return re.sub(r"[\s\"']", "", f.split(",")[0]).lower()
 
 
 def _box(v: str) -> tuple:
@@ -245,6 +267,21 @@ PAGE_JS = """([masks, roles]) => {
 }"""
 
 
+def page_values(page: dict) -> dict:
+    """What a page itself uses, read by PAGE_JS: in the layout check, anything the prototype screen uses is allowed."""
+    pal, sizes, fonts, radii = set(), set(), set(), set()
+    for e in page["elements"]:
+        for c in [e["color"], e["bg"], e["outline"], e["fill"], e["stroke"]] + e["borders"] + \
+                COLOUR_RE.findall(e["bgImage"] or "") + COLOUR_RE.findall(e["shadow"] or ""):
+            pc = parse_colour(c) if c and c not in ("none", "transparent") else None
+            if pc:
+                pal.add(pc[:3])
+        sizes |= set(_px(e["size"]))
+        fonts.add(_font(e["font"]))
+        radii |= {r for r in str(e["radius"] or "").split() if r}
+    return {"palette": pal, "sizes": sizes, "fonts": fonts, "radii": radii}
+
+
 def tokens_problems(page: dict, ds: dict, signed_in: bool) -> list:
     """The rules of the tokens check, on what PAGE_JS read. Each problem names the value and up to three elements."""
     found: dict = {}
@@ -288,13 +325,23 @@ def tokens_problems(page: dict, ds: dict, signed_in: bool) -> list:
     return out
 
 
-def tokens_screen(browser, s: dict, profile: dict, viewport, shot_path: Path) -> dict:
+def tokens_screen(browser, s: dict, profile: dict, viewport, shot_path: Path, keep_text: bool = False,
+                  allow: dict = None) -> dict:
     """One screen of the tokens check; a screen that cannot be opened or read fails with the reason."""
     res = {"screen": s["name"], "check": "tokens", "ok": False}
     try:
-        tok, tpath = load_tokens(profile, s)
-        res["tokens"] = str(tpath)
-        ds = design_system(tok)
+        try:
+            tok, tpath = load_tokens(profile, s)
+            res["tokens"] = str(tpath)
+            ds = design_system(tok)
+        except (OSError, ValueError):
+            if allow is None:
+                raise
+            ds = {"palette": set(), "sizes": set(), "fonts": set(), "radii": set(), "pads": {}}
+            res["tokens"] = "the prototype screen's own values"
+        if allow:
+            for k in ("palette", "sizes", "fonts", "radii"):
+                ds[k] = set(ds[k]) | set(allow[k])
         state = s.get("storageState")
         if state and not Path(state).is_file():
             res["problems"] = [f"storageState {state} does not exist (the screen must be opened signed in as a user "
@@ -307,12 +354,15 @@ def tokens_screen(browser, s: dict, profile: dict, viewport, shot_path: Path) ->
         page.on("pageerror", lambda e: errors.append(str(e)[:160]))
         page.on("response", lambda r: answers.append(f"{r.status} {r.url[:120]}")
                 if r.status in (401, 403) or r.status >= 500 else None)
-        first = page.goto(s["app"], wait_until="networkidle", timeout=60000)
+        first = page.goto(s["app"], wait_until="load", timeout=60000)   # an app that polls never goes idle
+        page.wait_for_timeout(1500)
         for st in s.get("appSteps") or []:
             step(page, st)
         page.wait_for_timeout(int(s.get("waitMs", 500)))
         roles = {**ROLES, **(profile.get("tokenRoles") or {}), **(s.get("tokenRoles") or {})}
         read = page.evaluate(PAGE_JS, [s.get("mask") or [], roles])
+        if keep_text:
+            res["skeleton"] = page.evaluate(SKELETON_JS)
         page.screenshot(path=str(shot_path), full_page=False)
         ctx.close()
         probs = tokens_problems(read, ds, bool(state))
@@ -326,20 +376,229 @@ def tokens_screen(browser, s: dict, profile: dict, viewport, shot_path: Path) ->
     return res
 
 
+# ---- the layout check (14 Dec 2026) -------------------------------------------------------------------------------
+
+DEVICES = {"phone": [390, 844], "tablet": [820, 1180], "desktop": [1440, 900]}
+CODE_RE = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b[A-Z]{5,}\b")
+
+# what a page is made of, read in the browser; the prototype's own bar (.proto-bar) is not part of the design
+SKELETON_JS = r"""() => {
+  const skip = e => !!e.closest('.proto-bar');
+  const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !skip(e); };
+  const main = document.querySelector('main') || document.body;
+  const ctrls = [...main.querySelectorAll('input, select, textarea, [role=combobox]')].filter(e => vis(e) &&
+    !['hidden', 'checkbox', 'radio', 'submit', 'button', 'file', 'reset', 'image', 'range', 'color'].includes(e.type));
+  const rows = {};
+  ctrls.forEach(e => { const k = Math.round((e.getBoundingClientRect().top + window.scrollY) / 12); rows[k] = (rows[k] || 0) + 1; });
+  const has = sel => [...main.querySelectorAll(sel)].some(vis);
+  // the menu: the largest column (same left edge) of three or more links or buttons outside main
+  // (in nav or aside first; else outside main; else at the left edge of the page, as a sidebar inside main is)
+  const all = [...document.querySelectorAll('a, button, [role=menuitem], [role=link]')]
+    .filter(e => vis(e) && !e.closest('header') && !e.closest('table') && (e.innerText || '').trim());
+  const column = list => { const cols = {};
+    list.forEach(e => { const k = Math.round(e.getBoundingClientRect().left / 8); (cols[k] = cols[k] || []).push(e); });
+    return Object.values(cols).filter(c => c.length >= 3).sort((a, b) => b.length - a.length)[0] || []; };
+  let menu = column(all.filter(e => e.closest('nav, aside, [role=navigation]')));
+  if (!menu.length) menu = column(all.filter(e => !main.contains(e)));
+  if (!menu.length) menu = column(all.filter(e => e.getBoundingClientRect().left < window.innerWidth * 0.15));
+  const icon = e => { const s = e.querySelector('svg, img, [class*=icon]'); if (!s) return '';
+    return s.tagName === 'IMG' ? s.getAttribute('src') || '' :
+      [...s.querySelectorAll('path, use, circle, rect, line, polyline')].map(x => x.getAttribute('d') || x.getAttribute('href')
+        || x.getAttribute('xlink:href') || x.outerHTML.slice(0, 80)).join('|') || (s.className && s.className.baseVal !== undefined ? s.className.baseVal : String(s.className)); };
+  const icons = menu.map(icon);
+  // the words as written (innerText applies text-transform: a kit badge "Pending" would read PENDING)
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => {
+    const e = n.parentElement; if (!e || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName) || skip(e)) return 2;
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' ? 1 : 2; }});
+  const parts = []; for (let n = tw.nextNode(); n; n = tw.nextNode()) parts.push(n.nodeValue);
+  const text = parts.join(' ');
+  const heads = [...document.querySelectorAll('h1, h2')].filter(vis).length;
+  const record = !!(window.P && P.screens && (() => { const h = (location.hash || '').slice(1).split('?')[0];
+    const sc = P.screens.find(x => x.rx && x.rx.test(h)); return sc && sc.keys && sc.keys.length; })());
+  return { controls: ctrls.length, maxPerRow: Math.max(0, ...Object.values(rows)),
+    table: has('table, [role=table], [role=grid]'), search: has('input[type=search], [role=search], input[placeholder*="earch" i]'),
+    tabs: has('[role=tablist]'),
+    h1: [...document.querySelectorAll('h1')].filter(vis).map(h => h.innerText.trim()).filter(Boolean)[0] || '',
+    menu: menu.length, menuIcons: icons.filter(Boolean).length, menuIconsDistinct: new Set(icons.filter(Boolean)).size,
+    menuDescribed: menu.filter(e => (e.innerText || '').trim().split(/\n+/).filter(x => x.trim()).length >= 2).length,
+    text, heads, record };
+}"""
+
+
+EMPTY_RE = re.compile(r"\bno\b[^.\n]{0,60}\b(?:yet|found|to show|here|match)|nothing (?:to|here|yet)|no results|"
+                      r"is empty|are empty|all caught up|you're all done", re.I)
+
+
+def source_words(folder) -> set:
+    """Every code-like word the prototype's own source holds (its data and screens): an acronym in the sample data
+    (SCERT) is a word, not a leaked code."""
+    words = set()
+    if folder:
+        for f in list(folder.glob("*.js")) + list(folder.glob("screens/*.js")) + list(folder.glob("*.html")):
+            try:
+                words |= set(CODE_RE.findall(f.read_text(errors="ignore")))
+            except OSError:
+                pass
+    return words
+
+
+def layout_problems(proto: dict, app: dict, allowed: set = frozenset()) -> list:
+    """The differences that make a screen look unlike its prototype, whatever the sample data."""
+    out = []
+    if proto["maxPerRow"] >= 2 and app["controls"] >= 2 and app["maxPerRow"] < 2:
+        out.append(f"the fields are stacked one per row; the prototype puts up to {proto['maxPerRow']} side by side")
+    empty = bool(EMPTY_RE.search(app["text"] or ""))       # an empty list shows no table, correctly
+    for k, what in (("table", "a table"), ("search", "a search box"), ("tabs", "tabs")):
+        if proto[k] and not app[k] and not (k == "table" and empty):
+            out.append(f"the prototype shows {what} here; the app does not")
+    if proto.get("record"):                                    # a record's page: its heading is the record's name
+        if proto["h1"] and not app.get("heads"):
+            out.append("the prototype's record page has a heading; the app's page has none")
+    elif proto["h1"] and proto["h1"].lower() not in (app["text"] or "").lower():
+        out.append(f"the prototype's heading \"{proto['h1']}\" is not on the page (a different screen, or the "
+                   "sign-in page)")
+    if proto["menu"] >= 3 and proto["menuIconsDistinct"] >= 0.75 * proto["menu"]:
+        if app["menu"] < 3:
+            out.append("the prototype has a menu with an icon per item; the app shows no menu")
+        elif app["menuIconsDistinct"] < 0.75 * app["menu"]:
+            out.append(f"the menu's {app['menu']} items share {app['menuIconsDistinct']} icon(s); the prototype gives "
+                       "each item its own")
+    if proto["menu"] >= 3 and proto["menuDescribed"] >= 0.75 * proto["menu"] and app["menu"] >= 3 \
+            and app["menuDescribed"] < 0.5 * app["menu"]:
+        out.append("the menu items have no one-line description; the prototype's have (\"Search and filter contacts\")")
+    shown = set(CODE_RE.findall(proto["text"] or "")) | set(allowed)
+    codes = sorted({c for c in CODE_RE.findall(app["text"] or "") if c not in shown})
+    if codes:
+        out.append(f"the page shows codes, not words: {', '.join(codes[:6])} (the prototype never shows them)")
+    return out
+
+
+def prototype_folder(profile: dict):
+    pf = profile.get("prototypeFolder")
+    root = Path(profile.get("planningRoot") or ".").expanduser()
+    cands = [Path(pf).expanduser() if pf and Path(pf).is_absolute() else root / pf] if pf else \
+        [root / "prototype-generated", root / "prototype"]
+    return next((c for c in cands if (c / "index.html").is_file()), None)
+
+
+def open_prototype(browser, base: str, s: dict, vp):
+    """The prototype at the persona and the address; returns (context, page)."""
+    ctx = browser.new_context(viewport={"width": vp[0], "height": vp[1]})
+    page = ctx.new_page()
+    page.goto(base, wait_until="networkidle", timeout=60000)
+    page.wait_for_function("() => window.P && P.screens && P.screens.length > 0", timeout=15000)
+    page.evaluate("(r) => { localStorage.clear(); sessionStorage.clear(); if (P.store && P.store.reset) P.store.reset();"
+                  " if (r) P.setRole(r); }", s.get("prototypeRole") or "")
+    page.goto(base + "#" + (s.get("prototypeRoute") or "/"), wait_until="networkidle", timeout=60000)
+    for st in s.get("prototypeSteps") or []:
+        step(page, st)
+    page.wait_for_timeout(int(s.get("waitMs", 700)))
+    return ctx, page
+
+
+def layout_screen(browser, s: dict, profile: dict, base, out_dir: Path, rnd: str, viewport) -> dict:
+    name = s["name"].replace("/", "-")
+    pa, aa = out_dir / f"r{rnd}-{name}-prototype.png", out_dir / f"r{rnd}-{name}-app.png"
+    res = {"screen": s["name"], "check": "layout", "ok": False, "images": [str(pa), str(aa)]}
+    try:
+        if not base:
+            res["problems"] = ["no prototype folder to compare with (builder.json \"prototypeFolder\", or "
+                               "<planningRoot>/prototype-generated or prototype/ with an index.html)"]
+            return res
+        vp = s.get("viewport") or viewport
+        pctx, ppage = open_prototype(browser, base, s, vp)
+        proto = ppage.evaluate(SKELETON_JS)
+        roles = {**ROLES, **(profile.get("tokenRoles") or {}), **(s.get("tokenRoles") or {})}
+        allow = page_values(ppage.evaluate(PAGE_JS, [s.get("mask") or [], roles]))
+        ppage.screenshot(path=str(pa), full_page=False)
+        pctx.close()
+        tok = tokens_screen(browser, s, profile, vp, aa, keep_text=True, allow=allow)
+        app = tok.pop("skeleton", None)
+        probs = []
+        if app is None:
+            probs = tok.get("problems") or ["the app page could not be read"]
+        else:
+            probs = layout_problems(proto, app, source_words(prototype_folder(profile))) + \
+                [p for p in tok.get("problems") or []]
+        res.update(ok=not probs, problems=probs, prototype=proto | {"text": None}, app=(app or {}) | {"text": None})
+    except Exception as e:  # noqa: BLE001 - a screen that cannot be opened fails, with the reason
+        res["problems"] = [f"could not be checked: {str(e)[:300]}"]
+    return res
+
+
+def sign_in(browser, entries: list, viewport) -> list:
+    """Each sign-in run fresh, its state saved; a sign-in that leaves the person on the sign-in page fails."""
+    out = []
+    for e in entries:
+        ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]})
+        page = ctx.new_page()
+        try:
+            page.goto(e["url"], wait_until="load", timeout=60000)
+            page.wait_for_timeout(1000)
+            steps = e.get("steps") or []
+            last_i = max((i for i, st in enumerate(steps) if "click" in st or "clickText" in st), default=None)
+            handle, start_url = None, None
+            for i, st in enumerate(steps):
+                if i == last_i:                 # the control itself, not its words: other pages say "sign in" too
+                    loc = page.get_by_text(st["clickText"]) if "clickText" in st else page.locator(st["click"])
+                    handle, start_url = loc.first.element_handle(), page.url
+                step(page, st)
+            page.wait_for_timeout(1500)
+            still = bool(handle) and page.url == start_url and handle.evaluate(
+                "e => e.isConnected && !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)")
+            Path(e["state"]).parent.mkdir(parents=True, exist_ok=True)
+            ctx.storage_state(path=e["state"])
+            if still:
+                out.append({"screen": f"sign-in {e['state']}", "check": "sign-in", "ok": False, "problems": [
+                    "after signing in, the sign-in page is still on screen (the control clicked last is still "
+                    "visible): signing in must take the person into the app"]})
+        except Exception as ex:  # noqa: BLE001
+            out.append({"screen": f"sign-in {e.get('state')}", "check": "sign-in", "ok": False,
+                        "problems": [f"could not sign in: {str(ex)[:300]}"]})
+        finally:
+            ctx.close()
+    return out
+
+
 def main(argv: list) -> int:
+    only = None
+    if "--only" in argv:
+        i = argv.index("--only")
+        only, argv = argv[i + 1], argv[:i] + argv[i + 2:]
     sprint, rnd = argv[0], argv[1] if len(argv) > 1 else "x"
     profile = json.loads((Path.cwd() / ".elixa" / "builder.json").read_text())
-    screens = profile.get("screens") or []
+    screens = [s for s in profile.get("screens") or [] if not only or s["name"] == only]
+    if only and not screens:
+        print(f"FAIL  no screen named {only!r} in builder.json screens")
+        return 1
     viewport = profile.get("viewport") or [1440, 900]
     out_dir = Path.cwd() / ".elixa" / "sprints" / sprint / "screens"
     out_dir.mkdir(parents=True, exist_ok=True)
     results, failed = [], 0
+    pfolder, srv, base = prototype_folder(profile), None, None
+    if pfolder and any(s.get("prototypeScreen") for s in screens):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "prototype" / "scripts"))
+        from common import serve  # noqa: E402 - the prototype stage serves its folder the same way
+        base, srv = serve(pfolder)
     with sync_playwright() as p:
         browser = p.chromium.launch()
+        for r in sign_in(browser, profile.get("signIn") or [], viewport):
+            results.append(r)
+            failed += 1
+            print(f"FAIL  {r['screen']:30s} " + "; ".join(r["problems"]))
         for s in screens:
+            (out_dir / f"r{rnd}-results.json").write_text(json.dumps(results, indent=2) + "\n")  # so far
             name = s["name"].replace("/", "-")
             pa, aa, da = (out_dir / f"r{rnd}-{name}-{k}.png" for k in ("prototype", "app", "diff"))
-            kind = s.get("check") or ("pixels" if s.get("prototype") else "tokens?")
+            kind = s.get("check") or ("layout" if s.get("prototypeScreen") else "pixels" if s.get("prototype") else "tokens?")
+            if kind == "layout":
+                r = layout_screen(browser, s, profile, base, out_dir, rnd, viewport)
+                results.append(r)
+                failed += 0 if r["ok"] else 1
+                print(f"{'PASS' if r['ok'] else 'FAIL'}  {s['name']:30s} layout" + ("" if r["ok"] else ": " + "; ".join(r["problems"][:5])))
+                continue
             if kind == "tokens":
                 r = tokens_screen(browser, s, profile, viewport, aa)
                 ok = r["ok"]
@@ -349,7 +608,7 @@ def main(argv: list) -> int:
                 continue
             if kind != "pixels":
                 why = ("has no \"prototype\" and does not say \"check\": \"tokens\"" if kind == "tokens?" else
-                       f"has \"check\": {kind!r} (\"pixels\" or \"tokens\")")
+                       f"has \"check\": {kind!r} (\"layout\", \"pixels\" or \"tokens\")")
                 results.append({"screen": s["name"], "check": kind, "ok": False, "error": f"builder.json screen {why}"})
                 failed += 1
                 print(f"FAIL  {s['name']:30s} {results[-1]['error']}")
@@ -358,23 +617,26 @@ def main(argv: list) -> int:
                 vp = s.get("viewport") or viewport          # a screen may have its own size (phone and desktop)
                 shot(browser, s["prototype"], pa, vp, s.get("mask"), s.get("waitMs", 500), s.get("prototypeState"),
                      s.get("prototypeSteps"))
-                shot(browser, s["app"], aa, vp, s.get("mask"), s.get("waitMs", 500), s.get("storageState"),
-                     s.get("appSteps"))
+                err = shot(browser, s["app"], aa, vp, s.get("mask"), s.get("waitMs", 500), s.get("storageState"),
+                           s.get("appSteps"))
                 share = compare(pa, aa, da)
                 gone = missing_colours(pa, aa)
-                ok = share <= float(s.get("maxDiff", 0.10)) and not gone
+                ok = share <= float(s.get("maxDiff", 0.10)) and not gone and not err
                 results.append({"screen": s["name"], "check": "pixels", "ok": ok, "diff": round(share, 4), "missing_colours": gone,
-                                "images": [str(pa), str(aa), str(da)]})
+                                "images": [str(pa), str(aa), str(da)],
+                                **({"error": f"the page shows an error: {err!r}"} if err else {})})
             except Exception as e:  # noqa: BLE001 — a screen that cannot be opened fails, with the reason
                 ok = False
                 results.append({"screen": s["name"], "check": "pixels", "ok": False, "error": str(e)[:300]})
             failed += 0 if ok else 1
             r = results[-1]
-            print(f"{'PASS' if ok else 'FAIL'}  {s['name']:30s} " + (f"diff {r['diff']:.1%}" + (f", colours missing {[c['colour'] for c in r['missing_colours']]}"
+            print(f"{'PASS' if ok else 'FAIL'}  {s['name']:30s} " + (f"diff {r['diff']:.1%}" + (f", {r['error']}" if r.get("error") else "") + (f", colours missing {[c['colour'] for c in r['missing_colours']]}"
                                                if r.get("missing_colours") else "") if "diff" in r else r.get("error", "")))
         browser.close()
+    if srv:
+        srv.shutdown()
     (out_dir / f"r{rnd}-results.json").write_text(json.dumps(results, indent=2) + "\n")
-    return 0 if not failed and screens else 1
+    return 0 if not failed and (screens or only) else 1
 
 
 if __name__ == "__main__":

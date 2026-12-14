@@ -175,3 +175,152 @@ def test_a_test_the_stack_cannot_give_is_not_run_and_reported_apart(tmp_path):
     rec = json.loads((code / ".elixa" / "sprints" / "BUILD" / "round-1.json").read_text())
     assert [t["needs"] for t in rec["needs"]] == ["production", "real-ai"]
     assert rec["needs_note"] == "not run, the test stack cannot give it: 1 need production mode, 1 need a real AI"
+
+
+# ---- the layout check and the screen map (Bharath 14 Dec 2026: "final design should match the prototype") --------
+
+ICON = lambda d: f'<svg viewBox="0 0 24 24"><path d="{d}"/></svg>'
+PROTO = """<!doctype html><html><body><div class="proto-bar">PROTOTYPE</div>
+<nav>%s</nav><main id="m"></main><script>
+window.ROLES = [{id: 'staff', device: 'desktop'}, {id: 'admin', device: 'desktop'}];
+window.P = {screens: [{id: 'directory', route: '/directory', roles: ['staff']}, {id: 'tags', route: '/tags', roles: ['staff']},
+  {id: '__menu', route: '/menu', roles: [], kit: true}], store: {reset() {}}, setRole(r) { localStorage.role = r; }};
+const draw = () => { document.getElementById('m').innerHTML = location.hash === '#/directory' ?
+  '<h1>Directory</h1><form><input type=search placeholder="Search"><div style="display:flex;gap:8px">' +
+  '<select><option>All sectors</option></select><select><option>All states</option></select>' +
+  '<select><option>All activities</option></select></div></form><table><tr><td>Anand Rao</td></tr></table>' :
+  '<h1>Topic tags</h1>'; };
+window.addEventListener('hashchange', draw); draw();
+</script></body></html>""" % "".join(f'<a href="#/{n}">{ICON(d)}<span>{n}</span><br><small>{t}</small></a><br>'
+                                     for n, d, t in (("Directory", "M1 1", "Search and filter contacts"),
+                                                     ("Ask", "M2 2", "Who do we know for"),
+                                                     ("Tags", "M3 3", "Subjects people are found by")))
+
+APP_BAD = """<!doctype html><html><body><main><div style="position:absolute;left:10px;width:200px">%s</div>
+<div style="margin-left:260px"><h2>Directory</h2><p>Signed in as ADMINISTER, VIEW_DIRECTORY</p>
+<label>Search<input type=search style="display:block;width:90%%"></label>
+<label>Sector<select style="display:block;width:90%%"><option>All</option></select></label>
+<label>State<select style="display:block;width:90%%"><option>All</option></select></label>
+<label>Activity<select style="display:block;width:90%%"><option>All</option></select></label>
+<table><tr><td>Anand Rao</td></tr></table></div></main></body></html>""" % "".join(
+    f'<a href="#" style="display:block">{ICON("M9 9")}{n}</a>' for n in ("Home", "Directory", "Ask", "Tags"))
+
+APP_GOOD = """<!doctype html><html><body><nav>%s</nav><main><h1>Directory</h1>
+<form><input type=search placeholder="Search"><div style="display:flex;gap:8px"><select><option>All</option></select>
+<select><option>All</option></select><select><option>All</option></select></div></form>
+<table><tr><td>Priya Nair</td></tr></table></main></body></html>""" % "".join(
+    f'<a href="#">{ICON(d)}<span>{n}</span><br><small>{t}</small></a><br>'
+    for n, d, t in (("Directory", "M1 1", "Search and filter contacts"), ("Ask", "M2 2", "Who do we know for"),
+                    ("Tags", "M3 3", "Subjects people are found by")))
+
+
+def proto_project(tmp_path, screens, **extra):
+    planning = tmp_path / "planning"
+    (planning / "prototype-generated").mkdir(parents=True)
+    (planning / "prototype-generated" / "index.html").write_text(PROTO)
+    return code_folder(tmp_path, {"planningRoot": str(planning), "frontend": True, "screens": screens, **extra},
+                       folders=())
+
+
+def test_rerun_6s_directory_fails_the_layout_check_by_name_and_a_faithful_one_passes(tmp_path):
+    """CRM rerun 6 (14 Dec): filters stacked full width, one icon for every menu item, no descriptions, raw grant
+    codes; it passed because the only check was colours. Different sample data (Anand Rao, Priya Nair) moves
+    nothing. Real browser, the prototype served by the script."""
+    bad, good = tmp_path / "bad.html", tmp_path / "good.html"
+    bad.write_text(APP_BAD)
+    good.write_text(APP_GOOD)
+    entry = {"check": "layout", "prototypeScreen": "directory", "prototypeRole": "staff", "prototypeRoute": "/directory"}
+    code = proto_project(tmp_path, [{"name": "dir-bad", "app": bad.as_uri(), **entry},
+                                    {"name": "dir-good", "app": good.as_uri(), **entry}])
+    r = run("screen_check.py", ["BUILD", "1"], code)
+    assert r.returncode == 1, r.stdout + r.stderr
+    res = {x["screen"]: x for x in json.loads((code / ".elixa/sprints/BUILD/screens/r1-results.json").read_text())}
+    assert res["dir-good"]["ok"] is True, res["dir-good"]
+    probs = " | ".join(res["dir-bad"]["problems"])
+    for want in ("stacked one per row", "share 1 icon", "no one-line description", "ADMINISTER", "VIEW_DIRECTORY"):
+        assert want in probs, (want, probs)
+    assert "PROTOTYPE" not in probs                  # the prototype's own bar is not part of the design
+
+
+def test_a_prototype_screen_left_out_of_the_screens_list_fails_sprint_zero(tmp_path):
+    """Reruns 3 and 6 mapped 2 and 1 of 27 prototype screens and nothing complained. A screen is mapped by the layout
+    check, or dropped with a reason; tokens for a prototype screen, or an empty reason, fail."""
+    import screen_map
+    code = proto_project(tmp_path, [{"name": "directory", "prototypeScreen": "directory", "app": "http://x/d"}])
+    prof = json.loads((code / ".elixa" / "builder.json").read_text())
+    screens, devices = screen_map.prototype_screens(prof)
+    assert [s["id"] for s in screens] == ["directory", "tags"] and devices["staff"] == "desktop"   # kit left out
+    probs = screen_map.problems(prof, screens)
+    assert len(probs) == 1 and probs[0].startswith("tags (/tags)")
+    assert screen_map.problems({**prof, "screensNotBuilt": [{"screen": "tags", "why": "ADR-4 drops tags"}]}, screens) == []
+    assert "no reason" in screen_map.problems({**prof, "screensNotBuilt": [{"screen": "tags", "why": "not needed"}]}, screens)[0]
+    tok = {**prof, "screens": prof["screens"] + [{"name": "t", "prototypeScreen": "tags", "check": "tokens", "app": "x"}]}
+    assert "tokens check" in screen_map.problems(tok, screens)[0]
+    r = run("screen_map.py", ["check"], code)
+    assert r.returncode == 1 and "1 of 2 prototype screens mapped" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_sign_in_that_leaves_the_person_on_the_sign_in_page_fails(tmp_path):
+    """CRM rerun 6: after "Sign in as this user" the sign-in card stayed on screen, and the saved state the screens
+    used had expired, so every "signed-in" screen was the sign-in page."""
+    stuck, ok = tmp_path / "stuck.html", tmp_path / "ok.html"
+    stuck.write_text('<button onclick="1">Sign in as this user</button>')
+    moved = tmp_path / "moved.html"      # the next page also says "sign in": a different element, so it passed
+    moved.write_text('<button onclick="document.body.innerHTML=\'<p>Who can sign in as this user</p>\'">'
+                     'Sign in as this user</button>')
+    ok.write_text('<button onclick="this.remove()">Sign in as this user</button>')
+    code = proto_project(tmp_path, [], signIn=[
+        {"state": ".elixa/state/a.json", "url": stuck.as_uri(), "steps": [{"clickText": "Sign in as this user"}]},
+        {"state": ".elixa/state/b.json", "url": ok.as_uri(), "steps": [{"clickText": "Sign in as this user"}]},
+        {"state": ".elixa/state/c.json", "url": moved.as_uri(), "steps": [{"clickText": "Sign in as this user"}]}])
+    r = run("screen_check.py", ["BUILD", "1"], code)
+    assert r.returncode == 1
+    res = json.loads((code / ".elixa/sprints/BUILD/screens/r1-results.json").read_text())
+    assert [x["screen"] for x in res] == ["sign-in .elixa/state/a.json"]
+    assert "still on screen" in res[0]["problems"][0]
+    assert (code / ".elixa/state/b.json").is_file()  # saved afresh
+
+
+def test_faithful_screens_with_kit_capitals_no_data_or_a_record_page_are_not_failed(tmp_path):
+    """The decision agent's review, 14 Dec: the HFN kit's badge writes "Pending" in capitals by CSS; a full-test
+    database may have no duplicates, so the list shows its empty state, not a table; a record page's heading is the
+    record's name, which differs with the data. None is a difference from the prototype."""
+    import screen_check
+    proto = {"maxPerRow": 1, "controls": 0, "table": True, "search": False, "tabs": False, "h1": "Dr. Kavitha R",
+             "menu": 0, "menuIcons": 0, "menuIconsDistinct": 0, "menuDescribed": 0, "text": "Pending", "record": True}
+    app = {"maxPerRow": 0, "controls": 0, "table": False, "search": False, "tabs": False, "h1": "", "menu": 0,
+           "menuIcons": 0, "menuIconsDistinct": 0, "menuDescribed": 0, "heads": 1,
+           "text": "Anand Rao Pending SCERT No possible duplicates yet."}
+    assert screen_check.layout_problems(proto, app, {"SCERT"}) == []
+    assert screen_check.layout_problems(proto, {**app, "heads": 0, "text": "ADMINISTER"}, {"SCERT"}) == [
+        "the prototype shows a table here; the app does not",
+        "the prototype's record page has a heading; the app's page has none",
+        "the page shows codes, not words: ADMINISTER (the prototype never shows them)"]
+    page = tmp_path / "badge.html"           # in a browser: a capitalised badge reads in its source case
+    page.write_text('<main><h1>Directory</h1><span style="text-transform:uppercase">Pending</span></main>')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page()
+        pg.goto(page.as_uri())
+        sk = pg.evaluate(screen_check.SKELETON_JS)
+        b.close()
+    assert "Pending" in sk["text"] and "PENDING" not in sk["text"]
+
+
+def test_the_draft_gives_a_record_screen_a_real_id_from_the_prototypes_own_links(tmp_path):
+    """The prototype's ids are C-001, not 1: "/contacts/1" opened a not-found page and compared nothing."""
+    import screen_map
+    planning = tmp_path / "planning"
+    (planning / "prototype-generated").mkdir(parents=True)
+    (planning / "prototype-generated" / "index.html").write_text("""<main id=m></main><script>
+window.ROLES = [{id: 'staff', device: 'desktop'}];
+window.P = {screens: [{id: 'list', route: '/contacts', roles: ['staff'], rx: /^\\/contacts$/, keys: []},
+  {id: 'contact', route: '/contacts/:id', roles: ['staff'], rx: /^\\/contacts\\/([^/]+)$/, keys: ['id']}],
+  store: {reset() {}}, setRole() {}};
+const draw = () => { document.getElementById('m').innerHTML = '<a href="#/contacts/C-001">Anand</a>'; };
+window.addEventListener('hashchange', draw); draw();</script>""")
+    screens, _ = screen_map.prototype_screens({"planningRoot": str(planning)})
+    d = {x["prototypeScreen"]: x for x in screen_map.draft(screens, {"staff": "desktop"})}
+    assert d["contact"]["prototypeRoute"] == "/contacts/C-001"
+    assert d["list"]["prototypeRoute"] == "/contacts"

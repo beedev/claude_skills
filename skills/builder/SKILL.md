@@ -69,10 +69,22 @@ make, so it is fixed in the skills repository for everyone.
    `SKILL_DIR/scripts/doc_check.py` to `scripts/`, and write `.elixa/builder.json`:
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
    rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit, lastFailedFile}, criticalFlows: [..],
-   screens: [{name, check: "pixels"|"tokens", prototype, app, maxDiff, mask, storageState}], designTokens?, tokenRoles?,
-   refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}, accessibility?}` (a screen the prototype has: "pixels", the default; one it has not mapped:
-   "tokens", no "prototype", checked against the planning folder's prototype/tokens.json; commands and
-   layers are filled in sprint zero). The `acceptance`, `regression` and `unit` commands pass the runner's "last
+   screens: [{name, check: "layout"|"pixels"|"tokens", prototypeScreen, prototypeRole, prototypeRoute, app, storageState,
+   viewport}], screensNotBuilt?: [{screen, why}], signIn?: [{state, url, steps}], designTokens?, tokenRoles?,
+   refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}, accessibility?}`; commands and
+   layers are filled in sprint zero. **Every screen the prototype has is mapped, by script**: `python3
+   SKILL_DIR/scripts/screen_map.py draft` writes one "layout" entry per prototype screen (its persona, address and
+   device size); fill in each "app" address and storageState, and put a screen the app will not build in
+   "screensNotBuilt" with the requirement or decision that drops it. `screen_map.py check` (process check 13) fails
+   sprint zero while any prototype screen is unmapped (Bharath 14 Dec 2026: reruns 3 and 6 mapped 2 and 1 of 27
+   screens, and rerun 6 looked nothing like its prototype). "tokens" is only for a screen the prototype does not have.
+   "signIn" signs each storageState in afresh before every screen check (a saved state expires; rerun 6's "signed-in"
+   screens were the sign-in page): the stand-in login's steps, one entry per test user the screens use.
+   **The shell is the prototype's shell**, built in the foundation before any helper: the app bar (with its search
+   where the prototype has one), and each persona's menu from the prototype's window.ROLES menu, every item with its
+   own icon and its one-line description; signing in takes the person to the persona's home screen, never back to
+   the sign-in card. Before the foundation is committed, `screen_check.py S-0 0 --only <one mapped screen>` passes
+   the menu and heading rules (a failure there would repeat in every screen). The `acceptance`, `regression` and `unit` commands pass the runner's "last
    failed" option when `$RERUN_FAILED` is set (pytest `${RERUN_FAILED:+--lf}`, Playwright `${RERUN_FAILED:+--last-failed}`,
    the runner's equivalent; none: the whole kind reruns), and `lastFailedFile` names the runner's list (Playwright
    `<outputDir>/.last-run.json`, pytest `.pytest_cache/v/cache/lastfailed`): sprint_test.py keeps each round's copy,
@@ -362,7 +374,15 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
      their prototype screen), at most 2 fix rounds for the screens. What still differs after them is **carried**: the
      row is rejected with the note "parked: screen <name> differs from the prototype
      (<diff>)", and the report notification lists each screen with its images. Never an ask, and never a switch of the
-     check mode (pixels to tokens) to make it pass: a check mode is the planner's (its prototype) to give.
+     check mode (layout or pixels to tokens) to make it pass, and never a screen moved to "screensNotBuilt" to make it pass:
+     a check mode is the planner's (its prototype) to give. The layout check names each difference (fields stacked
+     where the prototype puts them side by side, a missing table, search or tabs, the prototype's heading not on the
+     page, one icon for every menu item, menu items with no description, codes shown instead of words) and keeps both
+     images; fix the screen against its prototype screen, never the check. In a screen entry, "app", "appSteps"
+     and "storageState" are only how to reach the screen and may be corrected in a fix round (a record's page is
+     its list page plus appSteps that open the first record; a screen behind a committee code gets the steps that
+     enter one); "check", the "prototype…" fields and "screensNotBuilt" may not. **An access guard is never removed
+     or loosened to make a screen reachable**: reach it the way a person does.
    - Once every row has a decision and none is "changes": **one approval for the build**, recorded on every slice
      of the delivery plan: `codeloom_board_update` with `approve_sprint` <SL-nn> for each, by_name the approver, and
      a note "approved as part of the whole build, full test round N" (a slice record must never look as if a slice
