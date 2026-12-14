@@ -192,6 +192,31 @@ def keep_last_failed(code: Path, st: dict, sdir: Path, n: int, restore: bool) ->
         return False
 
 
+NO_TESTS = re.compile(r"No tests found|no tests ran|collected 0 items", re.I)
+
+
+def keep_kind_list(code: Path, st: dict, sdir: Path, n: int, kind: str, restore: bool) -> bool:
+    """One "last failed" list per kind (CRM rerun 7, 15 Dec: Playwright keeps one list for the project, the round kept
+    it after regression had run, so round 2's acceptance restored regression's 3 failures and found none of its 128:
+    "No tests found", a round spent on nothing). Kept right after the kind runs, restored right before it runs."""
+    name = st.get("lastFailedFile")
+    if not name:
+        return False
+    live, kept = code / name, sdir / "evidence" / f"round-{n}-{kind}-lastfailed"
+    try:
+        if restore:
+            if not kept.is_file():
+                return False
+            live.parent.mkdir(parents=True, exist_ok=True)
+            live.write_bytes(kept.read_bytes())
+        elif live.is_file():
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_bytes(live.read_bytes())
+        return True
+    except OSError:
+        return False
+
+
 def main(argv: list) -> int:
     if len(argv) != 1:
         print(__doc__)
@@ -233,8 +258,7 @@ def main(argv: list) -> int:
     extra, gone = retired_env(sdir)
     env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir), **extra}
     rerun = set(prev.get("failures_worst_first") or []) if scope == "failed-only" else None
-    if rerun is not None and keep_last_failed(code, st, sdir, n - 1, restore=True):
-        env["RERUN_FAILED"] = "1"          # its own round's list is back in place; without one the failed kinds run whole
+    # a failed-only round reruns each kind's own failures (keep_kind_list); a kind without its list runs whole
     reg = sdir / "regression.txt"
     if reg.is_file():
         env["REGRESSION_LIST"] = str(reg)
@@ -262,7 +286,15 @@ def main(argv: list) -> int:
             if kind in ("start", "acceptance", "architecture"):
                 results.append({"kind": kind, "status": "not-configured", "command": None})
             continue
-        results.append(run(kind, st[kind], sdir, n, env, timeout))
+        kenv = env
+        if rerun is not None and kind != "start" and keep_kind_list(code, st, sdir, n - 1, kind, restore=True):
+            kenv = {**env, "RERUN_FAILED": "1"}
+        results.append(run(kind, st[kind], sdir, n, kenv, timeout))
+        if kenv is not env and NO_TESTS.search(results[-1].get("tail") or ""):
+            results[-1] = run(kind, st[kind], sdir, n, env, timeout)        # the list matched nothing: run it whole
+            results[-1]["note"] = "the failed-only list matched no test, so the whole kind ran"
+        if kind != "start":
+            keep_kind_list(code, st, sdir, n, kind, restore=False)
         if kind == "start" and results[-1]["status"] != "pass":
             results[-1]["blocker"] = True
             break

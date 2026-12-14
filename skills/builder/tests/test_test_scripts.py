@@ -332,3 +332,29 @@ def test_a_pill_is_a_pill_however_large_the_browser_reports_its_corner():
     assert screen_check._radius_ok("3.35544e+07px", {"999px", "8px"})
     assert not screen_check._radius_ok("3.35544e+07px", {"8px"})       # no pill in the design: still a difference
     assert not screen_check._radius_ok("5px", {"999px", "8px"})
+
+
+def test_each_kind_reruns_its_own_failures_when_two_kinds_share_the_runners_list(tmp_path):
+    """CRM rerun 7, 15 Dec: acceptance and regression are both Playwright, so they write one list. Round 1 kept it
+    after regression had run; round 2's acceptance restored regression's list and Playwright found "No tests found":
+    a round of three spent on nothing, 128 failures unchecked."""
+    acc = ('if [ -n "$RERUN_FAILED" ]; then cat last.json >> acc-seen.txt; grep -q ACC last.json && exit 0; '
+           'echo "Error: No tests found."; exit 1; fi; echo whole >> acc-whole.txt; '
+           'echo \'{"failedTests":["ACC-1"]}\' > last.json; exit 1')
+    reg = ('if [ -n "$RERUN_FAILED" ]; then cat last.json >> reg-seen.txt; exit 0; fi; '
+           'echo \'{"failedTests":["REG-1"]}\' > last.json; exit 1')
+    code = code_folder(tmp_path, {"sprintTest": {"start": "true", "architecture": "true", "acceptance": acc,
+                                                 "regression": reg, "lastFailedFile": "last.json"}})
+    _state(code, {"A": {"status": "merged"}})
+    assert run("sprint_test.py", ["BUILD"], code).returncode == 1
+    run("sprint_test.py", ["BUILD"], code)
+    assert "ACC-1" in (code / "acc-seen.txt").read_text() and "REG" not in (code / "acc-seen.txt").read_text()
+    assert "REG-1" in (code / "reg-seen.txt").read_text()
+    # a list that matches nothing ("No tests found") runs the kind whole, never a round spent on nothing
+    (code / ".elixa" / "sprints" / "BUILD" / "evidence" / "round-2-acceptance-lastfailed").write_text('{"failedTests":[]}')
+    rec = json.loads((code / ".elixa" / "sprints" / "BUILD" / "round-2.json").read_text())
+    rec["ok"] = False
+    rec["failures_worst_first"] = ["acceptance"]
+    (code / ".elixa" / "sprints" / "BUILD" / "round-2.json").write_text(json.dumps(rec))
+    run("sprint_test.py", ["BUILD"], code)
+    assert (code / "acc-whole.txt").read_text().count("whole") == 2      # round 1, and round 3 after "No tests found"
