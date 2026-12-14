@@ -169,7 +169,14 @@ def main(argv: list) -> int:
                 # fresh data before every suite, as a sprint round has: one suite's data never fails the next one
                 results.append(run(f"refresh before {name}", profile["refreshData"], sdir, n, env, timeout))
             results.append(run(name, cmd, sdir, n, {**env, **extra}, timeout))
-    tested = [r for r in results if not r["name"].startswith("refresh") and r["name"] != "start"]
+    if not blocker and any(isinstance(v, dict) and v.get("kind") == "enabler" for v in profile.get("services") or []):
+        # the outside services, last: each enabler's real call where its key is set, and the stack with every
+        # enabler key empty (design section 4.2: an enabler never becomes a gate); not a test suite, not counted
+        services = run("services", f"{sys.executable} {Path(__file__).resolve().parent / 'service_check.py'} all",
+                       sdir, n, env, timeout)
+        services["passed"], services["failed"], services["errors"] = None, 0, 0
+        results.append(services)
+    tested = [r for r in results if not r["name"].startswith("refresh") and r["name"] not in ("start", "services")]
     passed = sum(r["passed"] or 0 for r in tested)
     unknown = [r["name"] for r in tested if r["failed"] == "unknown"]
     failed = sum((r["failed"] if isinstance(r["failed"], int) else 0) + (r["errors"] or 0) for r in tested)

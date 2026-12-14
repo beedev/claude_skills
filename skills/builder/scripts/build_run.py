@@ -24,16 +24,22 @@ tests, the row guard Stop hook, the standards gate. Helpers run unit tests only,
 
 The order (Bharath: the dependencies are the delivery plan's job): `docs/deliverables/build-waves.json` in the
 planning folder, written by the planner's pack_sprints.py. A story starts as soon as every story it needs is merged
-(it never waits for its whole wave); a story marked outside (an enterprise sign-in, a payment or AI provider) starts
-only when every other story is merged, and what needs it was built against the foundation's stand-in. A helper takes
-a story of the area it built last when one is ready: stories of one area touch the same files.
+(it never waits for its whole wave); a story marked outside connects a GATE (an enterprise sign-in, single sign-on:
+a service that blocks access to the app) and starts only when every other story is merged, and what needs it was
+built against the foundation's stand-in. An ENABLER (an AI model, web search, payments: one feature) is not outside:
+the first story that uses it (build-waves.json `wires`) connects it for real behind the foundation's seam, and its
+merge runs service_check.py degraded (the app must stay up with the enabler's key empty, or it has become a gate);
+before that story starts, a key it needs that is empty is said in the journal and in Elixa (built against the
+stand-in, not proven), never a stop (design section 4, Bharath 14 Dec). A helper takes a story of the area it built
+last when one is ready: stories of one area touch the same files.
 
 Merging, one story at a time (design section 3.2 step 4):
   1. rebase the story onto main as it is now (it holds the earlier merges); a conflict sends the story back once,
      to be built again from the new main, then flags it;
   2. the checks on the rebased code: builder.json "unitTest" (a shell command, optional) and the standards gate;
   3. the flags: a change to a contract file (builder.json "contractFiles", default the API definitions and the
-     schema), to the acceptance tests, or to a file a story merged while this one was building also changed;
+     schema), to the acceptance tests, or to a file a story merged while this one was building also changed; a
+     second client for an enabler (a line naming one of its builder.json "markers" added outside its "home");
   4. clean: fast-forward main. Flagged: a fresh lead session judges (`run_session.py lead <KEY> BUILD`) and writes
      `.elixa/build/decisions/<KEY>.json` {"verdict": "merge" | "send-back" | "park", "why"}.
 
@@ -160,12 +166,12 @@ def plan(code: Path, rows: list = None) -> dict:
         r = by_key.get(s["id"]) or {}
         done = r.get("status") == "done"
         stories[s["id"]] = {"wave": s.get("wave"), "area": s.get("area") or "", "needs": s.get("needs") or [],
-                            "outside": bool(s.get("outside")),
+                            "outside": bool(s.get("outside")), "wires": list(s.get("wires") or []),
                             "status": MERGED if done else WAITING if (r.get("ready", True)) else PARKED,
                             "why": "" if done or r.get("ready", True) else "not ready on the board",
                             "tries": 0, "helper": None, "since_head": None, "files": []}
     st = {"started": now(), "order": ids, "stories": stories, "helpers": {}, "merges": [], "longest_chain":
-          waves.get("longest_chain") or []}
+          waves.get("longest_chain") or [], "services": waves.get("services") or []}
     save(code, st)
     journal(code, f"plan: {len(ids)} stories in {len(waves.get('waves') or [])} waves; "
                   f"{sum(1 for s in stories.values() if s['status'] == MERGED)} already done")
@@ -298,6 +304,7 @@ def start_helper(code: Path, st: dict, helper: str, key: str, n: int) -> subproc
                         + (f"\nFull output: {v['check_log']}\n" if v.get("check_log") else ""))
     else:
         prev.unlink(missing_ok=True)
+    wiring(code, st, key, wt)
     v.update(status=BUILDING, helper=helper, since_head=git(code, "rev-parse", "HEAD").stdout.strip(),
              started=now(), tries=v["tries"] + 1, attempts=v.get("attempts", 0) + 1)
     done = sum(1 for x in st["stories"].values() if x["status"] == MERGED)
@@ -311,6 +318,32 @@ def start_helper(code: Path, st: dict, helper: str, key: str, n: int) -> subproc
     save(code, st)
     journal(code, f"{helper} builds {key} (wave {v['wave']}, try {v['tries']})")
     return p
+
+
+def wiring(code: Path, st: dict, key: str, wt: Path) -> None:
+    """The enablers this story connects for real, for the helper (`.elixa/build/wires.json` in its copy), and the
+    key schedule: an empty key is said, never a stop (the story is built against the stand-in, not proven)."""
+    sys.path.insert(0, str(SKILL / "scripts"))
+    from service_check import key_set
+    f = wt / ".elixa" / "build" / "wires.json"
+    names = st["stories"][key].get("wires") or []
+    if not names:
+        f.unlink(missing_ok=True)
+        return
+    planned = {v.get("name"): v for v in st.get("services") or []}
+    own = {v.get("name"): v for v in profile(code).get("services") or [] if isinstance(v, dict)}
+    out = []
+    for n in names:
+        keys = (own.get(n) or {}).get("keyEnv") or (planned.get(n) or {}).get("keys") or []
+        empty = [k for k in keys if not key_set(code, k)]
+        out.append({"name": n, "keys": keys, "empty": empty})
+        if empty:
+            line = (f"{key} wires {n} now, and {', '.join(empty)} is empty: built against the stand-in, recorded "
+                    "not proven until a person puts the key in .env")
+            journal(code, line)
+            note(code, line)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"story": key, "wires": out}, indent=1) + "\n")
 
 
 def outcome(wt: Path, key: str) -> dict:
@@ -342,6 +375,34 @@ def flags(code: Path, st: dict, key: str, files: list) -> list:
     clash = sorted({f for m in since for f in m["files"] if f in mine})
     if clash:
         out.append("changes files a story merged while it was building also changed: " + ", ".join(clash[:5]))
+    out += second_clients(code, prof, key, v)
+    return out
+
+
+def second_clients(code: Path, prof: dict, key: str, v: dict) -> list:
+    """An enabler has one client, behind the foundation's seam: a line naming one of its markers (the provider's
+    host, its SDK's import) added outside its home folders is a second client (design section 4.2 item 3)."""
+    out = []
+    wt = tree_of(code, v["helper"]) if v.get("helper") else None
+    if not wt or not wt.exists():
+        return out
+    diff = git(wt, "diff", "-U0", f"{main_branch(code)}...HEAD").stdout
+    added, path = [], None
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            path = line[6:]
+        elif line.startswith("+") and not line.startswith("+++") and path:
+            added.append((path, line[1:]))
+    for s in prof.get("services") or []:
+        if not isinstance(s, dict) or s.get("kind") != "enabler" or not s.get("markers"):
+            continue
+        home = s.get("home") or []
+        bad = sorted({p for p, text in added if any(m in text for m in s["markers"])
+                      and not any(fnmatch.fnmatch(p, h) for h in home)
+                      and not p.startswith((".elixa/", "docs/", "tests/"))})
+        if bad:
+            out.append(f"a second client for {s['name']} outside its seam ({', '.join(home) or 'no home set'}): "
+                       + ", ".join(bad[:5]))
     return out
 
 
@@ -456,7 +517,33 @@ def merge_story(code: Path, st: dict, key: str) -> str:
     found = flags(code, st, key, files)
     if found:
         return lead_decides(code, st, key, found, files)
-    return land(code, st, key, files)
+    return land_and_check(code, st, key, files)
+
+
+def land_and_check(code: Path, st: dict, key: str, files: list) -> str:
+    """Land; for a story that wires an enabler, the degraded check on main right after: the app must stay up with
+    the enabler's key empty. When it does not, main goes back to before the merge (the merge was a fast-forward by
+    this conductor alone) and the story is built again, once, then flagged."""
+    v = st["stories"][key]
+    before = git(code, "rev-parse", "HEAD").stdout.strip()
+    status = land(code, st, key, files)
+    if status != MERGED or not v.get("wires"):
+        return status
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "service_check.py"), "degraded"], cwd=code,
+                       capture_output=True, text=True, timeout=3600)
+    if r.returncode == 0:
+        journal(code, f"{key}: wires {', '.join(v['wires'])}; the app stays up with the key empty")
+        return MERGED
+    why = "with the key of " + ", ".join(v["wires"]) + " empty the app does not stay up: " + \
+          " | ".join(l.strip() for l in r.stdout.splitlines() if l.strip().startswith("-"))[:500]
+    git(code, "reset", "--hard", before)
+    st["merges"] = [m for m in st["merges"] if m["key"] != key]
+    v.update(status=WAITING, merged=None)
+    if v["tries"] < 2:
+        journal(code, f"{key}: merge undone, {why}: built again")
+        v.update(why=why)
+        return WAITING
+    return flag(code, st, key, [why])
 
 
 def land(code: Path, st: dict, key: str, files: list) -> str:
@@ -493,7 +580,7 @@ def lead_decides(code: Path, st: dict, key: str, found: list, files: list) -> st
     what = verdict.get("verdict")
     journal(code, f"{key}: the lead says {what}: {verdict.get('why', '')}")
     if what == "merge":
-        return land(code, st, key, files)
+        return land_and_check(code, st, key, files)
     if what == "send-back" and v["tries"] < 2:
         v.update(status=WAITING, why=verdict.get("why", "sent back by the lead"))
         return WAITING

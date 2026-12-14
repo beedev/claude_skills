@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project from the AI SDLC Planner's documents in one build, the Cowork shape - the foundation first (with a stand-in login), a blind acceptance tester who writes every test in one pass, several helpers building stories at the same time in their own git worktrees in the planner's dependency order (build waves), each story merged one at a time after checks and judged by a lead when flagged, one full test of at most 3 rounds, outside services (an enterprise sign-in) connected last, scripted process checks, and one approval. Use for "/builder init", "/builder build [full-auto]", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
+description: Builds an Elixa project from the AI SDLC Planner's documents in one build, the Cowork shape - the foundation first (with a stand-in login), a blind acceptance tester who writes every test in one pass, several helpers building stories at the same time in their own git worktrees in the planner's dependency order (build waves), each story merged one at a time after checks and judged by a lead when flagged, one full test of at most 3 rounds, gates (a service that blocks access to the app, e.g. an enterprise sign-in) connected last and enablers (an AI model, web search, payments) wired by the first story that uses them, scripted process checks, and one approval. Use for "/builder init", "/builder build [full-auto]", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -153,8 +153,8 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    shell (with a standards pack: from the pack's kit and example screen; without one: from the prototype's code);
    one screen that calls one API that writes one table, end to end; the stack up
    and staying up. **The stand-in login** (Bharath 2026-12-14: "you cannot develop login first; a dummy login,
-   finish everything, then integrate the enterprise login"): when a story of the build is marked outside
-   (`build-waves.json`, `outside: true`) because it connects an enterprise sign-in, build a local stand-in now: a
+   finish everything, then integrate the enterprise login"): when a story of the build connects a gate
+   (`build-waves.json` `connects`, `outside: true`: an enterprise sign-in), build a local stand-in now: a
    sign-in with test users and roles (named in the running memory), behind the same interface the real provider
    will fill (the pack's auth module's interface when the standards name one). Roles and grants are the app's own and
    are enforced from the first story against it. The outside story, built last, adds the real provider beside the
@@ -178,7 +178,27 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    its README and the files, then write the project's own gateway in its stack, package root, configuration names
    and standards, keeping every rule in the README's table with its test; never copy the files as they are. The web
    search port (when the design names a search service) goes in the same gateway, its method taking only the fields
-   the design allows. The stack smoke then makes one real call through it.
+   the design allows. The stack smoke then makes one call through it (through the stand-in until the enabler's first
+   story wires the real provider).
+   **Every outside service, a seam now and the real thing at its place** (Bharath 14 Dec: "any service that blocks the
+   app from being accessed goes to the end; any service that enables functionality is done at the appropriate place";
+   Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md section 4). `build-waves.json` `services` lists each service
+   with its kind, its first story and its wave; you never re-sort them. For each, write a builder.json `services`
+   entry `{name, kind, keyEnv: [env names], home: [globs of the seam's folders], markers: [the provider's host, its
+   SDK's import: what a second client would contain], status: "seam"}`, and:
+   - **an enabler**: only the seam now: the interface (in the AI gateway when it is an AI or search service), its
+     settings in `.env.example` with empty values, and a stand-in for the tests. The stand-in is test-only: with the
+     key empty and the production profile, the feature is **off** with a plain unavailable answer (the FD-05
+     `503 WEB_SEARCH_UNAVAILABLE` pattern), never a silent stand-in answer. The app starts and every other feature
+     works with the key empty, and `sprintTest.start` lets the process environment win over the env files for the
+     keys (docker compose `${AI_API_KEY:-}` substitution), so `scripts/service_check.py degraded` can blank them
+     without touching `.env`. The story in `wires` connects the real provider (prompts/build-row.md).
+   - **a gate**: the stand-in above, and **an early probe**, `scripts/probe-<name>`, outside the app's path: it
+     checks the real provider is reachable and accepts our settings (its discovery document answers; the client id
+     and redirect address are accepted) and reports in a line. It never blocks: run it once now and say its line in
+     the running memory and in Elixa (`codeloom_notify`), so a wrong redirect address is found in hour one, not at
+     the gate story. Set the entry's `"probe"` to the command.
+   Never type, print or ask for a key: a person puts keys in `.env` by the wave the plan names.
    Record each in builder.json `layers`: `{id, where: [paths], tests: [paths], rules: [{file, name}]}`; a rule
    that cannot be written is `{none: "<why>", decidedBy: "<person>"}`, only after asking. Name each in the running
    memory. **The approved version's deployment** (local Docker): an env file (`.env.approved`) with a second set of

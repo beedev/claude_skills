@@ -383,3 +383,55 @@ def test_the_gate_fails_an_ai_client_that_breaks_locked_answer_n2(tmp_path):
     (code / ".env.example").write_text("AI_BASE_URL=\nOPENAI_API_KEY=\nAI_CARD_READ_MODEL=\n")
     r = subprocess.run(gate, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
+
+
+# ── outside services: an enabler is wired by its first story and never becomes a gate (design section 4) ─────────
+OPENAI = {"name": "OpenAI", "kind": "enabler", "keyEnv": ["AI_API_KEY"], "home": ["src/seam/*"],
+          "markers": ["api.openai.com"], "degradedCheck": "true"}
+# the stack starts only when no merged code demands the key, or the key is there: a demand is what makes it a gate
+NEEDS_KEY_START = 'test ! -f src/requires_key || test -n "$AI_API_KEY"'
+
+
+def test_a_story_that_makes_the_app_need_an_enablers_key_is_undone_and_flagged(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_API_KEY", "set-for-the-test")
+    stories = [{"id": "W", "needs": [], "area": "X", "wires": ["OpenAI"]}]
+    code = make_project(tmp_path, stories, {"sprintTest": {"start": NEEDS_KEY_START}, "services": [OPENAI]})
+    r, st, ev = build(tmp_path, code, {"W": {"files": {"src/seam/client.txt": "api.openai.com",
+                                                       "src/requires_key": "the app refuses to start without it"}}},
+                      helpers=1)
+    w = st["stories"]["W"]
+    assert w["status"] == "flagged" and "does not stay up" in w["why"] and "become a gate" in w["why"], w
+    assert [e[1] for e in ev].count("start") == 2                        # built again once, then flagged
+    assert not (code / "src/requires_key").exists()                      # main is back to before the merge
+    assert "W: stub" not in sh(code, "git", "log", "--format=%s", "main")
+
+
+def test_a_story_that_wires_an_enabler_that_degrades_merges_and_says_so(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_API_KEY", "set-for-the-test")
+    stories = [{"id": "W", "needs": [], "area": "X", "wires": ["OpenAI"]}]
+    code = make_project(tmp_path, stories, {"sprintTest": {"start": NEEDS_KEY_START}, "services": [OPENAI]})
+    r, st, ev = build(tmp_path, code, {"W": {"files": {"src/seam/client.txt": "api.openai.com"}}}, helpers=1)
+    assert r.returncode == 0 and st["stories"]["W"]["status"] == "merged", r.stdout
+    assert "the app stays up with the key empty" in (code / ".elixa/build/lead-journal.md").read_text()
+    rec = json.loads((code / ".elixa/build/services.json").read_text())
+    assert rec["degraded"]["ok"] is True and rec["degraded"]["blanked"] == ["AI_API_KEY"]
+
+
+def test_an_empty_key_is_said_before_its_story_starts_never_a_stop(tmp_path, monkeypatch):
+    monkeypatch.delenv("AI_API_KEY", raising=False)
+    stories = [{"id": "W", "needs": [], "area": "X", "wires": ["OpenAI"]}]
+    code = make_project(tmp_path, stories, {"sprintTest": {"start": "true"}, "services": [OPENAI]})
+    r, st, ev = build(tmp_path, code, {"W": {"files": {"src/seam/client.txt": "api.openai.com"}}}, helpers=1)
+    assert st["stories"]["W"]["status"] == "merged", st["stories"]["W"]
+    assert "W wires OpenAI now, and AI_API_KEY is empty: built against the stand-in" in \
+        (code / ".elixa/build/lead-journal.md").read_text()
+
+
+def test_a_second_client_for_an_enabler_goes_to_the_lead(tmp_path):
+    stories = [{"id": "A", "needs": [], "area": "X"}]
+    code = make_project(tmp_path, stories, {"services": [OPENAI]})
+    r, st, ev = build(tmp_path, code, {"A": {"files": {"src/feature/own_client.txt": "post https://api.openai.com/v1"},
+                                             "lead": "park"}}, helpers=1)
+    assert any(e[1] == "lead" for e in ev)
+    assert "a second client for OpenAI outside its seam (src/seam/*): src/feature/own_client.txt" in \
+        (code / ".elixa/build/lead-journal.md").read_text()

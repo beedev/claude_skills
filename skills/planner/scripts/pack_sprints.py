@@ -30,11 +30,16 @@ needs is built. The plan says which, so a person sees and approves it: a "## Bui
 wave: 1 + the highest wave of what it needs; the longest chain, the floor no number of helpers beats) and
 docs/deliverables/build-waves.json for the builder.
 
-Outside services last (Bharath 2026-12-14: "you cannot develop login first; a dummy login, finish everything, then
-integrate the enterprise login"). A story the order marks `"outside": true` (it connects an enterprise sign-in, a
-payment or an AI provider) is built LAST: the foundation gives the app a stand-in behind the same interface, so a
-story that needs it is built against the stand-in (the need is kept in build-waves.json as `stand_in`, not as an
-order). It goes in the last sprint.
+Outside services: gates last, enablers with their first story (Bharath 2026-12-14; Elixa
+docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md section 4). The order's top-level `services` classifies each service
+the app does not own: `{"name", "kind": "gate" | "enabler", "why", "keys": [env names]}`. A gate blocks access to
+the app (an enterprise sign-in, single sign-on, a VPN): the story that `connects` it is built LAST, in the last
+sprint, and the stories that need it are built against the foundation's stand-in (the need is kept in
+build-waves.json as `stand_in`, not as an order). An enabler makes one feature work (an AI model, web search,
+payments): it is wired by the first story that `uses` it (lowest wave, then plan order), named in build-waves.json
+`wires` and in the plan with the wave by which its keys are needed. The old meaning of `"outside": true` (any outside
+service, AI included, built last) is refused: a story order that marks a story outside, connects or uses a service
+and has no `services` list fails, and so does `outside` without `connects`.
 
 Exit 0 written, 1 a story's dependency cannot be met (a cycle, or a need on an unknown story: named), 2 the inputs
 could not be read. Prints one JSON line {sprints, stories, size}.
@@ -68,7 +73,64 @@ def sprint_size(profile: dict) -> int:
 
 
 def _outside(stories: list) -> set:
-    return {s["id"] for s in stories if s.get("outside")}
+    """The stories that connect a gate: built last."""
+    return {s["id"] for s in stories if s.get("connects") or s.get("outside")}
+
+
+def check_services(order: dict) -> list:
+    """What is wrong with the order's services and the stories' connects / uses: [problem], [] when right."""
+    stories = order.get("stories") or []
+    marked = [s["id"] for s in stories if s.get("outside") or s.get("connects") or s.get("uses")]
+    services = order.get("services")
+    if services is None:
+        return ([f"stories {', '.join(marked)} name outside services but the order has no \"services\" list: classify "
+                 "each service as a gate (blocks access to the app, connected last) or an enabler (makes one feature "
+                 "work, wired with its first story)"] if marked else [])
+    bad, kinds = [], {}
+    for v in services if isinstance(services, list) else []:
+        name, kind = str((v or {}).get("name") or ""), (v or {}).get("kind")
+        if not name or kind not in ("gate", "enabler"):
+            bad.append(f"service {name or '?'}: kind must be gate or enabler, not {kind!r}")
+        elif name in kinds:
+            bad.append(f"service {name} is listed twice")
+        else:
+            kinds[name] = kind
+    if not isinstance(services, list):
+        bad.append("\"services\" must be a list")
+    for s in stories:
+        c, uses = s.get("connects"), list(s.get("uses") or [])
+        if s.get("outside") and not c:
+            bad.append(f"{s['id']} is marked outside but names no gate in \"connects\" (an enabler is not outside: "
+                       "list it in \"uses\")")
+        if c and kinds.get(c) != "gate":
+            bad.append(f"{s['id']} connects {c}, which is not a gate in \"services\"")
+        for u in uses:
+            if kinds.get(u) != "enabler":
+                bad.append(f"{s['id']} uses {u}, which is not an enabler in \"services\"")
+        if c and uses:
+            bad.append(f"{s['id']} connects a gate and uses an enabler: split it into two stories")
+    for name, kind in kinds.items():
+        if kind == "gate" and not any(s.get("connects") == name for s in stories):
+            bad.append(f"gate {name}: no story connects it")
+    return bad
+
+
+def service_plan(order: dict) -> list:
+    """Each service with where it lands: a gate at its connecting stories' wave (last); an enabler at its first story
+    (lowest wave, then plan order). [{name, kind, why, keys, stories, first_story, wave}], in the order listed."""
+    stories = order.get("stories") or []
+    by = waves(stories)
+    wave_of = {k: w for w, ks in by.items() for k in ks}
+    pos = {s["id"]: i for i, s in enumerate(stories)}
+    out = []
+    for v in order.get("services") or []:
+        name = v["name"]
+        users = [s["id"] for s in stories
+                 if (s.get("connects") == name if v["kind"] == "gate" else name in (s.get("uses") or []))]
+        first = min(users, key=lambda k: (wave_of[k], pos[k])) if users else None
+        out.append({"name": name, "kind": v["kind"], "why": v.get("why") or "", "keys": list(v.get("keys") or []),
+                    "stories": users, "first_story": first, "wave": wave_of.get(first) if first else None})
+    return out
 
 
 def ordering_needs(stories: list) -> dict:
@@ -189,7 +251,7 @@ def section(sprints: list, titles: dict) -> str:
     return "\n".join(lines)
 
 
-def waves_section(stories: list, titles: dict) -> str:
+def waves_section(stories: list, titles: dict, services: list = ()) -> str:
     by = waves(stories)
     chain = longest_chain(stories)
     out = _outside(stories)
@@ -201,25 +263,50 @@ def waves_section(stories: list, titles: dict) -> str:
              f"{max((len(v) for v in by.values()), default=0)}.",
              f"- **The longest chain** ({len(chain)} stories, the floor no number of helpers beats): "
              + (" → ".join(chain) if chain else "none") + "."]
-    if out:
+    gates = [v for v in services if v["kind"] == "gate"]
+    enablers = [v for v in services if v["kind"] == "enabler"]
+    if gates:
+        lines.append("- **Gates, connected last against the foundation's stand-in until then** (they block access to "
+                     "the app): " + "; ".join(f"{v['name']} by {', '.join(v['stories'])} (wave {v['wave']})"
+                                             for v in gates) + ".")
+    elif out:
         lines.append("- **Outside services, built last against a stand-in until then:** "
                      + ", ".join(k + (f" ({titles[k]})" if titles.get(k) and titles[k] != k else "") for k in sorted(out)) + ".")
+    if enablers:
+        lines.append("- **Enablers, wired with the first story that uses them** (behind the foundation's seam; the app "
+                     "stays up without them): " + "; ".join(
+                         f"{v['name']} by {v['first_story']} (wave {v['wave']})" if v["first_story"]
+                         else f"{v['name']}: no story uses it" for v in enablers) + ".")
+    sched = {}
+    for v in services:
+        if v["wave"] and v["keys"]:
+            sched.setdefault(v["wave"], []).append(f"{', '.join(v['keys'])} ({v['name']})")
+    if sched:
+        lines.append("- **Keys needed, by wave** (a person puts them in `.env` before the wave starts; without one the "
+                     "story is built against the stand-in and recorded not proven): "
+                     + "; ".join(f"wave {w}: {', '.join(x)}" for w, x in sorted(sched.items())) + ".")
     lines.append("")
     for w, ks in by.items():
         lines.append(f"- **Wave {w}** ({len(ks)}): {', '.join(ks)}")
     return "\n".join(lines) + "\n"
 
 
-def waves_json(stories: list) -> dict:
+def waves_json(stories: list, services: list = ()) -> dict:
     by = waves(stories)
     out = _outside(stories)
     wave_of = {k: w for w, ks in by.items() for k in ks}
+    wires = {}
+    for v in services:
+        if v["kind"] == "enabler" and v["first_story"]:
+            wires.setdefault(v["first_story"], []).append(v["name"])
     return {"waves": [{"wave": w, "stories": ks} for w, ks in by.items()],
             "longest_chain": longest_chain(stories),
+            "services": list(services),
             "stories": [{"id": s["id"], "wave": wave_of[s["id"]], "area": s.get("area") or "",
                          "needs": ordering_needs(stories)[s["id"]],
                          "stand_in": [n for n in (s.get("needs") or []) if n in out],
-                         "outside": s["id"] in out} for s in stories]}
+                         "outside": s["id"] in out, "connects": s.get("connects"),
+                         "uses": list(s.get("uses") or []), "wires": wires.get(s["id"], [])} for s in stories]}
 
 
 def write_plan(plan_text: str, new_section: str, heading: str = "Sprints") -> str:
@@ -245,6 +332,11 @@ def main(argv: list) -> int:
         print(f"the inputs could not be read: {e}", file=sys.stderr)
         return 2
     size = sprint_size(profile)
+    bad = check_services(order)
+    if bad:
+        for b in bad:
+            print(f"FAIL {b}")
+        return 1
     try:
         sprints = pack(stories, board, size)
     except ValueError as e:
@@ -259,9 +351,13 @@ def main(argv: list) -> int:
     except (OSError, ValueError):
         pass
     text = write_plan(plan_text, section(sprints, titles))
-    plan_p.write_text(write_plan(text, waves_section(stories, titles), "Build waves"))
+    services = service_plan(order)
+    plan_p.write_text(write_plan(text, waves_section(stories, titles, services), "Build waves"))
     by = waves(stories)
-    (plan_p.parent / "build-waves.json").write_text(json.dumps(waves_json(stories), indent=1) + "\n")
+    (plan_p.parent / "build-waves.json").write_text(json.dumps(waves_json(stories, services), indent=1) + "\n")
+    for v in services:
+        if v["kind"] == "enabler" and not v["first_story"]:
+            print(f"WARN enabler {v['name']}: no story uses it")
     print(json.dumps({"sprints": len(sprints), "stories": sum(len(s["stories"]) for s in sprints), "size": size,
                       "waves": len(by), "widest": max((len(v) for v in by.values()), default=0),
                       "longest_chain": len(longest_chain(stories))}))

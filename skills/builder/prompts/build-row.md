@@ -7,6 +7,16 @@ file (the API definition, the schema): if the story cannot be built without a ch
 must change in the note, and the lead decides. Never touch another story's files beyond what this story needs. Run
 your story's unit tests only, never the shared test stack. Until the outside sign-in story is built, sign in only
 through the foundation's stand-in login, never the real provider and never your own token handling.
+**An enabler this story wires** (BUILD): when `.elixa/build/wires.json` exists, this story is the first to use each
+service it names (an AI model, web search, payments; the planner placed it, design section 4). Connect the real
+provider behind the foundation's seam (builder.json `services`: its `home` folders and interface), never a client of
+your own elsewhere: a line naming one of its `markers` outside `home` flags the merge. Then, in builder.json's entry
+for it, set `"degradedCheck"` (a command that exits 0 when, with the key empty, the feature gives its plain
+unavailable answer, never a 500) and `"realCheck"` (a command that makes one real call through the seam and exits 0
+when it answers), and set `"status"` to `"wired"`. Run `python3 {SKILL_DIR}/scripts/service_check.py real`: with its
+key empty (`wires.json` "empty") it records "wired-not-proven-no-key", which is right; never put a key anywhere, and
+never make the feature answer from the stand-in when the key is empty. Every later story that uses the service calls
+the seam.
 **A story built again** (BUILD): when `.elixa/build/previous-try.md` exists, read it before anything else. It
 says why your last try did not merge (the failing tests and where the full output is, or a conflict with main):
 the story is not merged, whatever the board says, so build it again on the current code and answer that failure
