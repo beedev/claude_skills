@@ -152,3 +152,26 @@ def test_the_accessibility_check_fails_a_dropdown_with_no_name_and_passes_a_labe
     assert by["contact"]["ok"] is True
     assert set(by["intake"]["problems"]) == {"1 button with no name", "1 combobox with no name",
                                              'label "Primary sector" points at no control (for="sector")'}
+
+
+def test_a_test_the_stack_cannot_give_is_not_run_and_reported_apart(tmp_path):
+    """CRM rerun 6: 7 failures needed production mode or a real AI, which a demo stack with an AI stand-in cannot
+    give. The tester tags them; the round does not run them and says so, never a pass or a failure."""
+    acc = ('printf "%s" "$RETIRED_GREP" > grep.txt; exit 0')
+    code = code_folder(tmp_path, {"sprintTest": {"start": "true", "architecture": "true", "acceptance": acc}},
+                       folders=("BUILD",))
+    _state(code, {"A": {"status": "merged"}})
+    (code / "tests" / "acceptance" / "BUILD" / "DN-006.spec.ts").write_text(
+        "test('AC-5 an unapproved model is refused @needs-production', async () => {});\n"
+        "test('AC-1 the reading is shown', async () => {});\n")
+    (code / "tests" / "acceptance" / "BUILD" / "DN-007.spec.ts").write_text(
+        'test("AC-2 card reading is 95% accurate @needs-real-ai", async () => {});\n')
+    r = run("sprint_test.py", ["BUILD"], code)
+    assert r.returncode == 0, r.stdout
+    import re
+    pattern = (code / "grep.txt").read_text().strip()
+    assert re.search(pattern, "AC-5 an unapproved model is refused @needs-production")
+    assert not re.search(pattern, "AC-1 the reading is shown")
+    rec = json.loads((code / ".elixa" / "sprints" / "BUILD" / "round-1.json").read_text())
+    assert [t["needs"] for t in rec["needs"]] == ["production", "real-ai"]
+    assert rec["needs_note"] == "not run, the test stack cannot give it: 1 need production mode, 1 need a real AI"

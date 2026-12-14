@@ -32,6 +32,13 @@ write every expected result from the requirements BEFORE anything is run.
    flow's test when this sprint's rows make its journey possible for the first time; change one only when the
    index's definition of the flow changed. Nothing else goes there: earlier rows are not tested again (Elixa
    LEAN-BUILD-DESIGN-2026-12-08 section 2.4).
+   **What the test stack cannot give.** The test stack runs the app as builder.json and the running memory describe it
+   (often a demo mode, and a stand-in for an outside AI service that answers from a fixed script). A criterion that
+   holds only in production mode (the design says the demo mode skips it), or that judges a real AI model's answer
+   (an accuracy score, a real search answer), cannot pass or fail there: write its test all the same, from the
+   requirement, and end its title with `@needs-production` or `@needs-real-ai`. The rounds do not run it and report
+   it as not run. Never tag a test to avoid a failure the stack can produce: an AI service that is down, a refusal or
+   a fixed stand-in answer is tested, with the stand-in's own controls when the project gives them.
 4. Run them once to prove they run (failures are expected: nothing may be built yet). A test that cannot run is your
    bug: fix it. Never change an expected value to make a test pass.
 5. Before you commit, run the static analysis commands of `.elixa/builder.json` `quality.static` and fix every

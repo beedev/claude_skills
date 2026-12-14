@@ -276,6 +276,10 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    script refuses a fourth, except that confirming round). What still fails after the last round is parked with the round file as evidence
    (`codeloom_board_update` status parked, the failure as note): there is no next sprint to carry it to. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
+   **Tests the test stack cannot give** (a criterion that holds only in production mode, or judges a real AI model's
+   answer; the blind tester tags its title `@needs-production` or `@needs-real-ai`) are not run: the tag joins
+   `$RETIRED_GREP`, and every round and full run lists them as "not run", never a pass or a failure (Bharath
+   2026-12-14; CRM rerun 6: 7 of 36 failures were this kind).
    **Accessibility** runs in every round after the screens (`a11y_check.py`, on the app side of builder.json
    `screens`): every form control and button has a name, and every `<label for>` points at a control (CRM rerun 6:
    the pack's select took no id, and 10 tests failed late). A failure is fixed in the rows like any other; it is off

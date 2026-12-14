@@ -184,8 +184,11 @@ def main(argv: list) -> int:
                    + f" in {len(tested)} suites" + (f"; not passing: {', '.join(bad)}" if bad else ""))
     if gone:
         summary += f"; {sprint_test.retired_line(gone)}"
+    tagged = sprint_test.needs(code)
+    if tagged:
+        summary += f"; {len(tagged)} {sprint_test.needs_line(tagged)}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,
-            "blocker": blocker, "summary": summary, "suites": results, "retired": gone}
+            "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged}
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))
     print(f"full-run-{n} ({sprint}): {summary}. Written to {path}")

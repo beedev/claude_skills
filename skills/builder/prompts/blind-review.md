@@ -16,6 +16,9 @@ never against what was built.
    requirement document too: it wins over the prototype for addresses and components, so a test that opens the
    prototype's own address or reaches into its markup, where the pack says otherwise, is wrong (blind-tester.md
    step 1).
+   A test whose criterion holds only in production mode or needs a real AI model's judgment, where the test stack
+   is a demo or a stand-in, is not wrong: tag its title `@needs-production` or `@needs-real-ai` (blind-tester.md
+   step 3) and change nothing else; the rounds report it as not run.
    Never weaken a test to make the build pass, never skip or delete one, and never decide from the build's behaviour.
 3. Run the tests you changed once to prove they run.
 4. Commit: `git add tests/acceptance .elixa/sprints` and `git commit -m "{SPRINT}: questioned tests reviewed (blind)"`,

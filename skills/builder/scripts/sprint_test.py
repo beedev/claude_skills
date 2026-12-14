@@ -81,6 +81,37 @@ def retired(sdir: Path) -> list:
 
 
 NOTHING = r"\b\B"     # a pattern that matches no title: an empty --grep-invert would skip every test
+# a test whose criterion holds only in production mode or needs a real AI model's judgment, which the test stack
+# (demo mode, an AI stand-in) cannot give: the blind tester tags its title, and it is not run, never a pass or a
+# failure (Bharath 2026-12-14; CRM rerun 6: 7 of 36 failures were this kind)
+NEEDS = r"@needs-(production|real-ai)\b"
+NEEDS_TAG = re.compile(r"""['"`]([^'"`]*@needs-(production|real-ai)\b[^'"`]*)['"`]""")
+
+
+def needs(code: Path) -> list:
+    """The tagged tests in tests/acceptance: [{"test": file::title, "needs": "production" | "real-ai"}]."""
+    out = []
+    root = code / "tests" / "acceptance"
+    for f in sorted(root.rglob("*")) if root.is_dir() else []:
+        if f.suffix not in (".ts", ".js", ".mjs", ".py") or "node_modules" in f.parts:
+            continue
+        try:
+            text = f.read_text(errors="replace")
+        except OSError:
+            continue
+        for m in NEEDS_TAG.finditer(text):
+            out.append({"test": f"{f.relative_to(code)}::{m.group(1).strip()}", "needs": m.group(2)})
+    return out
+
+
+def needs_line(items: list) -> str:
+    if not items:
+        return ""
+    by = {}
+    for t in items:
+        by[t["needs"]] = by.get(t["needs"], 0) + 1
+    return "not run, the test stack cannot give it: " + ", ".join(
+        f"{n} need {'production mode' if k == 'production' else 'a real AI'}" for k, n in sorted(by.items()))
 
 
 def retired_grep(items: list) -> str:
@@ -88,7 +119,7 @@ def retired_grep(items: list) -> str:
     # keys and criterion ids are letters, digits and one hyphen (checked in `retired`): no escaping, so the same
     # pattern reads alike in Python, JavaScript (Playwright) and grep -E
     pats = [rf"\b{t['story']}\b.*\b{t['criterion']}\b" for t in items]
-    return "|".join(pats) or NOTHING
+    return "|".join(pats + [NEEDS])          # tests tagged @needs-production / @needs-real-ai are not run either
 
 
 def retired_env(sdir: Path) -> tuple:
@@ -240,6 +271,7 @@ def main(argv: list) -> int:
            "scope": scope, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
            # skipped on purpose, reported apart: never a pass and never a failure (design 9.6)
            "retired": gone, "retired_note": retired_line(gone),
+           "needs": needs(code), "needs_note": needs_line(needs(code)),
            "failures_worst_first": [r["kind"] for r in sorted(fails, key=lambda r: ORDER.index(r["kind"])
                                                              if r["kind"] in ORDER else 99)]}
     (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
@@ -248,6 +280,8 @@ def main(argv: list) -> int:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
     if gone:
         print(f"\n{retired_line(gone)}: " + ", ".join(f"{t['story']} {t['criterion']}" for t in gone))
+    if out["needs"]:
+        print(f"\n{out['needs_note']}: " + "; ".join(t["test"] for t in out["needs"]))
     verdict = ("PASS" if not fails else "FAIL: " + ", ".join(out["failures_worst_first"]))
     print(f"\nround {n} of at most {limit} ({scope}): {verdict}")
     if not fails and scope == "failed-only":
