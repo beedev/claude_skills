@@ -599,7 +599,8 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence), counts}}, defects: {counts:
    {ui, requirement, nfr, test, data, environment, accepted}, items: [{n, type, what, where, evidence, fault, fix}]},
    report_md (the
-   report's full text)}, then `python3 SKILL_DIR/scripts/elixa_send.py SPRINT final-N`. The Build tab shows it whole,
+   report's full text)}, then `python3 SKILL_DIR/scripts/elixa_send.py SPRINT final-N`. The send refuses a record without the `defects` list, with counts matching its items, or a
+   report without its Open defects section ("final-N not sent: …"): add what it names and send again. The Build tab shows it whole,
    with "Make the next increment from these findings".
 8. One **report** notification: the verdict line per section and the report's path, and `RUN finish done
    "<verdict>"`. A finding never makes the end review fail.

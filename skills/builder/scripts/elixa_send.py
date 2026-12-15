@@ -28,6 +28,36 @@ from typing import Any, Optional
 
 HERE = Path(__file__).resolve().parent
 TIMEOUT_SEC = 120
+DEFECT_TYPES = ("ui", "requirement", "nfr", "test", "data", "environment")
+ITEM_FIELDS = ("n", "type", "what", "where", "evidence", "fault", "fix")
+
+
+def final_problem(data: Any) -> Optional[str]:
+    """Why an end review record (final-N) may not be sent, or None. The record must carry the typed defect list of
+    SKILL.md check final step 5c and the report must open with it (Bharath 15 Dec 2026: an end review skipped the
+    section when it was only an instruction; a record without it is refused, so the skip shows)."""
+    if not isinstance(data, dict):
+        return "the record is not an object"
+    d = data.get("defects")
+    if not isinstance(d, dict) or not isinstance(d.get("counts"), dict) or not isinstance(d.get("items"), list):
+        return "no defects {counts, items} (check final step 5c)"
+    counts = d["counts"]
+    missing = [k for k in DEFECT_TYPES + ("accepted",) if not isinstance(counts.get(k), int)]
+    if missing:
+        return "defects.counts has no number for " + ", ".join(missing)
+    for i, it in enumerate(d["items"], 1):
+        if not isinstance(it, dict) or it.get("type") not in DEFECT_TYPES:
+            return f"defect item {i} has no type among {', '.join(DEFECT_TYPES)}"
+        empty = [f for f in ITEM_FIELDS if it.get(f) in (None, "")]
+        if empty:
+            return f"defect item {i} has no " + ", ".join(empty)
+    for k in DEFECT_TYPES:
+        n = sum(1 for it in d["items"] if it.get("type") == k)
+        if n != counts[k]:
+            return f"defects.counts.{k} is {counts[k]} but {n} items have that type"
+    if "Open defects" not in str(data.get("report_md") or ""):
+        return "the report (report_md) has no Open defects section"
+    return None
 
 
 def _commit(code: Path) -> Optional[str]:
@@ -57,6 +87,12 @@ def send_check(code: Path, sprint: str, name: str, data: Any, screens: Any = Non
     code: the code folder. sprint: the key the builder was started with (SL-01, S-1). name: round-N, process-start
     or process-end. data: the file's JSON as written. screens: the round's screen results, or None.
     """
+    if name.startswith("final-"):
+        why = final_problem(data)
+        if why:
+            print(f"Elixa: {name} not sent: {why}. Write the Open defects list (SKILL.md check final step 5c) into "
+                  f"the record and docs/final-report.md, then send it again.")
+            return False
     if os.environ.get("ELIXA_SEND", "").lower() in ("off", "0", "no"):
         return False
     try:
