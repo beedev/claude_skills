@@ -7,6 +7,7 @@
     "codeloom_builder_check",
     "codeloom_builder_story_pack",
     "codeloom_builder_test_changes",
+    "codeloom_contract",
     "codeloom_get_brd",
     "codeloom_get_decision_log",
     "codeloom_get_project_intel",
