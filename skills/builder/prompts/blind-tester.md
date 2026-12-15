@@ -6,6 +6,12 @@ write every expected result from the requirements BEFORE anything is run.
    `.elixa/sprints/BUILD/board.json` (the build script wrote it from Elixa): test all of them in this one pass. For each row, `codeloom_builder_story_pack` story <key>: its WHEN/THEN
    criteria, API operations, tables, prototype screen. Read the running memory (`codeloom_memory_get`) for how the app is reached (its
    base URL, test users) and the test tools the project uses.
+   **An increment** (a build added to a finished one): when `.elixa/sprints/{SPRINT}/blind-scope.json` exists, its
+   `rows` are the only rows you test: the new stories, and any story whose tests file is missing. Every other row
+   was tested by the build before (its tests stay in `tests/acceptance/{SPRINT}/` and still run): never open them to
+   change them, and never write a file for them. `expected.json` covers only the rows in the scope. The key-flow
+   tests in `tests/acceptance/regression/` may only gain a new flow; the existing ones stay as they are. The harness
+   denies editing those files, and the test guard reverts a commit that changes one.
    **The customer's standards pack** (when `{PLANNING}/inputs/standards/resolved.json` exists; CRM rerun 6, 14 Dec:
    tests aimed at the prototype's addresses and controls failed against an app built, correctly, to the pack). The
    builders build to the pack, and **the pack wins over the prototype** for addresses and components; the prototype

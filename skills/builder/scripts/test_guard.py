@@ -15,7 +15,13 @@ A changed expected VALUE is not loosening (the blind tester changes one only whe
 value, and quotes it); the guard counts what is checked, not what it is checked against.
 
     python3 test_guard.py --code <folder> --range <a>..<b>     (or --commit <sha>: that one commit)
+                          [--scope <.elixa/sprints/BUILD/blind-scope.json>]
 Exit 0 when nothing was loosened, 1 with one `LOOSENED <file>: <what>` line per problem.
+
+In an increment (scripts/increment.py, Bharath 15 Dec 2026) the blind tester writes tests only for the rows in
+blind-scope.json; the earlier rows' tests are kept as they are. With --scope, a commit that changes or deletes an
+existing `tests/acceptance/BUILD/<KEY>.*` of a row outside the scope, or changes or deletes an existing key-flow test
+in `tests/acceptance/regression/` (it may only gain new flows), fails with one `OUT OF SCOPE <file>: <what>` line.
 """
 import argparse
 import re
@@ -72,12 +78,34 @@ def problems(code, a, b):
     return out
 
 
+ROW_FILE = re.compile(r"^tests/acceptance/BUILD/([A-Z]{2,3}-\d{1,4})\.")
+
+
+def scope_problems(code, a, b, rows):
+    """The changes between a and b to test files the increment's blind tester may not touch (rows: the scope)."""
+    out = []
+    keep = set(rows or [])
+    for line in (git(code, "diff", "--name-status", "--no-renames", a, b, "--", "tests/acceptance") or "").splitlines():
+        parts = line.split("\t")
+        status, path = parts[0], parts[-1]
+        if status.startswith("A"):
+            continue                            # a new file: a new row's tests or a new key flow
+        what = "deleted" if status.startswith("D") else "changed"
+        m = ROW_FILE.match(path)
+        if m and m.group(1) not in keep:
+            out.append(f"{path}: {what}, and {m.group(1)} is not in this increment's blind scope")
+        elif path.startswith("tests/acceptance/regression/"):
+            out.append(f"{path}: {what}; in an increment the key-flow tests may only gain new flows")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--code", default=".")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--range")
     g.add_argument("--commit")
+    ap.add_argument("--scope")
     x = ap.parse_args()
     if x.commit:
         a, b = f"{x.commit}^", x.commit
@@ -87,8 +115,18 @@ def main() -> int:
     found = problems(x.code, a, b)
     for p in found:
         print("LOOSENED " + p)
-    print("test guard: " + ("FAIL" if found else "pass"))
-    return 1 if found else 0
+    outside = []
+    if x.scope:
+        import json
+        try:
+            rows = json.loads(open(x.scope).read()).get("rows") or []
+        except (OSError, ValueError):
+            rows = []
+        outside = scope_problems(x.code, a, b, rows)
+        for p in outside:
+            print("OUT OF SCOPE " + p)
+    print("test guard: " + ("FAIL" if found or outside else "pass"))
+    return 1 if found or outside else 0
 
 
 if __name__ == "__main__":

@@ -62,6 +62,8 @@ from datetime import datetime
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL / "scripts"))
+import increment  # noqa: E402 - a second increment on a finished build (one definition with process_check.py)
 RUN_SESSION = SKILL / "scripts" / "run_session.py"
 GATE = SKILL / "scripts" / "standards_gate.py"
 SPRINT = "BUILD"
@@ -141,13 +143,35 @@ def fetch_rows(code: Path, keys: list) -> list:
     return got.get("rows") or []
 
 
+class PlanRefused(Exception):
+    """`plan` will not write a state: the message says why and what to run instead."""
+
+
 def plan(code: Path, rows: list = None) -> dict:
     """The state of a new build: every story of the waves with its needs, area and board status. A story the board
     already holds as done is merged from the start (an earlier build made it). A build already in progress keeps its
     state: the skill runs `plan` again on every resume, and a fresh state from the board saved at the build's start
-    would put merged stories back in the queue (CRM rerun 6, 14 Dec)."""
+    would put merged stories back in the queue (CRM rerun 6, 14 Dec).
+
+    An increment (Bharath 15 Dec: a second increment on a code folder whose build finished; `process_check.py start
+    BUILD` archived the finished build first, scripts/increment.py): every story the archive had keeps its status
+    exactly as it was there (merged stays merged with its times, parked stays parked: the board's "parked" never puts
+    an old story back in the queue); the board decides only for the stories the archive never had (done: merged,
+    ready: waiting, else parked). New stories in the waves while a build is still going are said and wait for it to end;
+    new stories on a finished build that was never archived are refused (PlanRefused)."""
     if rows is None and (code / STATE).is_file():
         st = load(code)
+        new = increment.new_ids(code, st)
+        if new and not increment.unfinished(code, st):
+            raise PlanRefused(
+                f"The build is finished and the waves add {len(new)} stories it never had ({', '.join(new)}): they "
+                "are not added to a finished build. Run `process_check.py start BUILD` first: it archives the "
+                "finished build as BUILD-<n>, and plan then builds only the new stories.")
+        if new:
+            line = (f"{len(new)} stories not in this build; they are built after it ends: {', '.join(new)} "
+                    "(the planner added them to the waves while this build was going)")
+            journal(code, line)
+            note(code, line)
         journal(code, "plan: the build in progress is kept (resume)")
         return st
     waves = json.loads(waves_file(code).read_text())
@@ -161,20 +185,40 @@ def plan(code: Path, rows: list = None) -> dict:
         board.parent.mkdir(parents=True, exist_ok=True)
         board.write_text(json.dumps({"sprint": SPRINT, "rows": rows}, indent=1) + "\n")
     by_key = {r.get("key"): r for r in rows}
+    mark = increment.increment(code)
+    before = (increment.archived_state(code).get("stories") or {}) if mark else {}
     stories = {}
     for s in waves["stories"]:
+        shape = {"wave": s.get("wave"), "area": s.get("area") or "", "needs": s.get("needs") or [],
+                 "outside": bool(s.get("outside")), "wires": list(s.get("wires") or [])}
+        if s["id"] in before:
+            # verbatim from the archive: its status, why, times, tries and files; only the plan's shape is today's
+            stories[s["id"]] = {**before[s["id"]], **shape, "helper": None, "from": mark.get("archive")}
+            continue
         r = by_key.get(s["id"]) or {}
         done = r.get("status") == "done"
-        stories[s["id"]] = {"wave": s.get("wave"), "area": s.get("area") or "", "needs": s.get("needs") or [],
-                            "outside": bool(s.get("outside")), "wires": list(s.get("wires") or []),
-                            "status": MERGED if done else WAITING if (r.get("ready", True)) else PARKED,
-                            "why": "" if done or r.get("ready", True) else "not ready on the board",
+        if mark:
+            # a story the archive never had: the board alone decides, and a row parked there stays parked
+            ok = r.get("ready", True) and r.get("status") != "parked"
+            status = MERGED if done else WAITING if ok else PARKED
+            why = "" if done or ok else ("parked on the board" if r.get("status") == "parked"
+                                         else "not ready on the board")
+        else:
+            status = MERGED if done else WAITING if (r.get("ready", True)) else PARKED
+            why = "" if done or r.get("ready", True) else "not ready on the board"
+        stories[s["id"]] = {**shape, "status": status, "why": why,
                             "tries": 0, "helper": None, "since_head": None, "files": []}
     st = {"started": now(), "order": ids, "stories": stories, "helpers": {}, "merges": [], "longest_chain":
           waves.get("longest_chain") or [], "services": waves.get("services") or []}
+    if mark:
+        st["increment"] = {k: mark.get(k) for k in ("archive", "n", "at", "new")}
     save(code, st)
     journal(code, f"plan: {len(ids)} stories in {len(waves.get('waves') or [])} waves; "
-                  f"{sum(1 for s in stories.values() if s['status'] == MERGED)} already done")
+                  f"{sum(1 for s in stories.values() if s['status'] == MERGED)} already done"
+                  + (f"; an increment after {mark.get('archive')}: "
+                     f"{sum(1 for k in stories if k not in before)} new, "
+                     f"{sum(1 for k, s in stories.items() if k in before)} kept as they were there"
+                     if mark else ""))
     return st
 
 
@@ -323,8 +367,7 @@ def start_helper(code: Path, st: dict, helper: str, key: str, n: int) -> subproc
 def wiring(code: Path, st: dict, key: str, wt: Path) -> None:
     """The enablers this story connects for real, for the helper (`.elixa/build/wires.json` in its copy), and the
     key schedule: an empty key is said, never a stop (the story is built against the stand-in, not proven)."""
-    sys.path.insert(0, str(SKILL / "scripts"))
-    from service_check import key_set
+    from service_check import env_file_of, key_set
     f = wt / ".elixa" / "build" / "wires.json"
     names = st["stories"][key].get("wires") or []
     if not names:
@@ -333,13 +376,15 @@ def wiring(code: Path, st: dict, key: str, wt: Path) -> None:
     planned = {v.get("name"): v for v in st.get("services") or []}
     own = {v.get("name"): v for v in profile(code).get("services") or [] if isinstance(v, dict)}
     out = []
+    env_file = env_file_of(profile(code))
     for n in names:
         keys = (own.get(n) or {}).get("keyEnv") or (planned.get(n) or {}).get("keys") or []
-        empty = [k for k in keys if not key_set(code, k)]
+        standin = (own.get(n) or {}).get("standinValues")
+        empty = [k for k in keys if not key_set(code, k, env_file, standin)]
         out.append({"name": n, "keys": keys, "empty": empty})
         if empty:
             line = (f"{key} wires {n} now, and {', '.join(empty)} is empty: built against the stand-in, recorded "
-                    "not proven until a person puts the key in .env")
+                    f"not proven until a person puts the key in {env_file or 'the test stack env file'}")
             journal(code, line)
             note(code, line)
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -789,7 +834,12 @@ def main(argv: list) -> int:
         return 2
     cmd = argv[0]
     if cmd == "plan":
-        st = plan(code)
+        try:
+            st = plan(code)
+        except PlanRefused as e:
+            print(str(e))
+            journal(code, f"plan refused: {e}")
+            return 2
         print(f"plan: {len(st['order'])} stories; {summary(st)}")
         return 0
     if cmd == "status":

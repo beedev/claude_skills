@@ -163,9 +163,19 @@ def test_log(code: Path, line: str) -> None:
         fh.write(f"- {datetime.now():%Y-%m-%d %H:%M} {line}\n")
 
 
-def loosened(code: Path, commit: str) -> list:
-    p = subprocess.run([sys.executable, str(GUARD), "--code", str(code), "--commit", commit], capture_output=True, text=True)
-    return [l[9:] for l in p.stdout.splitlines() if l.startswith("LOOSENED ")]
+def scope_file(code: Path, sprint: str):
+    """An increment's blind scope (.elixa/sprints/<S>/blind-scope.json, written by process_check.py start), or None."""
+    f = code / ".elixa" / "sprints" / sprint / "blind-scope.json"
+    return f if f.is_file() else None
+
+
+def loosened(code: Path, commit: str, scope: Path = None) -> list:
+    """What a tester commit did that it may not: weakened the tests (LOOSENED) or, in an increment, touched a test
+    outside its blind scope (OUT OF SCOPE)."""
+    p = subprocess.run([sys.executable, str(GUARD), "--code", str(code), "--commit", commit]
+                       + (["--scope", str(scope)] if scope else []), capture_output=True, text=True)
+    return [l.split(" ", 1)[1] if l.startswith("LOOSENED ") else "out of scope: " + l[len("OUT OF SCOPE "):]
+            for l in p.stdout.splitlines() if l.startswith(("LOOSENED ", "OUT OF SCOPE "))]
 
 
 def account(code: Path, sprint: str, key: str, commits: list) -> None:
@@ -191,9 +201,11 @@ def revert(code: Path, sprint: str, commit: str) -> bool:
 
 
 def guard_session(code: Path, sprint: str, mode: str, made: list) -> None:
-    """Revert any commit of this tester session that weakened the tests; log every commit's outcome."""
+    """Revert any commit of this tester session that weakened the tests, or in an increment touched a test outside
+    its blind scope; log every commit's outcome."""
+    scope = scope_file(code, sprint)
     for c in reversed(made):                         # newest first, so each revert applies cleanly
-        why = loosened(code, c)
+        why = loosened(code, c, scope)
         subject = _git(code, "log", "-1", "--format=%s", c)
         if why:
             ok = revert(code, sprint, c)
@@ -574,6 +586,11 @@ def main(argv: list) -> int:
         deny = []
         for d in profile.get("sourceDirs") or []:
             deny += [f"Read(./{d}/**)", f"Grep(./{d}/**)", f"Glob(./{d}/**)"]
+        # an increment: the earlier rows' tests and the existing key flows are not the tester's to change (the blind
+        # scope, scripts/increment.py); anchored by absolute path like protected_denies, so a `cd` cannot move them
+        import increment
+        root = str(code.resolve()).rstrip("/")
+        deny += [f"Edit(/{root}/{f})" for f in increment.out_of_scope_files(code)]
         settings["permissions"] = {"deny": deny}
     elif mode == "lead":
         # the lead judges and writes its decision; it changes no code and no test
@@ -621,7 +638,9 @@ def main(argv: list) -> int:
     if tester:
         made = record_blind(code, sprint, head_before, started_at, log, reviewed=to_review if mode == "review" else None)
         print(f"{mode} {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
-        if mode != "blind":                 # the first writing adds tests; every later change is guarded
+        if mode != "blind" or scope_file(code, sprint):
+            # the first writing adds tests; every later change is guarded, and in an increment the first writing too
+            # (it may not touch the earlier rows' tests)
             guard_session(code, sprint, mode, made)
         if mode == "adopt":
             adopt_verdicts(code, sprint, unrecorded)

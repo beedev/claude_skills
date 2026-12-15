@@ -14,6 +14,10 @@ Run from the code folder. The commands are the project's own, in `.elixa/builder
   regression    the project's critical flows plus the earlier rows blast_radius reaches (from regression.txt)
   unit          the developers' own tests
 and, with "screens" in builder.json, the prototype comparison (screen_check.py). Optional "refreshData" runs first.
+With an enabler in builder.json "services", `services` runs right after start: service_check.py real, each enabler's
+real call where the test stack has a real key; it fails the round only on "real call failed".
+Tests tagged @needs-real-ai run only when every AI enabler has a real key (service_check.real_ai_ready); in an
+increment the rows an earlier build left parked are not run (scripts/increment.py parked_before).
 Retired tests (Elixa design 2026-12-06 section 9.6): an approved change story retires the acceptance tests of the
 criteria it supersedes; Elixa writes that list (codeloom_board_get `retired_tests`, kept in the sprint's board.json by
 process_check.py start). They are skipped, never edited: every command gets RETIRED_GREP (a regular expression that
@@ -52,7 +56,9 @@ HERE = Path(__file__).resolve().parent
 MAX_ROUNDS = 3
 NOT_MERGED = 6        # exit code: a whole build still has stories to merge; no round is run or counted
 UNREVIEWED = 7        # exit code: a row questions a test the blind tester has not reviewed; no round is run
-ORDER = ["start", "architecture", "acceptance", "regression", "screens", "accessibility", "unit"]
+# services: right after start, each enabler's real call where its key is set (service_check.py real); it fails the
+# round only on "real call failed" (no key is "not proven", never a failure)
+ORDER = ["start", "services", "architecture", "acceptance", "regression", "screens", "accessibility", "unit"]
 
 
 def run(kind: str, cmd: str, sdir: Path, n: int, env: dict, timeout: int) -> dict:
@@ -85,11 +91,15 @@ NOTHING = r"\b\B"     # a pattern that matches no title: an empty --grep-invert 
 # (demo mode, an AI stand-in) cannot give: the blind tester tags its title, and it is not run, never a pass or a
 # failure (Bharath 2026-12-14; CRM rerun 6: 7 of 36 failures were this kind)
 NEEDS = r"@needs-(production|real-ai)\b"
+NEEDS_PRODUCTION = r"@needs-production\b"
+NEEDS_REAL_AI = r"@needs-real-ai\b"
 NEEDS_TAG = re.compile(r"""['"`]([^'"`]*@needs-(production|real-ai)\b[^'"`]*)['"`]""")
 
 
-def needs(code: Path) -> list:
-    """The tagged tests in tests/acceptance: [{"test": file::title, "needs": "production" | "real-ai"}]."""
+def needs(code: Path, real_ai: bool = False) -> list:
+    """The tagged tests in tests/acceptance that are not run: [{"test": file::title, "needs": "production" |
+    "real-ai"}]. With real_ai (every AI enabler has a real key for the test stack) the @needs-real-ai ones run and are
+    left out of the list."""
     out = []
     root = code / "tests" / "acceptance"
     for f in sorted(root.rglob("*")) if root.is_dir() else []:
@@ -100,6 +110,8 @@ def needs(code: Path) -> list:
         except OSError:
             continue
         for m in NEEDS_TAG.finditer(text):
+            if real_ai and m.group(2) == "real-ai":
+                continue
             out.append({"test": f"{f.relative_to(code)}::{m.group(1).strip()}", "needs": m.group(2)})
     return out
 
@@ -114,20 +126,24 @@ def needs_line(items: list) -> str:
         f"{n} need {'production mode' if k == 'production' else 'a real AI'}" for k, n in sorted(by.items()))
 
 
-def retired_grep(items: list) -> str:
-    """One pattern matching each retired test's title: the row key, then its criterion id (AC-2 never matches AC-21)."""
+def retired_grep(items: list, real_ai: bool = False, parked: list = ()) -> str:
+    """One pattern matching each retired test's title: the row key, then its criterion id (AC-2 never matches AC-21);
+    every test of a row an earlier build left parked (`parked`, its key alone: in an increment its tests are known to
+    fail and are not run); the tests tagged @needs-production always, and @needs-real-ai unless real_ai (every AI
+    enabler has a real key for the test stack: then they run, Bharath 15 Dec 2026)."""
     # keys and criterion ids are letters, digits and one hyphen (checked in `retired`): no escaping, so the same
     # pattern reads alike in Python, JavaScript (Playwright) and grep -E
     pats = [rf"\b{t['story']}\b.*\b{t['criterion']}\b" for t in items]
-    return "|".join(pats + [NEEDS])          # tests tagged @needs-production / @needs-real-ai are not run either
+    pats += [rf"\b{k}\b" for k in parked if re.fullmatch(r"[A-Z]{2,3}-\d{1,4}", str(k))]
+    return "|".join(pats + [NEEDS_PRODUCTION] + ([] if real_ai else [NEEDS_REAL_AI]))
 
 
-def retired_env(sdir: Path) -> tuple:
+def retired_env(sdir: Path, real_ai: bool = False, parked: list = ()) -> tuple:
     """(env additions, items): RETIRED_GREP and RETIRED_TESTS for the project's commands; writes retired.json."""
     items = retired(sdir)
     f = sdir / "retired.json"
     f.write_text(json.dumps(items, indent=2) + "\n")
-    return {"RETIRED_GREP": retired_grep(items), "RETIRED_TESTS": str(f)}, items
+    return {"RETIRED_GREP": retired_grep(items, real_ai, parked), "RETIRED_TESTS": str(f)}, items
 
 
 def retired_line(items: list) -> str:
@@ -255,7 +271,11 @@ def main(argv: list) -> int:
     if stop_asked(code, f"sprint test, round {n}"):
         print(f"Round {n} not run: a person asked this run to stop in Elixa. Finish as stopped.")
         return 4
-    extra, gone = retired_env(sdir)
+    import increment
+    import service_check
+    real_ai = service_check.real_ai_ready(code, profile)
+    parked = increment.parked_before(code)          # an increment: rows an earlier build left parked, not run
+    extra, gone = retired_env(sdir, real_ai, sorted(parked))
     env = {**os.environ, "SPRINT": sprint, "SPRINT_DIR": str(sdir), **extra}
     rerun = set(prev.get("failures_worst_first") or []) if scope == "failed-only" else None
     # a failed-only round reruns each kind's own failures (keep_kind_list); a kind without its list runs whole
@@ -277,6 +297,12 @@ def main(argv: list) -> int:
             if profile.get("screens") and profile.get("accessibility") is not False:
                 results.append(run("accessibility", f"{sys.executable} {HERE / 'a11y_check.py'} {sprint} {n}", sdir, n,
                                    env, timeout))
+            continue
+        if kind == "services":
+            # the outside services' real calls, where a key is set; only when the project has an enabler
+            if service_check.enablers(profile):
+                results.append(run("services", f"{sys.executable} {HERE / 'service_check.py'} real", sdir, n, env,
+                                   timeout))
             continue
         if kind == "screens":
             if profile.get("screens"):
@@ -303,7 +329,8 @@ def main(argv: list) -> int:
            "scope": scope, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
            # skipped on purpose, reported apart: never a pass and never a failure (design 9.6)
            "retired": gone, "retired_note": retired_line(gone),
-           "needs": needs(code), "needs_note": needs_line(needs(code)),
+           "needs": needs(code, real_ai), "needs_note": needs_line(needs(code, real_ai)), "real_ai": real_ai,
+           "parked_before": sorted(parked), "parked_note": increment.parked_line(parked),
            "failures_worst_first": [r["kind"] for r in sorted(fails, key=lambda r: ORDER.index(r["kind"])
                                                              if r["kind"] in ORDER else 99)]}
     (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
@@ -314,6 +341,8 @@ def main(argv: list) -> int:
         print(f"\n{retired_line(gone)}: " + ", ".join(f"{t['story']} {t['criterion']}" for t in gone))
     if out["needs"]:
         print(f"\n{out['needs_note']}: " + "; ".join(t["test"] for t in out["needs"]))
+    if parked:
+        print(f"\n{out['parked_note']}: " + ", ".join(sorted(parked)))
     verdict = ("PASS" if not fails else "FAIL: " + ", ".join(out["failures_worst_first"]))
     print(f"\nround {n} of at most {limit} ({scope}): {verdict}")
     if not fails and scope == "failed-only":

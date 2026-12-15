@@ -21,8 +21,16 @@ Reads `.elixa/builder.json`:
   (the foundation writes the entry with its seam; the story that wires the enabler fills in the two checks),
   "sprintTest".start (how the stack starts) and "stackSmoke".
 The keys are blanked by the process environment only: the start command must let the environment win over the env
-files (docker compose substitution does); `.env` is never read for its values here beyond "is it set", never
+files (docker compose substitution does); an env file is never read for its values here beyond "is it set", never
 written, never printed.
+
+Whether a key is set (Bharath approved 15 Dec 2026): the process environment, else ONLY the test stack's own env
+file: builder.json sprintTest.envFile (sprint zero writes it), else the file `--env-file X` in sprintTest.start. A key
+in `.env` or `.env.local` alone is not one the test stack has, so it never counts (rerun 7: a key a person put in
+`.env` made the real-AI tests look runnable while the stack ran without it). A value the service entry names in
+`standinValues` (default ["standin-key"], what a project's make-env writes) counts as unset: a stand-in is not a key.
+`real_ai_ready` says whether the tests tagged @needs-real-ai can run: every AI enabler (the entries with "realAi":
+true, else every enabler) has a real key.
 
 Writes `.elixa/build/services.json`: one entry per service {name, kind, status, why, at}. Status of an enabler:
 "seam" (no real wiring yet), "wired-not-proven-no-key", "proven", "real call failed"; and the last degraded result.
@@ -33,13 +41,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 OUT = Path(".elixa/build/services.json")
-ENV_FILES = (".env", ".env.test", ".env.local")
+STANDIN = ("standin-key",)        # what a project's make-env writes for a key nobody has given yet
 
 
 def now() -> str:
@@ -54,19 +63,53 @@ def enablers(prof: dict) -> list:
     return [s for s in prof.get("services") or [] if isinstance(s, dict) and s.get("kind") == "enabler"]
 
 
-def key_set(code: Path, name: str) -> bool:
-    """Whether a key has a value: the process environment or one of the env files. The value is never returned."""
-    if os.environ.get(name):
-        return True
-    for f in ENV_FILES:
+def env_file_of(prof: dict):
+    """The test stack's env file: builder.json sprintTest.envFile, else the `--env-file X` of sprintTest.start, else
+    None (then only the process environment counts)."""
+    st = prof.get("sprintTest") or {}
+    if st.get("envFile"):
+        return str(st["envFile"])
+    m = re.search(r"--env-file[= ]\s*(['\"]?)([^\s'\"]+)\1", str(st.get("start") or ""))
+    return m.group(2) if m else None
+
+
+def _real(value, standin) -> bool:
+    v = (value or "").strip().strip('"').strip("'")
+    return bool(v) and v not in set(standin or STANDIN)
+
+
+def key_set(code: Path, name: str, env_file=None, standin=None) -> bool:
+    """Whether a key has a real value for the test stack: the process environment, else the test stack's env file
+    (`env_file`, relative to the code folder; None: read builder.json for it). A stand-in value (`standin`, the service
+    entry's standinValues, default ["standin-key"]) is unset. The value is never returned."""
+    if name in os.environ:
+        return _real(os.environ.get(name), standin)
+    if env_file is None:
         try:
-            for line in (code / f).read_text().splitlines():
-                k, _, v = line.partition("=")
-                if k.strip() == name and v.strip().strip('"').strip("'"):
-                    return True
-        except OSError:
-            continue
+            env_file = env_file_of(profile(code))
+        except (OSError, ValueError):
+            env_file = None
+    if not env_file:
+        return False
+    try:
+        lines = (code / env_file).read_text().splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        k, _, v = line.partition("=")
+        if k.strip().removeprefix("export ").strip() == name:
+            return _real(v, standin)
     return False
+
+
+def real_ai_ready(code: Path, prof: dict) -> bool:
+    """True when the tests tagged @needs-real-ai can run: the AI enablers (entries with "realAi": true, else every
+    enabler) exist and each of their keys has a real value for the test stack."""
+    ens = enablers(prof)
+    ai = [s for s in ens if s.get("realAi")] or ens
+    env_file = env_file_of(prof)
+    return bool(ai) and all(key_set(code, k, env_file, s.get("standinValues"))
+                            for s in ai for k in (s.get("keyEnv") or []))
 
 
 def sh(cmd: str, code: Path, env: dict, timeout: int) -> tuple:
@@ -120,15 +163,18 @@ def degraded(code: Path, prof: dict) -> dict:
 
 def real(code: Path, prof: dict, before: dict) -> list:
     rows = []
+    env_file = env_file_of(prof)
     for s in enablers(prof):
         keys = s.get("keyEnv") or []
         row = {"name": s["name"], "kind": "enabler", "at": now()}
+        unset = [k for k in keys if not key_set(code, k, env_file, s.get("standinValues"))]
         if not s.get("realCheck"):
             row.update(status=before.get(s["name"], {}).get("status") or "seam",
                        why="no realCheck yet: the story that uses it first wires it")
-        elif keys and not all(key_set(code, k) for k in keys):
+        elif unset:
             row.update(status="wired-not-proven-no-key",
-                       why="not proven: no key (" + ", ".join(k for k in keys if not key_set(code, k)) + " empty)")
+                       why=f"not proven: no key ({', '.join(unset)} empty or a stand-in in "
+                           f"{env_file or 'the process environment'})")
         else:
             rc, tail = sh(s["realCheck"], code, dict(os.environ), 300)
             row.update(status="proven" if rc == 0 else "real call failed", why="" if rc == 0 else tail)

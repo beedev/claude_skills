@@ -46,6 +46,8 @@ sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
 import detach  # noqa: E402
 import sprint_test  # noqa: E402 - the retired tests, one rule for both scripts
+import increment  # noqa: E402 - an increment's rows left parked by an earlier build
+import service_check  # noqa: E402 - whether the real-AI tests can run
 from sprint_keys import PROJECT_KEY, is_key, latest as latest_sprint, order  # noqa: E402 - one definition
 
 # one count: "36 failed", "156 passed (5.5m)", "3 flaky", "1 did not run", "2 errors", pytest's "1 xfailed"
@@ -155,7 +157,12 @@ def main(argv: list) -> int:
     # the newest board.json Elixa wrote (process_check.py), and the same RETIRED_GREP / RETIRED_TESTS as a sprint round
     gone = retired_newest(code)
     (sdir / "retired.json").write_text(json.dumps(gone, indent=2) + "\n")
-    env["RETIRED_GREP"], env["RETIRED_TESTS"] = sprint_test.retired_grep(gone), str(sdir / "retired.json")
+    # the tests tagged @needs-real-ai run when every AI enabler has a real key for the test stack; an increment's
+    # rows that an earlier build left parked are not run (one rule with the sprint test: sprint_test.retired_grep)
+    real_ai = service_check.real_ai_ready(code, profile)
+    parked = increment.parked_before(code)
+    env["RETIRED_GREP"] = sprint_test.retired_grep(gone, real_ai, sorted(parked))
+    env["RETIRED_TESTS"] = str(sdir / "retired.json")
     results, blocker = [], False
     if profile.get("refreshData"):
         results.append(run("refresh", profile["refreshData"], sdir, n, env, timeout))
@@ -191,11 +198,14 @@ def main(argv: list) -> int:
                    + f" in {len(tested)} suites" + (f"; not passing: {', '.join(bad)}" if bad else ""))
     if gone:
         summary += f"; {sprint_test.retired_line(gone)}"
-    tagged = sprint_test.needs(code)
+    tagged = sprint_test.needs(code, real_ai)
     if tagged:
         summary += f"; {len(tagged)} {sprint_test.needs_line(tagged)}"
+    if parked:
+        summary += f"; {increment.parked_line(parked)}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,
-            "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged}
+            "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged,
+            "real_ai": real_ai, "parked_before": sorted(parked)}
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))
     print(f"full-run-{n} ({sprint}): {summary}. Written to {path}")

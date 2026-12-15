@@ -68,7 +68,7 @@ make, so it is fixed in the skills repository for everyone.
 3. Create the code folder (`git init -b main`, README naming the planning folder and commit, `.gitignore`), copy
    `SKILL_DIR/scripts/doc_check.py` to `scripts/`, and write `.elixa/builder.json`:
    `{elixaProjectId, planningRoot, codeRoot, stack, environment: "persistent", frontend: true|false, sourceDirs: [..],
-   rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit, lastFailedFile}, criticalFlows: [..],
+   rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit, lastFailedFile, envFile}, criticalFlows: [..],
    screens: [{name, check: "layout"|"pixels"|"tokens", prototypeScreen, prototypeRole, prototypeRoute, app, storageState,
    viewport}], screensNotBuilt?: [{screen, why}], signIn?: [{state, url, steps}], designTokens?, tokenRoles?,
    refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}, accessibility?}`; commands and
@@ -125,6 +125,15 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    the planner's `elixa_compat.py`; on a misfit say its words and stop): it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
    if Elixa cannot be read the check fails). Fix what you can (configuration, the running memory), ask for the rest.
+   **A second increment** (the planner added stories to a build that has finished; Bharath 15 Dec 2026): before it
+   reads the board, the start check archives the finished build (`scripts/increment.py`): when every story of
+   `.elixa/build/state.json` is merged or parked, the build's end check passed and no conductor runs, and
+   `build-waves.json` holds stories the state never had, it moves `.elixa/sprints/BUILD` to `.elixa/sprints/BUILD-<n>`
+   (committed on its own) and the conductor's files to `.elixa/build/BUILD-<n>/`, and starts a fresh lead journal
+   whose first line points at the archive. The earlier stories' tests and `services.json` stay. It refuses, moving
+   nothing, while a new story's board row has no slice (its approval could never be recorded): give it one and start
+   again. Stories the planner adds while a build is still going are not taken in: they are built after it ends (the
+   journal and Elixa say so). Never move these folders yourself.
    **Every row is built from a written design** (5c item 18): the planner's story design
    (`<planning>/docs/deliverables/feature-designs/index.json` "stories"; board refs `design`), and for a complex
    feature (an outside dependency, AI, money, background work, security) also its feature design (refs `docs`).
@@ -146,7 +155,10 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    A pack dependency that does not work with the chosen versions is a parked question, never swapped for another.
    Env files with secrets (`.env.approved`, `.env.test`) are never committed: write `scripts/make-env` that creates
    them from `.env.example` with random values when missing, list them in `.gitignore`, and have `deploy` and
-   `sprintTest.start` run it first. Sprint zero cannot end until `python3 SKILL_DIR/scripts/standards_gate.py
+   `sprintTest.start` run it first. Set builder.json `sprintTest.envFile` to the test stack's env file
+   (`.env.test`): it is the only file read to tell whether an outside service's key is set (`.env` is the person's,
+   not the test stack's). A key `make-env` fills with a stand-in value writes `standin-key`, or the service entry
+   names its own in `"standinValues"`: such a value counts as no key. Sprint zero cannot end until `python3 SKILL_DIR/scripts/standards_gate.py
    --code . --planning <planning folder> --committed` passes on the whole code as committed (an empty folder or an
    uncommitted file passes on disk and fails in every helper's copy: CRM rerun 6) (`process_check end` runs it too, every sprint).
    Then judge each rule the gate lists for a person (REVIEW) against the foundation once: built to it, or why it
@@ -230,7 +242,10 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    much as the backend (the CRM App reported backend coverage only for 17 sprints, 2026-12-04); prove it once with
    `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
 2. **Blind tests, every story in one pass, while nothing is built yet.** `python3 SKILL_DIR/scripts/run_session.py
-   blind BUILD`. It writes `expected.json` and `tests/acceptance/BUILD/` from the requirements without seeing the code. Its "unspecified" criteria go to the
+   blind BUILD`. It writes `expected.json` and `tests/acceptance/BUILD/` from the requirements without seeing the code.
+   In an increment the start check wrote `.elixa/sprints/BUILD/blind-scope.json` (the new stories, and any story with
+   no tests file): the tester writes tests only for those; the earlier rows' tests and the existing key flows are
+   denied to it and kept as they are (the test guard reverts a commit that changes one). Its "unspecified" criteria go to the
    person in one ask notification. Testing follows the change (Elixa docs/elixa/LEAN-BUILD-DESIGN-2026-12-08.md section 2.4): each
    row runs its unit tests (build-row.md step 4), and the sprint test runs this sprint's blind tests, every unit test
    (seconds; they hold the contracts older stories rely on, which the story designs name under "Touches existing
@@ -256,7 +271,10 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    one at a time; a merge that changes a contract file, the blind tester's files, or a file a story merged meanwhile
    also changed is judged by a fresh lead session (`run_session.py lead`, prompts/lead-merge.md), which reads the
    lead journal `.elixa/build/lead-journal.md`; the outside stories go last. The journal and
-   `.elixa/build/state.json` are the build's memory: after a stop, `build_run.py start` again resumes. `wait` ends with the conductor's own exit (2: it could not start, read
+   `.elixa/build/state.json` are the build's memory: after a stop, `build_run.py start` again resumes. In an
+   increment `plan` copies every archived story's status as it was (merged stays merged, parked stays parked) and
+   queues only the new ones; on a finished build that was never archived it refuses new stories (exit 2: run the
+   start check first). `wait` ends with the conductor's own exit (2: it could not start, read
    its line). Exit 5 ("FOUNDATION FAILS") means the
    foundation, as committed, breaks a standard: fix it yourself in the code folder's main (you built it), to the rule's
    meaning, never a placeholder that passes the script without meeting the rule (a breach of `arch-N2`: rebuild the
@@ -311,7 +329,16 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    **Tests the test stack cannot give** (a criterion that holds only in production mode, or judges a real AI model's
    answer; the blind tester tags its title `@needs-production` or `@needs-real-ai`) are not run: the tag joins
    `$RETIRED_GREP`, and every round and full run lists them as "not run", never a pass or a failure (Bharath
-   2026-12-14; CRM rerun 6: 7 of 36 failures were this kind).
+   2026-12-14; CRM rerun 6: 7 of 36 failures were this kind). `@needs-production` is never run. `@needs-real-ai`
+   runs once every AI enabler (builder.json `services` entries with `"realAi": true`, else every enabler) has a real
+   key for the test stack (`service_check.py`: the process environment or `sprintTest.envFile`, never `.env`; a
+   stand-in value is no key): in full and confirming rounds, and in a failed-only round when it failed (Bharath 15 Dec
+   2026: with real keys they were still never run). Each round then runs **services** right after start
+   (`service_check.py real`, each enabler's real call where its key is set): it fails the round only on "real call
+   failed"; a missing key is "not proven", never a failure.
+   **An increment's known failures:** a row the archived build left parked (on the board now, and in
+   `.elixa/build/BUILD-<n>/state.json`) is not run either: its key joins `$RETIRED_GREP` and the round says "N parked
+   in BUILD-<n>, not run". A change row of this build that changes such a story brings its tests back.
    **Accessibility** runs in every round after the screens (`a11y_check.py`, on the app side of builder.json
    `screens`): every form control and button has a name, and every `<label for>` points at a control (CRM rerun 6:
    the pack's select took no id, and 10 tests failed late). A failure is fixed in the rows like any other; it is off

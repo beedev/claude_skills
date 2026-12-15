@@ -23,7 +23,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -204,10 +204,17 @@ def effective_refs(r: dict, stories: dict) -> tuple:
 from sprint_keys import BUILD  # noqa: E402 - a whole build in the Cowork shape (build_run.py); one definition
 
 
-def build_keys(planning: Path) -> list:
-    """The stories of a whole build: `docs/deliverables/build-waves.json` in the planning folder (pack_sprints.py)."""
+def build_keys(planning: Path, code: Path = None) -> list:
+    """The stories of a whole build: `docs/deliverables/build-waves.json` in the planning folder (pack_sprints.py).
+    While a build that has a state is not archived (in progress, or finished with nothing new), only the stories it
+    has: a story the planner added meanwhile is built after it ends (scripts/increment.py), and on this build's board
+    it would fail the end check as "still todo"."""
     f = planning / "docs" / "deliverables" / "build-waves.json"
-    return [s["id"] for s in json.loads(f.read_text())["stories"]]
+    ids = [s["id"] for s in json.loads(f.read_text())["stories"]]
+    st = load(code / ".elixa" / "build" / "state.json") if code is not None else None
+    if isinstance(st, dict) and isinstance(st.get("stories"), dict):
+        ids = [i for i in ids if i in st["stories"]]
+    return ids
 
 
 LISTS = ("not_ready", "for_planner", "retired_tests")
@@ -246,7 +253,7 @@ def read_rows(read, keys: list, size: int = 8) -> dict:
     return board
 
 
-def fetch_board(sdir: Path, sprint: str, read, planning: Path = None) -> tuple:
+def fetch_board(sdir: Path, sprint: str, read, planning: Path = None, code: Path = None) -> tuple:
     """(board, error). The script, not the model, saves the sprint's board (5c item 22 follow-up, 2026-11-28): the
     CRM App's SL-03 board.json was retyped by the builder model and lost "changes" and "kind" on 16 of 17 rows, though
     Elixa's answer had them. A check must not rest on a file the model retypes. So codeloom_board_get sprint SPRINT is
@@ -254,7 +261,7 @@ def fetch_board(sdir: Path, sprint: str, read, planning: Path = None) -> tuple:
     cannot answer, nothing is written, any old board.json is not used, and the error is returned."""
     try:
         if sprint == BUILD:
-            board = read_rows(read, build_keys(planning or Path(".")))
+            board = read_rows(read, build_keys(planning or Path("."), code))
             if isinstance(board, dict):
                 board = {**board, "sprint": BUILD}
         else:
@@ -390,6 +397,20 @@ def person_changes(code: Path) -> list:
     return [c for c in (out or {}).get("changes") or [] if isinstance(c, dict) and c.get("commit")]
 
 
+ARCHIVE_PATH = re.compile(r"^\.elixa/sprints/BUILD-\d+/")
+
+
+def archive_rename(code: Path, commit: str) -> bool:
+    """True when the commit only moved the finished build's records to its archive (scripts/increment.py: every
+    guarded path renamed unchanged from .elixa/sprints/BUILD/ to .elixa/sprints/BUILD-<n>/). Read from git itself,
+    never from a record a session could write: such a commit changes no test."""
+    out = subprocess.run(["git", "show", "-M100%", "--name-status", "--format=", commit, "--", *GUARDED],
+                         capture_output=True, text=True, cwd=code).stdout.splitlines()
+    lines = [l.split("\t") for l in out if l.strip()]
+    return bool(lines) and all(len(x) == 3 and x[0] == "R100" and x[1].startswith(".elixa/sprints/BUILD/")
+                               and ARCHIVE_PATH.match(x[2]) for x in lines)
+
+
 def test_change_problems(code: Path) -> list:
     """Item 9 and 5c item 19 (2026-11-28): only the blind tester or a person changes the acceptance tests, and that
     must be provable. A commit that changed tests/acceptance (or an expected.json) passes when the blind tester's
@@ -398,7 +419,8 @@ def test_change_problems(code: Path) -> list:
     log = subprocess.run(["git", "log", "--format=%H %s", "--", *GUARDED], capture_output=True, text=True,
                          cwd=code).stdout.splitlines()
     blind = blind_commits(code)
-    todo = [ln.split(" ", 1) + [""] for ln in log if ln.strip() and ln.split(" ", 1)[0].lower() not in blind]
+    todo = [ln.split(" ", 1) + [""] for ln in log if ln.strip() and ln.split(" ", 1)[0].lower() not in blind
+            and not archive_rename(code, ln.split(" ", 1)[0])]
     if not todo:
         return []
     try:
@@ -581,6 +603,24 @@ def main(argv: list) -> int:
     if not profile:
         check("init", "builder.json", ["no .elixa/builder.json: run /builder init"])
     planning = Path(profile.get("planningRoot") or ".").expanduser()
+    sys.path.insert(0, str(HERE))
+    from elixa_send import read_tool  # noqa: E402
+    scope = None
+    if phase == "start" and sprint == BUILD and profile:
+        # first of all, before the board is fetched and anything is written: a finished build that the planner added
+        # stories to is archived, and the new build starts beside it (Bharath 15 Dec 2026, scripts/increment.py)
+        import increment  # noqa: E402
+        try:
+            n = increment.archive_if_finished(code, lambda tool, args: read_tool(code, tool, args))
+        except increment.Refused as e:
+            print(f"FAIL  item incr   a new increment on the finished build\n        - {e}")
+            print(f"\nprocess check start {sprint}: refused, nothing was moved or written")
+            return 1
+        if n:
+            mark = increment.increment(code)
+            print(f"increment: the finished build is archived as BUILD-{n} (.elixa/sprints/BUILD-{n}, "
+                  f".elixa/build/BUILD-{n}); this build adds {', '.join(mark.get('new') or [])}")
+        scope = increment.write_scope(code)
     if phase == "start":
         sys.path.insert(0, str(HERE.parent.parent / "planner" / "scripts"))
         import elixa_compat  # noqa: E402 - the skills/Elixa check (Elixa design: checked when they connect)
@@ -603,9 +643,7 @@ def main(argv: list) -> int:
         check("9", "project memory", [] if len(memory_text(profile, code)) > 200 else
               ["the running memory is missing or empty (project facts, platform layer, critical flows: "
                "codeloom_memory_add, read with codeloom_memory_get)"])
-    sys.path.insert(0, str(HERE))
-    from elixa_send import read_tool  # noqa: E402
-    board, fetch_error = fetch_board(sdir, sprint, lambda tool, args: read_tool(code, tool, args), planning)
+    board, fetch_error = fetch_board(sdir, sprint, lambda tool, args: read_tool(code, tool, args), planning, code)
     if fetch_error:
         check("9/14", "board rows", [f"the sprint's board could not be read from Elixa ({fetch_error}); nothing is "
                                      "checked against a board.json written by hand: make Elixa answer, then run the "
@@ -672,7 +710,8 @@ def main(argv: list) -> int:
         check("23", "every row session recorded its outcome",
               [f"{g.stem} ended without its outcome: {g.read_text().strip()}" for g in guards])
     failed = [c for c in checks if not c["ok"]]
-    out = {"phase": phase, "sprint": sprint, "ok": not failed, "checks": checks}
+    out = {"phase": phase, "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": not failed,
+           "checks": checks, **({"blind_scope": scope} if scope is not None else {})}
     sdir.mkdir(parents=True, exist_ok=True)
     (sdir / f"process-{phase}.json").write_text(json.dumps(out, indent=2) + "\n")
     for c in checks:
