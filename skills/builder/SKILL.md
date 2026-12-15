@@ -571,13 +571,34 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
 5b. **The customer's standards, report only:** `python3 SKILL_DIR/scripts/standards_gate.py --code . --planning
    <planning folder> --report --json .elixa/sprints/<SPRINT>/standards-final.json` (no pack: skip and say so). Every
    breach with its rule, file and line; every check ERROR; the rules judged by a person, listed as REVIEW.
-6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then the six
-   sections in this order: Full-test bugs still open, Code compared with the plan, Code against the requirements and
-   gaps, Standards, Vulnerabilities, Code coverage. Each finding: what, where (file and line), why it matters, what fixing it
-   would take. Then how it was done. Commit only the report (and `docs/quality-report.md`).
+5c. **Open defects, one list by type** (Bharath 15 Dec 2026: the people who finish the work by hand need the open
+   defects by kind, not by which check found them). Gather every open problem from steps 2 to 5b, from the board's
+   parked and failed rows (their notes), and from the newest round's screen check (`round-N-screens.log`, every FAIL
+   with its `screens/` image pair). **Judge each failing test before listing it** (read the test, its criterion and
+   the app's answer or screenshot): is the app wrong, or the test? Say which and why, in one line; change nothing.
+   Give each defect exactly one type:
+   - **UI**: a screen that differs from its prototype screen (name both images);
+   - **Requirement**: a criterion the app does not meet, the test being right;
+   - **NFR**: a non-functional requirement not met, a vulnerability, or a standards breach;
+   - **Test**: a test that is wrong, contradicts another criterion's test, or expects an exact answer from a live
+     AI or outside service;
+   - **Data**: the data model, seed data, a migration or a stored value;
+   - **Environment**: keys, outside services, ports, configuration or deployment.
+   **Accepted, not defects** are listed apart: a live AI or outside-service answer that varies while its shape is
+   right (Bharath 15 Dec 2026: "AI result will not be deterministic, that is fine"), and anything the running memory
+   or a person's decision accepts (name it). One defect found by two checks is listed once.
+6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then **Open defects**
+   (step 5c: a count per type, then one numbered table: number, type, what, where (file and line, or screen),
+   evidence (test and log line, image pair, response), app or test at fault and why, what fixing it would take;
+   then the accepted list), then the six sections in this order: Full-test bugs still open, Code compared with the
+   plan, Code against the requirements and gaps, Standards, Vulnerabilities, Code coverage. Each finding: what, where
+   (file and line), why it matters, what fixing it would take. Then how it was done. Commit only the report (and
+   `docs/quality-report.md`).
 7. **Send the record:** `.elixa/sprints/SPRINT/final-N.json` (N counts the project's end reviews): {kind "final",
    sprint, at, ok (every section ok), summary (one sentence), report "docs/final-report.md", sections: {tests,
-   compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence), counts}}, report_md (the
+   compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence), counts}}, defects: {counts:
+   {ui, requirement, nfr, test, data, environment, accepted}, items: [{n, type, what, where, evidence, fault, fix}]},
+   report_md (the
    report's full text)}, then `python3 SKILL_DIR/scripts/elixa_send.py SPRINT final-N`. The Build tab shows it whole,
    with "Make the next increment from these findings".
 8. One **report** notification: the verdict line per section and the report's path, and `RUN finish done
