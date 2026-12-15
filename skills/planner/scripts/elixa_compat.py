@@ -36,6 +36,10 @@ from typing import Dict, Iterable, List, Optional
 HERE = Path(__file__).resolve().parent
 SKILLS = HERE.parent.parent                      # .../skills (planner and builder live side by side)
 NAMES = ("planner", "builder", "resolver", "discovery", "prototype", "standards")
+# Skills a person starts (Elixa never launches them): their requirement files are generated and kept current like the
+# others, and Elixa's tests check it offers their tools, but a misfit never stops a launched run (needs_here leaves
+# them out). The Elixa helper (Elixa docs/elixa/ELIXA-HELPER-CONSOLE-DESIGN-2026-12-15.md) is the first.
+OPTIONAL = ("elixa-helper",)
 CONTRACT = 1                                     # the Elixa contract these skills are written for
 FILE = "elixa-requires.json"
 TOOL = re.compile(r"\bcodeloom_[a-z0-9_]*[a-z0-9]\b")
@@ -66,14 +70,14 @@ def _render(data: Dict) -> str:
 
 
 def generate() -> int:
-    for n in NAMES:
+    for n in NAMES + OPTIONAL:
         (SKILLS / n / FILE).write_text(_render(required(SKILLS / n)))
         print(f"{n}/{FILE}: {len(required(SKILLS / n)['tools'])} tools, contract {CONTRACT}")
     return 0
 
 
 def stale() -> int:
-    bad = [n for n in NAMES if not (SKILLS / n / FILE).is_file()
+    bad = [n for n in NAMES + OPTIONAL if not (SKILLS / n / FILE).is_file()
            or (SKILLS / n / FILE).read_text() != _render(required(SKILLS / n))]
     for n in bad:
         print(f"{n}/{FILE} is out of date: run python3 planner/scripts/elixa_compat.py generate")

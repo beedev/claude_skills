@@ -415,7 +415,9 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
      a note "approved as part of the whole build, full test round N" (a slice record must never look as if a slice
      test ran that did not). Elixa folds each accepted change row into its requirement (its delta) and records it, so
      the board holds one current version. A refusal names the rows still undecided or sent back: those go back to
-     the person; never record a decision to get past it.
+     the person; never record a decision to get past it. A refusal `needs_a_person` (Elixa, 15 Dec 2026) means this
+     session is not one Elixa launched and no person delegated the decision: stop and tell the person to decide in
+     Elixa, start the run from Elixa, or set a delegation on How Elixa runs; never retry under another name.
    - Then start the approved version on this computer: `python3 SKILL_DIR/scripts/deploy_local.py SPRINT` from the
      code folder. It runs builder.json `deploy` (its own compose project and ports, beside the test stack, with data
      no test round resets), waits for it to answer and sends `deploy-N` to Elixa (the Build tab shows "Approved
