@@ -149,3 +149,9 @@ body.show-changes .chg-footer{display:block;margin-top:16px;padding:10px;border-
 .chg-up li{margin:2px 0}.chg-src{display:inline-block;min-width:84px;font-weight:600}
 .chg-id{display:inline-block;min-width:64px;font-family:ui-monospace,monospace;background:#EEF2FF;border-radius:4px;padding:0 4px;margin-right:4px}
 .chg-held .chg-src{color:#8A5A00}.chg-failed .chg-src{color:#B42318}
+
+/* the bar's toggles show when they are on; a footer they reveal is marked for a moment (reveal() in core.js) */
+.proto-bar .btn.ghost[aria-pressed="true"]{background:#fff;color:#141649;border-color:#fff}
+.req-footer.flash,.chg-footer.flash{animation:footer-flash 1.6s ease-out}
+@keyframes footer-flash{0%{background:#FFF3B0;box-shadow:0 0 0 3px #F5C518}100%{background:transparent;box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.req-footer.flash,.chg-footer.flash{animation:none}}

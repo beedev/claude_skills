@@ -95,6 +95,18 @@
   // ---------- small helpers screens use ----------
   P.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   P.req = (ids) => `<span class="req-tag" data-req="${P.esc([].concat(ids).join(' '))}">${P.esc([].concat(ids).join(', '))}</span>`;
+  // The bar's "Requirement ids" and "Changes": the footer they show sits at the end of the screen, often below the
+  // window, so turning one on scrolls to it and marks it for a moment, the button shows it is on, and a screen with
+  // nothing to show says so (Bharath, 16 Dec: "not clickable" - they worked, out of sight).
+  function reveal(act, cls, sel, none) {
+    const on = document.body.classList.toggle(cls);
+    document.querySelectorAll(`[data-act="${act}"]`).forEach((b) => b.setAttribute('aria-pressed', String(on)));
+    if (!on) return;
+    const f = [...document.querySelectorAll(`#main ${sel}, main ${sel}`)].find((x) => x.offsetParent !== null);
+    if (!f) { P.toast(none); return; }
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    f.classList.remove('flash'); void f.offsetWidth; f.classList.add('flash');
+  }
   P.toast = (msg) => {
     const t = document.getElementById('toast'); if (!t) return;
     t.textContent = msg; t.hidden = false; clearTimeout(P._tt); P._tt = setTimeout(() => (t.hidden = true), 2600);
@@ -372,7 +384,7 @@
     if (!el) return;
     ev.preventDefault();
     const act = el.getAttribute('data-act');
-    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => document.body.classList.toggle('show-reqs'), __changes: () => document.body.classList.toggle('show-changes'),
+    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => reveal('__footers', 'show-reqs', '.req-footer', 'No requirement ids on this screen'), __changes: () => reveal('__changes', 'show-changes', '.chg-footer', 'No changes on this screen yet'),
       __device: () => P.setDevice(el.dataset.device), __fold: () => fold(+el.dataset.n), __rail: () => rail(), __proto: () => document.querySelector('.proto-bar').classList.toggle('open') };
     const fn = kit[act] || (current && current.s.actions && current.s.actions[act]);
     if (!fn) { console.warn('dead control: ' + act); el.setAttribute('data-dead', '1'); return; }

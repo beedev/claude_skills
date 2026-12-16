@@ -361,3 +361,53 @@ def test_the_menu_is_plain_unless_the_design_asks_for_the_fold_out_accordion(tmp
     fold = look("\nwindow.FRAME = {fold: true};")
     assert fold["titles"] == 0 and fold["heads"] == 1 and not fold["bar_brand"], fold
     assert fold["clicks"] == [True, False, True], fold          # holds the current page, and still closes
+
+
+def test_the_bar_toggles_take_you_to_what_they_show(tmp_path):
+    """Bharath, 16 Dec, on LMS version 2: "Changes and Requirement ids are not clickable". They worked, out of sight:
+    the footer they show is at the end of a tall screen. On: it scrolls into view and the button shows pressed; off:
+    unpressed and hidden; a screen with nothing to show says so."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    (proto / "screens" / "report.js").write_text("""P.screen({id: 'report', title: 'Weekly report', route: '/report',
+  roles: ['clerk', 'manager'], reqs: ['ORD-03'],
+  render() { return '<h1>Weekly report</h1>' + '<p>row</p>'.repeat(120); }});
+P.screen({id: 'blank', title: 'Blank', route: '/blank', roles: ['clerk', 'manager'], reqs: [],
+  render() { return '<h1>Blank</h1>'; }});
+""")
+    (proto / "changes.js").write_text('window.CHANGES = [{"n": 2, "label": "Version 2", "at": "2026-12-16", "items": '
+                                      '[{"id": "D-2.1", "source": "design", "what": "Axis numbers", "screens": ["report"]}]}];\n')
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+    from playwright.sync_api import sync_playwright
+    sys.path.insert(0, str(S))
+    from common import serve, set_role
+    in_view = """s => { const f = [...document.querySelectorAll(s)].find((x) => x.offsetParent !== null); if (!f) return null;
+                 const r = f.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }"""
+    base, srv = serve(proto)
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            page = b.new_page(viewport={"width": 1360, "height": 700})
+            set_role(page, base, "clerk")
+            page.evaluate("location.hash = '#/report'; P.rerender()")
+            page.wait_for_timeout(150)
+            for name, sel in (("Changes", ".chg-footer"), ("Requirement ids", ".req-footer")):
+                btn = page.get_by_role("button", name=name, exact=True)
+                page.evaluate("window.scrollTo(0, 0)")
+                assert page.evaluate(in_view, sel) is None                      # hidden until asked for
+                btn.click()
+                page.wait_for_timeout(900)                                      # the smooth scroll
+                assert btn.get_attribute("aria-pressed") == "true" and page.evaluate(in_view, sel) is True, name
+                btn.click()
+                assert btn.get_attribute("aria-pressed") == "false" and page.evaluate(in_view, sel) is None, name
+            page.evaluate("location.hash = '#/blank'; P.rerender()")
+            page.wait_for_timeout(150)
+            page.get_by_role("button", name="Changes", exact=True).click()
+            page.wait_for_timeout(200)
+            assert "No changes on this screen yet" in page.inner_text("body")
+            b.close()
+    finally:
+        srv.shutdown()
