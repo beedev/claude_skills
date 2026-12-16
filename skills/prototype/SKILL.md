@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: The prototype stage of an Elixa project, after Inputs and before the planner. Makes a clickable prototype from the requirements in effect (a discovery BRD, stories, a customer Excel or a supplied requirements file) when none exists, or takes the supplied one; checks every prototype against the requirements in both directions; designs it per persona, each in its own form factor (phone, tablet or desktop) with a menu built around what that person does; updates it with no confirmation (adds what the requirements need, removes what none asks for; a supplied one in a copy); checks it by script (a crawl per persona on its device, layout per device, the menu rules, the rules that hold everywhere) and by blind walkers, then hands it to a person for a walkthrough; logs every decision and the time of every step. Use for "/prototype run", "/prototype resume" (go on from a stopped run's files), "/prototype status" or "/prototype stale" in a planning folder.
+description: The prototype stage of an Elixa project, after Inputs and before the planner. Makes a clickable prototype from the requirements in effect (a discovery BRD, stories, a customer Excel or a supplied requirements file) when none exists, or takes the supplied one; checks every prototype against the requirements in both directions; designs it per persona, each in its own form factor (phone, tablet or desktop) with a menu built around what that person does; updates it with no confirmation (adds what the requirements need, removes what none asks for; a supplied one in a copy); checks it by script (a crawl per persona on its device, layout per device, the menu rules, the rules that hold everywhere) and by blind walkers, then hands it to a person for a walkthrough; logs every decision and the time of every step. Use for "/prototype run", "/prototype update" (apply what changed since: the design from Figma, review comments, BRD edits, with a "Changes on this screen" footer), "/prototype resume" (go on from a stopped run's files), "/prototype status" or "/prototype stale" in a planning folder.
 ---
 
 # /prototype: the requirements made clickable, and checked
@@ -38,6 +38,8 @@ and spells out the rule, for the planner and builder to test properly.
 | `scripts/assertions.py`, `merge_tests.py` | the checks of the whole app: LAYOUT (each persona in each of its devices), PHONE (phone personas' screens feel like a phone app), MENU (each persona's menu), NEVER_SHOW; plus any tests in `tests/` |
 | `scripts/coverage.py` | requirement → screen and screen → requirement: COVERAGE.md, coverage.json, coverage.xlsx |
 | `scripts/finish.py` | `time` (a step starts), `log` (the decision log), `manifest` (what it was made from, with each step's minutes), `stale` |
+| `scripts/changes.py` | `detect` (what changed since: requirements by id, review exports, design files), `check` (the change list), `finish` (results, `changes.js` for the footer, the sources kept), `snapshot` |
+| `prompts/update.md` | the fixer of a prototype update: one group's items of the change list |
 
 **Commands.** Run every script as `python3 <full path> ...`, one command per call: no `cd`, no `&&`. An Elixa
 install puts its Python first on the PATH. Playwright with Chromium is needed (the crawl, the tests, the coverage).
@@ -67,7 +69,10 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    `python3 SKILL_DIR/scripts/build.py copy --from <supplied> --out <planning folder>/prototype-updated` and go to
    step 6 with it as PROTO (when Figma is set and newer than the code, first say so in the report: the planner's
    Figma refresh brings it up to date). Not supplied: PROTO = `<planning folder>/prototype-generated`, step 4.
-   **Made before** (`prototype-generated/` has `.prototype/manifest.json`): it is updated, never made again - its
+   **Made before** (`.prototype/manifest.json` exists): **stop and run `/prototype update` instead** (it records
+   what changed and why, for the footer; a run here would take the changes in without a record). The rest of this
+   paragraph is how prototypes were updated before 16 Dec 2026, kept for a run that has no change to record:
+   **made before** (`prototype-generated/` has `.prototype/manifest.json`): it is updated, never made again - its
    screens, flows and logged decisions are the person's reviewed work. Copy it aside first
    (`prototype-generated-<date>/`), then in step 4 only bring `PROTO/DESIGN.md`, `tokens.css`, `app.css` and the
    frame up to date with the inputs that changed (`finish.py stale` names them: a new design system or its page
@@ -147,7 +152,8 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    `build.py bundle --out PROTO`. A Must still FAILING or MISSING after the fix pass, or a DESIGN check still failing (the supplied design's
    page patterns are as binding as its colours): fix it yourself, check once more, and if it still fails the run ends `failed` with what fails (step 10): a prototype that breaks a Must is not
    handed over as done. Other gaps stay in COVERAGE.md and the report, with the reason.
-10. **Finish:** `finish.py manifest --root <root> --proto PROTO --mode made|updated [--supplied <path>]`, then
+10. **Finish:** `changes.py snapshot --root <root>` (what this prototype is made from: the next update compares
+    against it), `finish.py manifest --root <root> --proto PROTO --mode made|updated [--supplied <path>]`, then
     `elixa_run.py finish done "<coverage after line>"` (or `failed "<the Musts that fail>"`). When linked to Elixa,
     one `codeloom_notify` kind report: the screens, each persona with its device and menu, the coverage before and
     after (Musts shown, failing, missing), the crawl per role, the checks, the decisions (added, removed, changed),
@@ -157,6 +163,47 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
 
 **Speed.** Builders run in parallel, walkers in parallel, fixers in parallel; the crawls run one process per role.
 You write the design, the data, the frame and the plan, not the screens. Do not add steps or loops.
+
+## /prototype update
+
+Applies what changed since the prototype was made or last updated, from any of three sources, and writes on each
+screen what changed and why (Elixa docs/elixa/PROTOTYPE-UPDATE-DESIGN-2026-12-16.md). The first prototype is the
+baseline; every later change is an update on top of it, never a new prototype. PROTO is the manifest's `prototype`.
+
+1. **Tell Elixa:** `elixa_run.py start prototype "/prototype update"`; `elixa_run.py check "<step>"` between steps;
+   `finish.py time --step <name>` at each (detect, design, list, update, check-after, finish), `--step end` last.
+2. **Detect:** `python3 SKILL_DIR/scripts/changes.py detect --root <root>`. Exit 1 (nothing waits): finish `done`
+   "nothing to update". Exit 3 (the requirements cannot be compared: their source changed, or most ids are new): end
+   `failed` with what it printed and a `codeloom_notify` kind ask; never build a list of hundreds of items. Exit 0:
+   read `.prototype/changes/pending.json` (`next` is this update's number N).
+3. **Design, by you, before any fixer** (when `design.changed`): when Figma frames changed (`design.frames`), read
+   them and write what they change into `inputs/design-system/DESIGN.md`, each change naming its frame (a
+   customer's standards pack is never edited: where Figma and the pack disagree on a colour, type, spacing or
+   component, the pack wins and the item is held with both sides); run detect again. Then bring `PROTO/DESIGN.md`,
+   `PROTO/tokens.css` and `PROTO/app.css` (and `data.js` when an item needs it) up to the new design yourself: these
+   files are shared by every group, so no fixer touches them. With no earlier copy (`design.first`), compare the
+   design files with `PROTO/DESIGN.md` and `tokens.css` and list only what differs.
+4. **The change list:** write `.prototype/changes/N.json`, `{n: N, at, items: [{id, source: requirement|design|review,
+   ref, what, screens, group (a new screen's group), project (review items), action: apply|hold, why, lead (true for
+   a design item you applied in step 3)}]}`: every pending requirement and review item, and one design item `D-N.<k>`
+   per design change. **Hold** a review item that would change what the product does (a new capability, a rule
+   dropped) and say which BRD change it needs; never apply it. A review item whose screen title matched two screens
+   (`ambiguous`): pick the screen. Questions (`pending.questions`) go in the report, not the list. Then
+   `changes.py check --root <root> --n N` until OK.
+5. **Copy aside** PROTO to `<PROTO>-<date>/` (the comparison), and `build.py refresh-kit --out PROTO` (the footer).
+6. **Update:** `Workflow({scriptPath: "SKILL_DIR/prototype.js", args: {step: "update", root, skillDir: SKILL_DIR,
+   proto: PROTO, n: N, items: [{group, items}]}})`, each group's applied items in the order requirements, design,
+   review (a screen id's group is its file's prefix in `PROTO/screens/`).
+7. **Check, after:** `/prototype run` step 6 with `--label after`, then `finish.py log --root <root> --proto PROTO`.
+   A Must failing or missing after the update: fix it yourself, check once more; still failing ends the run `failed`.
+8. **Finish:** `changes.py finish --root <root> --proto PROTO --n N` (an item no fixer reported is failed, never
+   done), `build.py bundle --out PROTO`, `finish.py manifest --root <root> --proto PROTO --mode updated`, then
+   `elixa_run.py finish done "<counts>"` (or `failed`). When linked to Elixa, one `codeloom_notify` kind report: the
+   counts per source, each held item with the BRD change it needs, the questions, the failures, the screens to look
+   at, and that the footer shows under "Changes" in the prototype bar.
+
+**Resume of an update:** from step 2's `pending.json` and `.prototype/changes/N.json` when they exist; step 6 with
+`done` `update:<group>` for each `.prototype/changes/N/fix-<group>.json`.
 
 ## /prototype resume
 

@@ -77,11 +77,24 @@ def from_planner(p: Path) -> dict:
     return out
 
 
+SOURCES = (("inputs/discovery/brd.json", from_discovery), ("docs/requirements/stories.json", from_stories),
+           ("docs/analysis/requirements-documents.json", from_planner),
+           ("docs/analysis/requirements-excel.json", from_planner),
+           ("inputs/requirements.json", from_supplied))
+
+
+def read(root: Path):
+    """The requirements in effect, without writing them: (the input it came from, the data), or (None, None).
+    The update compares this with the copy the prototype was made from (changes.py)."""
+    for rel, fn in SOURCES:
+        p = root / rel
+        if p.is_file():
+            return rel, fn(p)
+    return None, None
+
+
 def collect(root: Path) -> int:
-    for rel, fn in (("inputs/discovery/brd.json", from_discovery), ("docs/requirements/stories.json", from_stories),
-                    ("docs/analysis/requirements-documents.json", from_planner),
-                    ("docs/analysis/requirements-excel.json", from_planner),
-                    ("inputs/requirements.json", from_supplied)):
+    for rel, fn in SOURCES:
         p = root / rel
         if p.is_file():
             data = fn(p)

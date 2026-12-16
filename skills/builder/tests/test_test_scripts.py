@@ -383,3 +383,15 @@ def test_the_mandated_kits_own_colours_are_allowed_and_an_off_brand_one_still_fa
     ds = {**v, "fonts": set(), "pads": {}}
     probs = screen_check.tokens_problems(page, ds, False)
     assert probs == ["colour not in the palette: #ff00aa (1 elements, e.g. b)"], probs
+
+
+def test_the_prototype_update_record_never_counts_as_words_the_prototype_shows(tmp_path):
+    """Prototype updates (Elixa PROTOTYPE-UPDATE-DESIGN-2026-12-16) add changes.js, the hidden footer's record, also
+    inlined into the bundled prototype.html. Its ids and words are not screen text: they must not widen what the
+    built app may show."""
+    import screen_check
+    (tmp_path / "data.js").write_text("window.SEED = {org: 'SCERT'};")
+    (tmp_path / "changes.js").write_text('window.CHANGES = [{"n": 1, "items": [{"id": "REQ-77", "what": "ZZTOP added"}]}];\n')
+    (tmp_path / "prototype.html").write_text('<script>window.CHANGES = [{"n": 1, "items": [{"id": "REQ-77"}]}];\n</script>')
+    words = screen_check.source_words(tmp_path)
+    assert "SCERT" in words and "REQ-77" not in words and "ZZTOP" not in words

@@ -34,6 +34,7 @@ def init(root: Path, out: Path, name: str) -> int:
     (out / "data.js").write_text(f"window.APP_NAME = {json.dumps(name)};\nwindow.ROLES = [];\nwindow.SEED = {{}};\n")
     (out / "tokens.css").write_text(":root{}\n")
     (out / "app.css").write_text("/* project-specific components */\n")
+    (out / "changes.js").write_text("window.CHANGES = [];\n")   # the footer of prototype updates (changes.py)
     print(f"OK kit laid down in {out}")
     return 0
 
@@ -86,6 +87,8 @@ def refresh_kit(out: Path) -> int:
     if 'src="decisions.js"' in old:
         new = new.replace('<script src="data.js"></script>', '<script src="data.js"></script>\n<script src="decisions.js"></script>')
     (out / "index.html").write_text(new)
+    if not (out / "changes.js").is_file():           # the kit's page loads it (prototype updates)
+        (out / "changes.js").write_text("window.CHANGES = [];\n")
     print(f"OK kit refreshed in {out} (core.js, kit.css, the page structure; screens kept)")
     return 0
 

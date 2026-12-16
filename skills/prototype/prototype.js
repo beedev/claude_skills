@@ -1,17 +1,18 @@
 export const meta = {
   name: 'prototype',
   description: 'Prototype stage: one builder per screen group, blind walkers per role, one fixer per group',
-  whenToUse: 'Started by the /prototype skill, never by hand: step "build", "walk" or "fix" (the lead works between them).',
+  whenToUse: 'Started by the /prototype skill, never by hand: step "build", "walk", "fix" or "update" (the lead works between them).',
   phases: [
     { title: 'Build', detail: 'one builder per screen group, in parallel', model: 'sonnet' },
     { title: 'Walk', detail: 'one blind walker per role' },
     { title: 'Fix', detail: 'one fixer per group: add what is missing, remove what no requirement asks for, log each', model: 'sonnet' },
+    { title: 'Update', detail: 'one fixer per group: apply its items of the change list, record each result', model: 'sonnet' },
   ],
 }
 
 // args: { step: 'build'|'walk'|'fix', root, skillDir, proto (prototype folder),
 //         groups (build: .prototype/plan.json groups), roles (walk: [{id, name, what, situations}]),
-//         work (fix: [{group, work}]), done (resume: ids already finished), hands (model, default sonnet),
+//         work (fix: [{group, work}]), n and items (update: the update number and [{group, items}]), done (resume: ids already finished), hands (model, default sonnet),
 //         tests (true: a test writer follows each builder; off by default: a prototype is a mock, its business rules
 //         are proven later on real code, and the walkthrough is what judges it) }
 const A = (typeof args === 'string' ? JSON.parse(args) : args) || {}
@@ -57,4 +58,13 @@ if (A.step === 'fix') {
   return { fixes: work.map((w, i) => ({ group: w.group, result: out[i] })) }
 }
 
-throw new Error(`args.step must be build, walk or fix, not ${A.step}`)
+if (A.step === 'update') {
+  // a prototype update (Elixa PROTOTYPE-UPDATE-DESIGN-2026-12-16): each group's items of change list n, in order
+  if (!A.n) throw new Error('args.n (the update number) is required')
+  const work = [].concat(A.items || []).filter(w => w.items && w.items.length && !DONE.has('update:' + w.group))
+  const out = await parallel(work.map(w => () => agent(step('update.md', { GROUP_ID: w.group, N: A.n, ITEMS: JSON.stringify(w.items) }),
+    { label: `update:${w.group}`, phase: 'Update', schema: ANY, model: HANDS })))
+  return { updates: work.map((w, i) => ({ group: w.group, result: out[i] })) }
+}
+
+throw new Error(`args.step must be build, walk, fix or update, not ${A.step}`)

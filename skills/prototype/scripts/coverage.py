@@ -127,7 +127,7 @@ def main():
     result = {"label": a.label, "sha256": folder_sha(proto), "screens": len(screens), "requirements": len(rows),
               "counts": {k: counts[k] for k in ORDER if counts[k]}, "must": {k: must_counts[k] for k in ORDER if must_counts[k]},
               "missing": [x["id"] for x in missing], "failing": [x["id"] for x in failing], "unknown_ids": [list(u) for u in unknown], "screens_without_requirement": no_req,
-              "rows": rows, "screen_rows": [{"title": s["title"], "route": s["route"], "roles": s["roles"], "reqs": s["reqs"],
+              "rows": rows, "screen_rows": [{"id": s.get("id"), "title": s["title"], "route": s["route"], "roles": s["roles"], "reqs": s["reqs"],
                                              "decisions": s["decisions"]} for s in screens]}
     write_json(proto / "coverage.json", result)
     write_json(root / ".prototype" / f"coverage-{a.label}.json", result)

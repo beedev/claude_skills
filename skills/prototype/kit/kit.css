@@ -142,3 +142,10 @@ body[data-device="tablet"][data-side="1"] .layout{position:relative}
 body[data-device="tablet"][data-side="1"] nav#nav{position:absolute;top:0;bottom:0;left:0;z-index:7}
 body[data-device="tablet"][data-side="1"][data-rail="0"] nav#nav{box-shadow:0 12px 32px rgba(14,19,30,.28)}
 body[data-device="tablet"][data-side="1"] main#main{margin-left:72px}
+/* "Changes on this screen" (prototype updates): hidden until "Changes" is on; never part of the product */
+.chg-footer{display:none}
+body.show-changes .chg-footer{display:block;margin-top:16px;padding:10px;border-top:1px dashed var(--border-strong,#CBD3E0);font-size:12px;color:var(--muted,#4A5568)}
+.chg-up{margin-top:6px}.chg-n{font-weight:600}.chg-up ul{list-style:none;margin:4px 0 0;padding:0}
+.chg-up li{margin:2px 0}.chg-src{display:inline-block;min-width:84px;font-weight:600}
+.chg-id{display:inline-block;min-width:64px;font-family:ui-monospace,monospace;background:#EEF2FF;border-radius:4px;padding:0 4px;margin-right:4px}
+.chg-held .chg-src{color:#8A5A00}.chg-failed .chg-src{color:#B42318}

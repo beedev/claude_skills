@@ -436,6 +436,10 @@ EMPTY_RE = re.compile(r"\bno\b[^.\n]{0,60}\b(?:yet|found|to show|here|match)|not
                       r"is empty|are empty|all caught up|you're all done", re.I)
 
 
+# the prototype update record, also when bundled into prototype.html (prototype changes.py)
+CHANGES_RE = re.compile(r"window\.CHANGES\s*=.*?\];", re.S)
+
+
 def source_words(folder) -> set:
     """Every code-like word the prototype's own source holds (its data and screens): an acronym in the sample data
     (SCERT) is a word, not a leaked code."""
@@ -443,7 +447,9 @@ def source_words(folder) -> set:
     if folder:
         for f in list(folder.glob("*.js")) + list(folder.glob("screens/*.js")) + list(folder.glob("*.html")):
             try:
-                words |= set(CODE_RE.findall(f.read_text(errors="ignore")))
+                if f.name == "changes.js":       # the prototype's update record (its footer), never shown in the product
+                    continue
+                words |= set(CODE_RE.findall(CHANGES_RE.sub("", f.read_text(errors="ignore"))))
             except OSError:
                 pass
     return words

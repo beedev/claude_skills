@@ -17,6 +17,7 @@
     <span id="device" class="segs"></span>
     <label id="conn" hidden>Connection <select id="conn-select" aria-label="Connection"></select></label>
     <button class="btn ghost" data-act="__footers" aria-label="Show requirement ids">Requirement ids</button>
+    <button class="btn ghost" data-act="__changes" aria-label="Show what changed on each screen">Changes</button>
     <button class="btn ghost" data-act="__reset">Reset sample data</button>
   </span>
 </div>
@@ -31,6 +32,7 @@
 <div id="modal" class="modal" hidden><div class="modal-card"><button class="modal-x" data-act="__close" aria-label="Close">×</button><div class="modal-body"></div></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="data.js"></script>
+<script src="changes.js"></script>
 <script src="core.js"></script>
 <!-- screens: one script per file in screens/, listed by scripts/bundle.py index -->
 <!--SCREENS-->

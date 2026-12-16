@@ -299,8 +299,20 @@
       `<li data-decision="${P.esc(d.id)}">${P.esc(d.id)}: ${P.esc(d.title)}</li>`).join('')}</ul></details>`;
   }
   function footer(s) {
-    if (!s.reqs.length) return '';
-    return `<footer class="req-footer"><b>Requirements on this screen:</b> ${s.reqs.map((r) => `<span class="req-id">${P.esc(r)}</span>`).join(' ')}</footer>`;
+    const reqs = s.reqs.length ? `<footer class="req-footer"><b>Requirements on this screen:</b> ${s.reqs.map((r) => `<span class="req-id">${P.esc(r)}</span>`).join(' ')}</footer>` : '';
+    return reqs + changes(s);
+  }
+  // "Changes on this screen": every prototype update that touched it, newest first, from changes.js, which
+  // changes.py writes from the update's change list (never by hand). Prototype-only, hidden until "Changes" is on.
+  const SOURCE = { requirement: 'Requirement', design: 'Design', review: 'Review' };
+  function changes(s) {
+    const ups = (window.CHANGES || []).map((u) => ({ u, items: (u.items || []).filter((i) => (i.screens || []).includes(s.id)) }))
+      .filter((x) => x.items.length);
+    if (!ups.length) return '';
+    return `<footer class="chg-footer" data-proto-only="1"><b>Changes on this screen</b>${ups.map(({ u, items }) =>
+      `<div class="chg-up"><span class="chg-n">Update ${P.esc(u.n)}${u.at ? ' · ' + P.esc(u.at) : ''}</span><ul>${items.map((i) =>
+        `<li class="chg-${P.esc(i.status || '')}"><span class="chg-src">${i.status === 'held' ? 'Held' : P.esc(SOURCE[i.source] || i.source)}</span>`
+        + `<span class="chg-id">${P.esc(i.id)}</span> ${P.esc(i.what || '')}${i.status === 'held' ? ` <i>(${P.esc(i.why || 'waits for a requirement change')})</i>` : i.status === 'failed' ? ' <i>(not done)</i>' : ''}</li>`).join('')}</ul></div>`).join('')}</footer>`;
   }
   // the name people see in the bar and the browser title: the current company's brand when the project defines
   // window.brandName (white label: a tenant's people never see the vendor's name), else APP_NAME
@@ -360,7 +372,7 @@
     if (!el) return;
     ev.preventDefault();
     const act = el.getAttribute('data-act');
-    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => document.body.classList.toggle('show-reqs'),
+    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => document.body.classList.toggle('show-reqs'), __changes: () => document.body.classList.toggle('show-changes'),
       __device: () => P.setDevice(el.dataset.device), __fold: () => fold(+el.dataset.n), __rail: () => rail(), __proto: () => document.querySelector('.proto-bar').classList.toggle('open') };
     const fn = kit[act] || (current && current.s.actions && current.s.actions[act]);
     if (!fn) { console.warn('dead control: ' + act); el.setAttribute('data-dead', '1'); return; }

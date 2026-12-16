@@ -21,8 +21,13 @@ import json
 import sys
 from pathlib import Path
 
-INPUTS = ["inputs/discovery/brd.json", "docs/requirements/stories.json", "inputs/requirements.json",
-          "inputs/discovery/design.md", "inputs/design-system/DESIGN.md", "DESIGN.md", "standards/DESIGN.md", ".prototype/people.json"]
+# what the prototype is made from: the requirement files Elixa also watches (core/planner/prototype_stage.py
+# REQUIREMENT_FILES, the planner's stories included: CRM), the design (the whole design-system folder: DESIGN.md and
+# the Figma frames), and the review exports a prototype update reads (PROTOTYPE-UPDATE-DESIGN-2026-12-16)
+INPUTS = ["inputs/discovery/brd.json", "docs/requirements/stories.json", "docs/analysis/requirements-documents.json",
+          "docs/analysis/requirements-excel.json", "inputs/requirements.json",
+          "inputs/discovery/design.md", "inputs/design-system", "DESIGN.md", "standards/DESIGN.md",
+          "inputs/prototype-review", ".prototype/people.json"]
 
 
 def sha(p: Path) -> str:
