@@ -203,7 +203,9 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    typed change or a review item such as "move Headcount under People"); mark it `frame: true`. A vague item
    ("restructure the menu", "make it cleaner") changes no frame: apply what it says plainly (the card colour) and put
    the rest in the report as a question with your proposed reading. A design pattern (DESIGN.md: "a short top level")
-   changes how the menu looks, never what is in it. A new requirement's screen gets an entry; that needs no item.
+   changes how the menu looks, never what is in it. **Adding is free; reorganising is not** (Bharath, 16 Dec): a new
+   entry or a new group needs no item, wherever an item needs it; moving, renaming, reordering or removing an existing
+   entry or group does.
    A review item whose screen title matched two screens
    (`ambiguous`): pick the screen. Questions (`pending.questions`) go in the report, not the list. Then
    `changes.py check --root <root> --n N` until OK.

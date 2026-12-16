@@ -521,3 +521,40 @@ def test_the_frame_moves_only_when_asked_and_a_version_can_be_rolled_back(tmp_pa
     assert len(aside) == 1 and (aside[0] / "version" / "version.json").is_file() and (aside[0] / "changes-2.json").is_file()
     assert 'label: "Work"' in data.read_text()                                   # the working prototype is version 1
     assert "REFUSED" in run(S / "changes.py", "rollback", "--root", root, "--v", "1").stdout    # never the baseline
+
+
+def test_adding_to_the_menu_is_free_but_reorganising_it_is_refused(tmp_path):
+    """Bharath, 16 Dec: "Any addition to menu can happen - reorg should not happen". A new group, and an existing
+    screen newly put in the menu, need no frame: true item; renaming the old group, or putting it after the new one,
+    is refused."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    data = proto / "data.js"
+    base = data.read_text()
+    work = '{label: "Work", icon: "task", items: [{screen: "orders", label: "Orders"}]}'
+    more = '{label: "More", icon: "task", items: [{screen: "extra", label: "Extra"}]}'
+    menu = lambda groups: base.replace('window.ROLES = [{id: "clerk", name: "Clerk"}',            # noqa: E731
+                                       'window.ROLES = [{id: "clerk", name: "Clerk", menu: [' + ", ".join(groups) + ']}')
+    data.write_text(menu([work]))
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+    assert run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "1", "--kind", "baseline").returncode == 0
+    (root / ".prototype" / "changes").mkdir(parents=True, exist_ok=True)
+    (root / ".prototype" / "changes" / "2.json").write_text(json.dumps({"n": 2, "items": [
+        {"id": "R-1", "source": "requirement", "what": "Extra screen for the clerk", "screens": ["extra"], "action": "apply"}]}))
+
+    # the old group first, then a new one: refused only if the old group moved
+    data.write_text(menu([more, work]))
+    r = run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "2", "--kind", "update")
+    assert r.returncode == 0, r.stdout                     # order of OLD groups unchanged: Work is still the only old one
+    shutil.rmtree(root / ".prototype" / "versions" / "2")
+
+    data.write_text(menu([work.replace('"Work"', '"Sales"'), more]))
+    r = run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "2", "--kind", "update")
+    assert r.returncode == 1 and "REFUSED" in r.stdout and "'Work'" in r.stdout, r.stdout
+
+    data.write_text(menu([work, more]))
+    r = run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "2", "--kind", "update")
+    assert r.returncode == 0 and "REFUSED" not in r.stdout, r.stdout

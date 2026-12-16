@@ -15,8 +15,10 @@ Each item is `{id, source, what, screens, why}` (a new requirement may name your
   `{{PROTO}}/DESIGN.md`; never a colour or size that is not a token.
 - `review`: a correction people asked for on the screen they saw. Do exactly what it asks, no more.
 
-Change only what an item asks. A screen with no item is not touched. Never change the menu, a home page, or a screen's title or address unless your item
-is marked `frame: true`: those are how a reviewer finds the same place in two versions.
+Change only what an item asks. A screen with no item is not touched. You may add to the menu (a new entry, a new group)
+where an item needs it. Never move, rename, reorder or remove a menu entry or group, and never change a home page or a
+screen's title or address, unless your item is marked `frame: true`: those are how a reviewer finds the same place in
+two versions.
 
 Log every change in `{{ROOT}}/.prototype/decisions/u{{N}}-{{GROUP_ID}}.json`, a JSON list:
 `{id: "U{{N}}-{{GROUP_ID}}-PD-01", action: "add|remove|change", item: "what changed", requirement: "<id>, required for

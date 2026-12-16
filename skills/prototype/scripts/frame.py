@@ -12,8 +12,9 @@ item that names the navigation change); a vague item ("restructure the menu") is
                                                                            against version N-1's; exit 1 on a change
                                                                            no explicit item covers
 
-Allowed without an item: an entry for a screen that did not exist in the version before (a new requirement's screen
-must be placed), and the removal of an entry whose screen no longer exists. Everything else needs `frame: true`.
+Allowed without an item (Bharath, 16 Dec: "any addition to menu can happen - reorg should not happen"): any new menu
+entry and any new menu group, wherever placed, and the removal of an entry whose screen no longer exists. Moving,
+renaming, reordering or removing an existing entry or group, a home page, a screen's title or address need `frame: true`.
 `changes.py freeze --kind update` runs this check and refuses to keep a version that fails it.
 """
 import argparse
@@ -78,13 +79,17 @@ def differences(before: dict, after: dict) -> list:
         if b["home"] != r["home"]:
             out.append({"free": False, "what": f"{r['id']}: home page {b['home']} -> {r['home']}"})
         if b["groups"] != r["groups"]:
-            out.append({"free": False, "what": f"{r['id']}: menu groups {b['groups']} -> {r['groups']}"})
+            # an addition is free (Bharath, 16 Dec: "any addition to menu can happen - reorg should not"): the old
+            # groups all still there, in the same order, with new ones anywhere between them
+            kept = [g for g in r["groups"] if g in b["groups"]]
+            out.append({"free": kept == b["groups"], "what": f"{r['id']}: menu groups {b['groups']} -> {r['groups']}"
+                        + (" - groups added only" if kept == b["groups"] else "")})
         place = lambda e: (e["group"], e["label"])                                     # noqa: E731
         was = {e["screen"]: e for e in b["menu"]}
         now = {e["screen"]: e for e in r["menu"]}
         for sid, e in now.items():
             if sid not in was:
-                out.append({"free": sid not in old_ids, "what": f"{r['id']}: menu entry added: {e['group'] or '(top)'} / "
+                out.append({"free": True, "what": f"{r['id']}: menu entry added: {e['group'] or '(top)'} / "
                             f"{e['label']} ({sid})" + (" - a new screen" if sid not in old_ids else "")})
             elif place(was[sid]) != place(e):
                 out.append({"free": False, "what": f"{r['id']}: {sid} moved in the menu: {was[sid]['group'] or '(top)'} / "
