@@ -136,6 +136,8 @@ def main() -> int:
     if a.cmd == "read":
         print(json.dumps(read(Path(a.proto).resolve()), indent=1, ensure_ascii=False))
         return 0
+    if not a.root or a.v is None:
+        ap.error("check needs --root and --v (the version being made; it is compared with version v-1)")
     root = Path(a.root).resolve()
     return check(root, a.v, Path(a.proto).resolve() if a.proto else root / "prototype-generated")
 
