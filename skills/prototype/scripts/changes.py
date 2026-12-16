@@ -38,6 +38,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -386,14 +387,25 @@ def finish(root: Path, proto: Path, n: int) -> int:
     return 0 if not c.get("failed") else 1
 
 
+def scope(item: dict) -> str:
+    """'shared' when the change was made once to a part many screens use (a chart, the cards, the top bar), so the
+    footer folds it into one line; 'screen' when it belongs to the screens it names. The update writes it; a list
+    from before 16 Dec has none: a design change was made in the shared files (SKILL.md, update step 3), the others
+    on their screens."""
+    s = item.get("scope")
+    if s in ("shared", "screen"):
+        return s
+    return "shared" if item.get("source") == "design" else "screen"
+
+
 def write_js(root: Path, proto: Path) -> None:
     """Every version's changes, newest first: this project's, then those a brought-in prototype carried from the
     Elixa it was made in (.prototype/changes/brought-in/<project>/<v>.json), labelled with that project."""
     def one(q: Path, label: str) -> dict:
         d = jread(q, {}) or {}
         return {"n": int(q.stem), "label": label, "at": (d.get("finished_at") or d.get("at") or "")[:10],
-                "items": [{k: i.get(k) for k in ("id", "source", "what", "screens", "status", "why")}
-                          for i in d.get("items", [])]}
+                "items": [{**{k: i.get(k) for k in ("id", "source", "what", "screens", "status", "why")},
+                           "scope": scope(i)} for i in d.get("items", [])]}
     ups = [one(q, f"Version {q.stem}") for q in reversed(updates(root))]
     for proj in sorted((root / CHANGES / "brought-in").glob("*")):
         ups += [one(q, f"{proj.name}, version {q.stem}") for q in
@@ -438,6 +450,14 @@ def freeze(root: Path, proto: Path, v: int, kind: str, extra: dict = None) -> in
     if not (proto / "index.html").is_file():
         print(f"NO prototype in {proto}")
         return 2
+    if kind == "update" and (root / VERSIONS / str(v - 1) / "prototype" / "index.html").is_file():
+        # the frame (menus, home pages, screen names and addresses) moves only when a change asks for it (frame.py)
+        r = subprocess.run([sys.executable, str(Path(__file__).with_name("frame.py")), "check", "--root", str(root),
+                            "--v", str(v), "--proto", str(proto)], capture_output=True, text=True)
+        print(r.stdout.strip())
+        if r.returncode != 0:
+            print(f"REFUSED version {v} is not kept: put the frame back, or make the change a question")
+            return 1
     tmp = root / VERSIONS / f".{v}.tmp"
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -478,6 +498,57 @@ def freeze(root: Path, proto: Path, v: int, kind: str, extra: dict = None) -> in
     return 0
 
 
+def rollback(root: Path, v: int) -> int:
+    """Take back the newest version v when it is not approved and not the build's: it is moved aside, kept for the
+    record (.prototype/rolled-back/<v>-<time>/), and the working prototype, the manifest and the "before" of the next
+    update are put back to version v-1, so v's changes are waiting again and the next update makes version v anew."""
+    vers = sorted(int(p.name) for p in (root / VERSIONS).glob("*") if p.name.isdigit())
+    if not vers or vers[-1] != v or v < 2:
+        print(f"REFUSED only the newest version, and never the baseline, is rolled back (newest: {vers[-1] if vers else None})")
+        return 1
+    if str(v) in (jread(root / VERSIONS / "approvals.json", {}) or {}):
+        print(f"REFUSED version {v} is approved: withdraw the approval first")
+        return 1
+    if (jread(root / ".prototype" / "build-input.json", {}) or {}).get("version") == v:
+        print(f"REFUSED the build uses version {v}: choose another version for the build first")
+        return 1
+    prev = root / VERSIONS / str(v - 1)
+    man = jread(root / ".prototype" / "manifest.json", {}) or {}
+    proto = root / (man.get("prototype") or "prototype-generated")
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    aside = root / ".prototype" / "rolled-back" / f"{v}-{stamp}"
+    aside.mkdir(parents=True)
+    shutil.move(str(root / VERSIONS / str(v)), str(aside / "version"))
+    if (root / CHANGES / f"{v}.json").is_file():
+        shutil.move(str(root / CHANGES / f"{v}.json"), str(aside / f"changes-{v}.json"))
+    # the working prototype back to v-1 (its frozen copy is the truth)
+    if proto.is_dir():
+        shutil.rmtree(proto)
+    shutil.copytree(prev / "prototype", proto)
+    # the "before" of the next update: v-1's design files and the requirements it was made from
+    design = root / SOURCES / "design"
+    if design.is_dir():
+        shutil.rmtree(design)
+    kept = prev / "inputs"
+    std = (jread(root / "inputs" / "standards" / "resolved.json", {}) or {}).get("design_md")
+    for f in sorted(kept.rglob("*")) if kept.is_dir() else []:
+        rel = f.relative_to(kept).as_posix()
+        if f.is_file() and (any(rel.startswith(d.rstrip("/") + "/") for d in DESIGN_DIRS) or rel == std):
+            (design / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, design / rel)
+    reqs = jread(prev / "records" / "requirements.json", None)
+    rel, _ = read_requirements(root)
+    if reqs is not None and rel:
+        jwrite(root / SOURCES / "requirements.json", {"source": rel, "data": reqs})
+    if (prev / "records" / "manifest.json").is_file():
+        shutil.copy2(prev / "records" / "manifest.json", root / ".prototype" / "manifest.json")
+    write_js(root, proto)
+    jwrite(aside / "rolled-back.json", {"v": v, "at": datetime.datetime.now().isoformat(timespec="seconds"),
+                                        "back_to": v - 1})
+    print(f"OK version {v} rolled back to version {v - 1}; kept in {aside.relative_to(root)}")
+    return 0
+
+
 def snapshot(root: Path, design_only: bool = False) -> None:
     """Keep what the prototype is now made from: the next update compares against it. design_only: when a prototype
     made before versions existed is recorded as version 1, its design becomes the "before"; its requirements keep the
@@ -499,7 +570,7 @@ def snapshot(root: Path, design_only: bool = False) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["detect", "check", "finish", "js", "snapshot", "freeze"])
+    ap.add_argument("cmd", choices=["detect", "check", "finish", "js", "snapshot", "freeze", "rollback"])
     ap.add_argument("--root", required=True)
     ap.add_argument("--proto")
     ap.add_argument("--n", type=int)
@@ -514,6 +585,8 @@ def main() -> int:
         return detect(root, a.print)
     if a.cmd == "check":
         return check(root, a.n)
+    if a.cmd == "rollback":
+        return rollback(root, a.v)
     if a.cmd == "snapshot":
         snapshot(root, a.design_only)
         print("OK sources kept")

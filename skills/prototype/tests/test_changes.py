@@ -198,3 +198,21 @@ def test_typed_changes_versions_and_a_brought_in_history(tmp_path):
     assert run(S / "changes.py", "js", "--root", root, "--proto", proto).returncode == 0
     js = (proto / "changes.js").read_text()
     assert '"label": "LMS, version 2"' in js and '"label": "Version 2"' in js
+
+
+def test_changes_js_carries_each_change_scope(tmp_path):
+    """The footer folds shared changes by an item's scope: written by the update, else (lists from before 16 Dec)
+    a design change is shared and the others belong to their screens."""
+    sys.path.insert(0, str(S))
+    import changes
+    root, proto = tmp_path / "plan", tmp_path / "plan" / "proto"
+    (root / ".prototype" / "changes").mkdir(parents=True)
+    proto.mkdir()
+    (root / ".prototype" / "changes" / "2.json").write_text(json.dumps({"n": 2, "at": "2026-12-16T11:00:00", "items": [
+        {"id": "D-2.1", "source": "design", "what": "a", "screens": ["x"]},
+        {"id": "F-1.1", "source": "review", "what": "b", "screens": ["x"]},
+        {"id": "C-1", "source": "change", "what": "c", "screens": ["x"], "scope": "shared"}]}))
+    changes.write_js(root, proto)
+    js = (proto / "changes.js").read_text()
+    data = json.loads(js[js.index("= ") + 2:].rstrip().rstrip(";"))
+    assert [(i["id"], i["scope"]) for i in data[0]["items"]] == [("D-2.1", "shared"), ("F-1.1", "screen"), ("C-1", "shared")]

@@ -316,15 +316,43 @@
   }
   // "Changes on this screen": every prototype update that touched it, newest first, from changes.js, which
   // changes.py writes from the update's change list (never by hand). Prototype-only, hidden until "Changes" is on.
-  const SOURCE = { requirement: 'Requirement', design: 'Design', review: 'Review' };
+  const SOURCE = { requirement: 'Requirement', design: 'Design', review: 'Review', change: 'Your change' };
+  // "Changes on this screen" (Bharath, 16 Dec): the screen's own changes in full; changes made once to a shared part
+  // (a chart, the cards, the top bar) fold into one line, so the same list is not repeated on every screen; the whole
+  // version is in "What's new". An item's scope is 'shared' or 'screen' (changes.py); its screens '*' means every one.
+  const touches = (i, id) => (i.screens || []).includes(id) || (i.screens || []).includes('*');
+  const itemLi = (i) => `<li class="chg-${P.esc(i.status || '')}"><span class="chg-src">${i.status === 'held' ? 'Held' : P.esc(SOURCE[i.source] || i.source)}</span>`
+    + `<span class="chg-id">${P.esc(i.id)}</span> ${P.esc(i.what || '')}${i.status === 'held' ? ` <i>(${P.esc(i.why || 'waits for a requirement change')})</i>` : i.status === 'failed' ? ' <i>(not done)</i>' : ''}</li>`;
+  const idRange = (items) => items.length > 2 ? `${items[0].id} to ${items[items.length - 1].id}` : items.map((i) => i.id).join(', ');
   function changes(s) {
-    const ups = (window.CHANGES || []).map((u) => ({ u, items: (u.items || []).filter((i) => (i.screens || []).includes(s.id)) }))
-      .filter((x) => x.items.length);
+    const ups = (window.CHANGES || []).map((u) => {
+      const here = (u.items || []).filter((i) => touches(i, s.id));
+      return { u, own: here.filter((i) => i.scope !== 'shared'), shared: here.filter((i) => i.scope === 'shared') };
+    }).filter((x) => x.own.length || x.shared.length);
     if (!ups.length) return '';
-    return `<footer class="chg-footer" data-proto-only="1"><b>Changes on this screen</b>${ups.map(({ u, items }) =>
-      `<div class="chg-up"><span class="chg-n">${P.esc(u.label || 'Version ' + u.n)}${u.at ? ' · ' + P.esc(u.at) : ''}</span><ul>${items.map((i) =>
-        `<li class="chg-${P.esc(i.status || '')}"><span class="chg-src">${i.status === 'held' ? 'Held' : P.esc(SOURCE[i.source] || i.source)}</span>`
-        + `<span class="chg-id">${P.esc(i.id)}</span> ${P.esc(i.what || '')}${i.status === 'held' ? ` <i>(${P.esc(i.why || 'waits for a requirement change')})</i>` : i.status === 'failed' ? ' <i>(not done)</i>' : ''}</li>`).join('')}</ul></div>`).join('')}</footer>`;
+    return `<footer class="chg-footer" data-proto-only="1"><b>Changes on this screen</b>${ups.map(({ u, own, shared }) =>
+      `<div class="chg-up"><span class="chg-n">${P.esc(u.label || 'Version ' + u.n)}${u.at ? ' · ' + P.esc(u.at) : ''}</span>`
+      + (own.length ? `<ul>${own.map(itemLi).join('')}</ul>` : '')
+      + (shared.length ? `<details class="chg-shared"><summary>${own.length ? 'Also here: ' : ''}${shared.length} change${shared.length > 1 ? 's' : ''} to shared parts (${P.esc(idRange(shared))})</summary><ul>${shared.map(itemLi).join('')}</ul></details>` : '')
+      + `</div>`).join('')}<button type="button" class="chg-all" data-act="__whatsnew">Everything that changed, version by version</button></footer>`;
+  }
+  // "What's new": every version's changes once, grouped by where they came from, each with the screens it touched
+  function whatsNew() {
+    const ups = window.CHANGES || [];
+    if (!ups.length) { P.toast('No versions after the baseline yet'); return; }
+    const order = ['requirement', 'design', 'review', 'change'];
+    const scr = (id) => P.screens.find((x) => x.id === id);
+    const link = (id) => { const x = scr(id); if (!x) return ''; const ok = !x.kit && P.can(x.roles) && !/:\w/.test(x.route);
+      return ok ? `<a href="#${P.esc(x.route)}" data-act="__goto" data-to="#${P.esc(x.route)}">${P.esc(x.title || id)}</a>` : `<span>${P.esc(x.title || id)}</span>`; };
+    const where = (i) => (i.screens || []).includes('*') ? 'every screen'
+      : (i.screens || []).map(link).filter(Boolean).join(', ') || '';
+    P.open(`<h2>What's new</h2>${ups.map((u) => `<section class="wn-up"><h3>${P.esc(u.label || 'Version ' + u.n)}${u.at ? ' · ' + P.esc(u.at) : ''}</h3>`
+      + order.concat(Object.keys(SOURCE).filter((k) => !order.includes(k))).map((src) => {
+        const items = (u.items || []).filter((i) => (i.source || '') === src);
+        return items.length ? `<h4>${P.esc(SOURCE[src] || src)}</h4><ul class="wn-list">${items.map((i) =>
+          `<li><span class="chg-id">${P.esc(i.id)}</span> ${P.esc(i.what || '')}${i.status === 'held' ? ` <i>(held: ${P.esc(i.why || 'waits for a requirement change')})</i>` : ''}`
+          + `${where(i) ? `<div class="wn-where">${i.scope === 'shared' ? 'Shared part, seen on: ' : 'On: '}${where(i)}</div>` : ''}</li>`).join('')}</ul>` : '';
+      }).join('') + `</section>`).join('')}`);
   }
   // the name people see in the bar and the browser title: the current company's brand when the project defines
   // window.brandName (white label: a tenant's people never see the vendor's name), else APP_NAME
@@ -384,7 +412,7 @@
     if (!el) return;
     ev.preventDefault();
     const act = el.getAttribute('data-act');
-    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __footers: () => reveal('__footers', 'show-reqs', '.req-footer', 'No requirement ids on this screen'), __changes: () => reveal('__changes', 'show-changes', '.chg-footer', 'No changes on this screen yet'),
+    const kit = { __reset: () => P.store.reset(), __retry: () => render(), __close: () => P.close(), __whatsnew: () => whatsNew(), __goto: () => { P.close(); P.go(el.dataset.to); }, __footers: () => reveal('__footers', 'show-reqs', '.req-footer', 'No requirement ids on this screen'), __changes: () => reveal('__changes', 'show-changes', '.chg-footer', 'No changes on this screen yet'),
       __device: () => P.setDevice(el.dataset.device), __fold: () => fold(+el.dataset.n), __rail: () => rail(), __proto: () => document.querySelector('.proto-bar').classList.toggle('open') };
     const fn = kit[act] || (current && current.s.actions && current.s.actions[act]);
     if (!fn) { console.warn('dead control: ' + act); el.setAttribute('data-dead', '1'); return; }

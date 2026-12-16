@@ -379,7 +379,7 @@ P.screen({id: 'blank', title: 'Blank', route: '/blank', roles: ['clerk', 'manage
   render() { return '<h1>Blank</h1>'; }});
 """)
     (proto / "changes.js").write_text('window.CHANGES = [{"n": 2, "label": "Version 2", "at": "2026-12-16", "items": '
-                                      '[{"id": "D-2.1", "source": "design", "what": "Axis numbers", "screens": ["report"]}]}];\n')
+                                      '[{"id": "D-2.1", "source": "design", "what": "Axis numbers", "screens": ["report"], "scope": "shared"}]}];\n')
     assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
     from playwright.sync_api import sync_playwright
     sys.path.insert(0, str(S))
@@ -411,3 +411,108 @@ P.screen({id: 'blank', title: 'Blank', route: '/blank', roles: ['clerk', 'manage
             b.close()
     finally:
         srv.shutdown()
+
+
+def test_the_footer_folds_shared_changes_and_whats_new_lists_each_once(tmp_path):
+    """Bharath, 16 Dec, on LMS version 2: "the changes are listed on all pages". A screen's own change shows in full;
+    changes made once to a shared part fold into one line; "What's new" lists every change once, grouped by source,
+    with links to the screens it touched."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    (proto / "screens" / "report.js").write_text("""P.screen({id: 'report', title: 'Weekly report', route: '/report',
+  roles: ['clerk', 'manager'], reqs: ['ORD-03'], render() { return '<h1>Weekly report</h1>'; }});
+P.screen({id: 'trend', title: 'Trend', route: '/trend', roles: ['clerk', 'manager'], reqs: [],
+  render() { return '<h1>Trend</h1>'; }});
+""")
+    items = [{"id": "D-2.1", "source": "design", "what": "Axis numbers", "screens": ["report", "trend"], "scope": "shared"},
+             {"id": "D-2.2", "source": "design", "what": "Hover values", "screens": ["report", "trend"], "scope": "shared"},
+             {"id": "D-2.3", "source": "design", "what": "Top bar help", "screens": ["*"], "scope": "shared"},
+             {"id": "F-1.1", "source": "review", "what": "Neutral card notes", "screens": ["report"], "scope": "screen"}]
+    (proto / "changes.js").write_text("window.CHANGES = " + json.dumps(
+        [{"n": 2, "label": "Version 2", "at": "2026-12-16", "items": items}]) + ";\n")
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+    from playwright.sync_api import sync_playwright
+    sys.path.insert(0, str(S))
+    from common import serve, set_role
+    base, srv = serve(proto)
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            page = b.new_page(viewport={"width": 1360, "height": 800})
+            set_role(page, base, "clerk")
+            page.get_by_role("button", name="Changes", exact=True).click()
+
+            def footer(route):
+                page.evaluate(f"location.hash = '#{route}'; P.rerender()")
+                page.wait_for_timeout(150)
+                f = page.locator("#main .chg-footer").first
+                own = f.locator(":scope > .chg-up > ul > li").all_inner_texts()
+                fold = f.locator("details.chg-shared summary").all_inner_texts()
+                return own, fold
+            own, fold = footer("/report")
+            assert len(own) == 1 and "F-1.1" in own[0], own
+            assert fold == ["Also here: 3 changes to shared parts (D-2.1 to D-2.3)"], fold
+            own, fold = footer("/trend")
+            assert own == [] and fold == ["3 changes to shared parts (D-2.1 to D-2.3)"], fold     # D-2.3 is everywhere
+            page.get_by_role("button", name="What's new", exact=True).click()
+            page.wait_for_timeout(150)
+            panel = page.locator(".modal-body")
+            assert panel.locator(".wn-list li").count() == 4                                   # each change once
+            assert panel.locator("h4").all_inner_texts() == ["Design", "Review"]
+            assert "every screen" in panel.inner_text()
+            panel.locator("a", has_text="Trend").first.click()
+            page.wait_for_timeout(150)
+            assert page.evaluate("location.hash") == "#/trend" and page.evaluate("document.getElementById('modal').hidden")
+            b.close()
+    finally:
+        srv.shutdown()
+
+
+def test_the_frame_moves_only_when_asked_and_a_version_can_be_rolled_back(tmp_path):
+    """Bharath, 16 Dec, after LMS version 2 moved the admins' Dashboards: the menu, home pages and screen names stay
+    as in the version before unless an item asks (frame: true); freezing refuses otherwise. The newest version, when
+    neither approved nor the build's, is rolled back: kept aside, the working prototype back to the version before."""
+    root = tmp_path / "plan"
+    shutil.copytree(HERE / "fixture", root)
+    proto = root / "p"
+    assert run(S / "build.py", "copy", "--from", root / "supplied", "--out", proto).returncode == 0
+    assert run(S / "build.py", "refresh-kit", "--out", proto).returncode == 0
+    data = proto / "data.js"
+    menu_v1 = data.read_text().replace('window.ROLES = [{id: "clerk", name: "Clerk"}',
+        'window.ROLES = [{id: "clerk", name: "Clerk", menu: [{label: "Work", icon: "task", items: [{screen: "orders", label: "Orders"}]}]}')
+    data.write_text(menu_v1)
+    assert run(S / "build.py", "index", "--root", root, "--out", proto).returncode == 0
+    assert run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "1", "--kind", "baseline").returncode == 0
+    (root / ".prototype" / "changes").mkdir(parents=True, exist_ok=True)
+    lst = root / ".prototype" / "changes" / "2.json"
+
+    # version 2 moves Orders into a new group, asked by nobody: refused, nothing kept
+    data.write_text(menu_v1.replace('label: "Work"', 'label: "Sales"'))
+    lst.write_text(json.dumps({"n": 2, "items": [{"id": "F-1.1", "source": "review", "what": "restructure the menu",
+                                                  "screens": ["orders"], "action": "apply"}]}))
+    r = run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "2", "--kind", "update")
+    assert r.returncode == 1 and "REFUSED" in r.stdout and "menu groups ['Work'] -> ['Sales']" in r.stdout, r.stdout
+    assert not (root / ".prototype" / "versions" / "2").exists()
+
+    # the same move, named by a typed change marked frame: true, is kept, and says who asked
+    lst.write_text(json.dumps({"n": 2, "items": [{"id": "C-1", "source": "change", "what": "Rename the Work group to Sales",
+                                                  "screens": ["*"], "action": "apply", "frame": True}]}))
+    r = run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", "2", "--kind", "update")
+    assert r.returncode == 0 and "as asked by C-1" in r.stdout, r.stdout
+
+    # rollback: refused while approved, then version 2 is kept aside and the working prototype is version 1 again
+    approvals = root / ".prototype" / "versions" / "approvals.json"
+    approvals.write_text(json.dumps({"2": {"by": "B", "at": "now"}}))
+    assert "REFUSED" in run(S / "changes.py", "rollback", "--root", root, "--v", "2").stdout
+    approvals.write_text("{}")
+    (root / ".prototype" / "manifest.json").write_text(json.dumps({"prototype": "p"}))
+    r = run(S / "changes.py", "rollback", "--root", root, "--v", "2")
+    assert r.returncode == 0 and "rolled back to version 1" in r.stdout, r.stdout
+    assert not (root / ".prototype" / "versions" / "2").exists() and not lst.exists()
+    aside = list((root / ".prototype" / "rolled-back").glob("2-*"))
+    assert len(aside) == 1 and (aside[0] / "version" / "version.json").is_file() and (aside[0] / "changes-2.json").is_file()
+    assert 'label: "Work"' in data.read_text()                                   # the working prototype is version 1
+    assert "REFUSED" in run(S / "changes.py", "rollback", "--root", root, "--v", "1").stdout    # never the baseline

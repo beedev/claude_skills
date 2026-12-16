@@ -39,6 +39,7 @@ and spells out the rule, for the planner and builder to test properly.
 | `scripts/coverage.py` | requirement → screen and screen → requirement: COVERAGE.md, coverage.json, coverage.xlsx |
 | `scripts/finish.py` | `time` (a step starts), `log` (the decision log), `manifest` (what it was made from, with each step's minutes), `stale` |
 | `scripts/changes.py` | `detect` (what changed since: requirements by id, review exports, design files), `check` (the change list), `finish` (results, `changes.js` for the footer, the sources kept), `snapshot` |
+| `scripts/frame.py` | `read` (each role's menu, home page, every screen's title and address) and `check` (against the version before: a move no `frame: true` item asked for fails; `changes.py freeze --kind update` refuses it). `changes.py rollback --v N` takes back the newest version when it is neither approved nor the build's: kept aside in `.prototype/rolled-back/`, the working prototype and the next update's "before" put back to version N-1 |
 | `prompts/update.md` | the fixer of a prototype update: one group's items of the change list |
 
 **Commands.** Run every script as `python3 <full path> ...`, one command per call: no `cd`, no `&&`. An Elixa
@@ -189,10 +190,21 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    files are shared by every group, so no fixer touches them. With no earlier copy (`design.first`), compare the
    design files with `PROTO/DESIGN.md` and `tokens.css` and list only what differs.
 4. **The change list:** write `.prototype/changes/N.json`, `{n: N, at, items: [{id, source: requirement|design|review,
-   ref, what, screens, group (a new screen's group), project (review items), action: apply|hold, why, lead (true for
-   a design item you applied in step 3)}]}`: every pending requirement, review item and typed change (`pending.typed`,
+   ref, what, screens, scope, group (a new screen's group), project (review items), action: apply|hold, why, lead (true for
+   a design item you applied in step 3)}]}`. **scope** is `shared` when the change was made once to a part many screens use
+   (a chart, the cards, the top bar, a token: the footer folds these into one line and "What's new" lists them once) or
+   `screen` when it belongs to the screens it names; `screens` names every screen it shows on, `["*"]` for all of them
+   (a top-bar change): every pending requirement, review item and typed change (`pending.typed`,
    source `change`, its own id `C-<k>`), and one design item `D-N.<k>` per design change. **Hold** a review item that would change what the product does (a new capability, a rule
-   dropped) and say which BRD change it needs; never apply it. The same rule holds for a typed change. A review item whose screen title matched two screens
+   dropped) and say which BRD change it needs; never apply it. The same rule holds for a typed change. **The frame does
+   not move unless a change asks for it** (Bharath, 16 Dec: a reviewer compares two versions in the same place): the
+   menus (groups, entries, their order), each role's home page, and every screen's title and address stay as in the
+   version before. An item may change them only when its words name that navigation change (a requirement edit, a
+   typed change or a review item such as "move Headcount under People"); mark it `frame: true`. A vague item
+   ("restructure the menu", "make it cleaner") changes no frame: apply what it says plainly (the card colour) and put
+   the rest in the report as a question with your proposed reading. A design pattern (DESIGN.md: "a short top level")
+   changes how the menu looks, never what is in it. A new requirement's screen gets an entry; that needs no item.
+   A review item whose screen title matched two screens
    (`ambiguous`): pick the screen. Questions (`pending.questions`) go in the report, not the list. Then
    `changes.py check --root <root> --n N` until OK.
 5. **Copy aside** PROTO to `<PROTO>-<date>/` (the comparison), and `build.py refresh-kit --out PROTO` (the footer).
@@ -203,7 +215,10 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    A Must failing or missing after the update: fix it yourself, check once more; still failing ends the run `failed`.
 8. **Finish:** `changes.py finish --root <root> --proto PROTO --n N` (an item no fixer reported is failed, never
    done), `build.py bundle --out PROTO`, `finish.py manifest --root <root> --proto PROTO --mode update --version N`
-   (the baseline's facts are kept), `changes.py freeze --root <root> --proto PROTO --v N --kind update`, then
+   (the baseline's facts are kept), `changes.py freeze --root <root> --proto PROTO --v N --kind update` (it runs
+   `frame.py check` and refuses a version whose frame moved with no `frame: true` item: put the menu, home page or
+   screen name back as in version N-1, bundle again and freeze again; never mark an item `frame: true` to get past
+   it), then
    `elixa_run.py finish done "<counts>"` (or `failed`). When linked to Elixa, one `codeloom_notify` kind report: the
    counts per source, each held item with the BRD change it needs, the questions, the failures, the screens to look
    at, and that the footer shows under "Changes" in the prototype bar.
