@@ -498,6 +498,17 @@ def freeze(root: Path, proto: Path, v: int, kind: str, extra: dict = None) -> in
     return 0
 
 
+def aside_run_files(root: Path, v: int, aside: Path) -> None:
+    """What update v's run left beside its change list: the fixers' results (.prototype/changes/<v>/) and their
+    decision logs (.prototype/decisions/u<v>-*.json). The next update has the same number, so left in place they
+    would read as its own work."""
+    if (root / CHANGES / str(v)).is_dir():
+        shutil.move(str(root / CHANGES / str(v)), str(aside / f"changes-{v}"))
+    for f in sorted((root / ".prototype" / "decisions").glob(f"u{v}-*.json")):
+        (aside / "decisions").mkdir(exist_ok=True)
+        shutil.move(str(f), str(aside / "decisions" / f.name))
+
+
 def rollback(root: Path, v: int) -> int:
     """Take back the newest version v when it is not approved and not the build's: it is moved aside, kept for the
     record (.prototype/rolled-back/<v>-<time>/), and the working prototype, the manifest and the "before" of the next
@@ -521,6 +532,7 @@ def rollback(root: Path, v: int) -> int:
     shutil.move(str(root / VERSIONS / str(v)), str(aside / "version"))
     if (root / CHANGES / f"{v}.json").is_file():
         shutil.move(str(root / CHANGES / f"{v}.json"), str(aside / f"changes-{v}.json"))
+    aside_run_files(root, v, aside)
     # the working prototype back to v-1 (its frozen copy is the truth)
     if proto.is_dir():
         shutil.rmtree(proto)

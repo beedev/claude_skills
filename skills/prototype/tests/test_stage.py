@@ -509,8 +509,13 @@ def test_the_frame_moves_only_when_asked_and_a_version_can_be_rolled_back(tmp_pa
     assert "REFUSED" in run(S / "changes.py", "rollback", "--root", root, "--v", "2").stdout
     approvals.write_text("{}")
     (root / ".prototype" / "manifest.json").write_text(json.dumps({"prototype": "p"}))
+    (root / ".prototype" / "changes" / "2").mkdir()                           # what update 2's fixers left
+    (root / ".prototype" / "changes" / "2" / "fix-ord.json").write_text('[{"id": "C-1", "status": "done"}]')
+    (root / ".prototype" / "decisions").mkdir(exist_ok=True)
+    (root / ".prototype" / "decisions" / "u2-ord.json").write_text("[]")
     r = run(S / "changes.py", "rollback", "--root", root, "--v", "2")
     assert r.returncode == 0 and "rolled back to version 1" in r.stdout, r.stdout
+    assert not (root / ".prototype" / "changes" / "2").exists() and not (root / ".prototype" / "decisions" / "u2-ord.json").exists()
     assert not (root / ".prototype" / "versions" / "2").exists() and not lst.exists()
     aside = list((root / ".prototype" / "rolled-back").glob("2-*"))
     assert len(aside) == 1 and (aside[0] / "version" / "version.json").is_file() and (aside[0] / "changes-2.json").is_file()
