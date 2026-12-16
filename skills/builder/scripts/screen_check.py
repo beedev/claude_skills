@@ -490,7 +490,8 @@ def prototype_folder(profile: dict):
     pf = profile.get("prototypeFolder")
     root = Path(profile.get("planningRoot") or ".").expanduser()
     cands = [Path(pf).expanduser() if pf and Path(pf).is_absolute() else root / pf] if pf else \
-        [root / "prototype-generated", root / "prototype"]
+        [root / "prototype-for-build", root / "prototype-generated", root / "prototype"]   # for-build: the version
+    # a person chose for the build (Elixa PROTOTYPING-DESIGN-2026-12-16), else the working prototype as before
     return next((c for c in cands if (c / "index.html").is_file()), None)
 
 

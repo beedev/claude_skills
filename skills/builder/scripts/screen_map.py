@@ -41,8 +41,8 @@ def prototype_screens(profile: dict) -> tuple:
     """([{id, route, roles}], {role: device}) or raises with the reason."""
     folder = prototype_folder(profile)
     if not folder:
-        raise RuntimeError("no prototype folder (builder.json \"prototypeFolder\", or <planningRoot>/prototype-generated "
-                           "or prototype/ with an index.html)")
+        raise RuntimeError("no prototype folder (builder.json \"prototypeFolder\", or <planningRoot>/prototype-for-build, "
+                           "prototype-generated or prototype/ with an index.html)")
     listed = folder / "screens.json"
     if listed.is_file():
         return json.loads(listed.read_text()), {}

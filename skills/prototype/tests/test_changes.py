@@ -70,41 +70,41 @@ def test_an_update_finds_brd_design_and_review_changes_and_the_list_drives_the_f
     assert set(rv) == {"F-1.1", "F-1.2"}                          # "Looks good" is not a change; declined is not an item
     assert rv["F-1.1"]["text"] == "Show the filters side by side" and rv["F-1.1"]["screens"] == ["orders"]
     assert pend["design"]["figma"] and [s["heading"] for s in pend["design"]["sections"]] == ["Colours"]
-    assert pend["next"] == 1
+    assert pend["next"] == 2                                      # the baseline is version 1: this update makes 2
 
     # the change list must carry every pending entry, with an action and a reason
-    lst = {"n": 1, "items": [
+    lst = {"n": 2, "items": [
         {"id": "REQ-1", "source": "requirement", "ref": "REQ-1", "what": "Orders: export action", "screens": ["orders"], "action": "apply", "why": "REQ-1 now asks for export"},
         {"id": "REQ-3", "source": "requirement", "ref": "REQ-3", "what": "Orders: PDF print removed", "screens": ["orders"], "action": "apply", "why": "REQ-3 removed"},
-        {"id": "D-1.1", "source": "design", "ref": "DESIGN.md Colours", "what": "Primary colour #0B4FA8", "screens": ["orders", "home"], "action": "apply", "why": "Figma Orders frame"},
+        {"id": "D-2.1", "source": "design", "ref": "DESIGN.md Colours", "what": "Primary colour #0B4FA8", "screens": ["orders", "home"], "action": "apply", "why": "Figma Orders frame"},
         {"id": "F-1.1", "project": "Demo", "source": "review", "ref": "F-1.1", "what": "Filters side by side", "screens": ["orders"], "action": "apply", "why": "within REQ-1"},
         {"id": "F-1.2", "project": "Demo", "source": "review", "ref": "F-1.2", "what": "Bulk delete", "screens": ["orders"], "action": "hold", "why": "a new capability: waits for a BRD change"}]}
-    (root / ".prototype" / "changes" / "1.json").write_text(json.dumps(lst))
-    r = run(S / "changes.py", "check", "--root", root, "--n", 1)
+    (root / ".prototype" / "changes" / "2.json").write_text(json.dumps(lst))
+    r = run(S / "changes.py", "check", "--root", root, "--n", 2)
     assert r.returncode == 1 and "requirement REQ-4 (added) is not in the list" in r.stdout
     lst["items"].append({"id": "REQ-4", "source": "requirement", "ref": "REQ-4", "what": "Bulk delete with a check",
                          "group": "ord", "action": "apply", "why": "REQ-4 added"})
-    (root / ".prototype" / "changes" / "1.json").write_text(json.dumps(lst))
-    assert run(S / "changes.py", "check", "--root", root, "--n", 1).returncode == 0
+    (root / ".prototype" / "changes" / "2.json").write_text(json.dumps(lst))
+    assert run(S / "changes.py", "check", "--root", root, "--n", 2).returncode == 0
 
     # the fixers report; one item nobody reported is failed, never silently done
-    (root / ".prototype" / "changes" / "1").mkdir()
-    (root / ".prototype" / "changes" / "1" / "fix-ord.json").write_text(json.dumps([
+    (root / ".prototype" / "changes" / "2").mkdir()
+    (root / ".prototype" / "changes" / "2" / "fix-ord.json").write_text(json.dumps([
         {"id": "REQ-1", "status": "done", "screens": ["orders"]}, {"id": "REQ-3", "status": "done", "screens": ["orders"]},
-        {"id": "F-1.1", "status": "done", "screens": ["orders"]}, {"id": "D-1.1", "status": "done", "screens": ["orders", "home"]}]))
-    r = run(S / "changes.py", "finish", "--root", root, "--proto", proto, "--n", 1)
+        {"id": "F-1.1", "status": "done", "screens": ["orders"]}, {"id": "D-2.1", "status": "done", "screens": ["orders", "home"]}]))
+    r = run(S / "changes.py", "finish", "--root", root, "--proto", proto, "--n", 2)
     assert r.returncode == 1 and "done 4" in r.stdout and "failed 1" in r.stdout and "held 1" in r.stdout, r.stdout
-    final = {i["id"]: i for i in json.loads((root / ".prototype" / "changes" / "1.json").read_text())["items"]}
+    final = {i["id"]: i for i in json.loads((root / ".prototype" / "changes" / "2.json").read_text())["items"]}
     assert final["REQ-4"]["status"] == "failed" and "no fixer reported" in final["REQ-4"]["note"]
     assert final["F-1.2"]["status"] == "held"
     js = (proto / "changes.js").read_text()
-    assert js.startswith("/* Written by changes.py") and '"id": "F-1.2"' in js and '"n": 1' in js
+    assert js.startswith("/* Written by changes.py") and '"id": "F-1.2"' in js and '"label": "Version 2"' in js
 
     # after the update: the BRD and design are the new "before"; a done review item never comes back, a held one does
     pend2 = run(S / "changes.py", "detect", "--root", root)
     p2 = json.loads((root / ".prototype" / "changes" / "pending.json").read_text())
     assert p2["requirements"] == [] and not p2["design"]["changed"]
-    assert [x["id"] for x in p2["review"]] == ["F-1.2"] and p2["next"] == 2, pend2.stdout
+    assert [x["id"] for x in p2["review"]] == ["F-1.2"] and p2["next"] == 3, pend2.stdout
 
 
 def test_the_saved_copy_not_the_live_file_is_the_before_and_a_regenerated_list_stops(tmp_path):
@@ -152,3 +152,49 @@ def test_review_items_span_lines_questions_are_not_changes_and_projects_keep_ids
     assert got == {("Demo", "F-2.1"): "Show the filters side by side\nand keep them open",
                    ("Demo mobile", "F-2.1"): "Bigger tap targets"}
     assert [q["id"] for q in pend["questions"]] == ["F-2.2"] and "QUESTION F-2.2" in r.stdout
+
+
+def test_typed_changes_versions_and_a_brought_in_history(tmp_path):
+    """PROTOTYPING-DESIGN-2026-12-16: a typed change is a fourth source; Elixa's page checks without writing; the
+    baseline and each update are kept for good with their inputs; history carried from another Elixa stays in the
+    footer."""
+    root = plan_folder(tmp_path)
+    proto = root / "prototype-generated"
+    (proto / "screens").mkdir(parents=True)
+    (proto / "index.html").write_text("<!doctype html>")
+    (proto / "screens" / "ord-orders.js").write_text("P.screen({id: 'orders'})")
+    (root / ".prototype" / "people.json").write_text("[]")
+    assert run(S / "changes.py", "snapshot", "--root", root).returncode == 0
+    r = run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", 1, "--kind", "baseline")
+    assert r.returncode == 0, r.stdout
+    v1 = root / ".prototype" / "versions" / "1"
+    pkg = json.loads((v1 / "package.json").read_text())
+    assert {"prototype/index.html", "inputs/inputs/requirements.json", "inputs/inputs/design-system/DESIGN.md",
+            "inputs/.prototype/people.json", "records/requirements.json", "version.json"} <= set(pkg["files"])
+    assert pkg["version"]["kind"] == "baseline" and pkg["version"]["v"] == 1
+    # a version is never changed
+    (proto / "index.html").write_text("<!doctype html><p>later")
+    assert "KEPT" in run(S / "changes.py", "freeze", "--root", root, "--proto", proto, "--v", 1).stdout
+    assert (v1 / "prototype" / "index.html").read_text() == "<!doctype html>"
+
+    (root / "inputs" / "prototype-changes.json").write_text(json.dumps([
+        {"id": "C-1", "text": "Make the filters sticky", "screen": "Orders", "by": "admin", "at": "2026-12-16T10:00"}]))
+    before = sorted(p.name for p in (root / ".prototype").rglob("*"))
+    r = run(S / "changes.py", "detect", "--root", root, "--print")
+    assert r.returncode == 0 and sorted(p.name for p in (root / ".prototype").rglob("*")) == before  # nothing written
+    pend = json.loads(r.stdout)
+    assert pend["typed"] == [{"id": "C-1", "text": "Make the filters sticky", "screen": "Orders", "screens": ["orders"],
+                              "by": "admin", "at": "2026-12-16T10:00"}] and pend["next"] == 2
+    run(S / "changes.py", "detect", "--root", root)
+    (root / ".prototype" / "changes" / "2.json").write_text(json.dumps({"n": 2, "items": []}))
+    r = run(S / "changes.py", "check", "--root", root, "--n", 2)
+    assert r.returncode == 1 and "typed change C-1 is not in the list" in r.stdout
+
+    # history brought in from another Elixa is kept in the footer, labelled with its project
+    brought = root / ".prototype" / "changes" / "brought-in" / "LMS"
+    brought.mkdir(parents=True)
+    (brought / "2.json").write_text(json.dumps({"n": 2, "finished_at": "2026-12-14T09:00", "items": [
+        {"id": "F-1.1", "source": "review", "what": "Filters side by side", "screens": ["orders"], "status": "done", "why": "x"}]}))
+    assert run(S / "changes.py", "js", "--root", root, "--proto", proto).returncode == 0
+    js = (proto / "changes.js").read_text()
+    assert '"label": "LMS, version 2"' in js and '"label": "Version 2"' in js

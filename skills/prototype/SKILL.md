@@ -154,6 +154,8 @@ prototype is `prototype-generated/` when made here, `prototype-updated/` when it
    handed over as done. Other gaps stay in COVERAGE.md and the report, with the reason.
 10. **Finish:** `changes.py snapshot --root <root>` (what this prototype is made from: the next update compares
     against it), `finish.py manifest --root <root> --proto PROTO --mode made|updated [--supplied <path>]`, then
+    (after the bundle below) `changes.py freeze --root <root> --proto PROTO --v 1 --kind baseline`: the baseline,
+    version 1, kept for good with every input it was made from (Elixa's Prototyping page), then
     `elixa_run.py finish done "<coverage after line>"` (or `failed "<the Musts that fail>"`). When linked to Elixa,
     one `codeloom_notify` kind report: the screens, each persona with its device and menu, the coverage before and
     after (Musts shown, failing, missing), the crawl per role, the checks, the decisions (added, removed, changed),
@@ -166,16 +168,19 @@ You write the design, the data, the frame and the plan, not the screens. Do not 
 
 ## /prototype update
 
-Applies what changed since the prototype was made or last updated, from any of three sources, and writes on each
-screen what changed and why (Elixa docs/elixa/PROTOTYPE-UPDATE-DESIGN-2026-12-16.md). The first prototype is the
-baseline; every later change is an update on top of it, never a new prototype. PROTO is the manifest's `prototype`.
+Applies what changed since the newest version, from any of four sources (requirements, design, review exports, and
+changes a person typed on Elixa's Prototyping page), makes the next version and writes on each screen what changed
+and why (Elixa docs/elixa/PROTOTYPE-UPDATE-DESIGN-2026-12-16.md, PROTOTYPING-DESIGN-2026-12-16.md). The first
+prototype is the baseline, version 1; each update makes the next version, never a new prototype. PROTO is the
+manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): first `changes.py freeze --root <root>
+--proto PROTO --v 1 --kind baseline --note "recorded at the first update"`.
 
 1. **Tell Elixa:** `elixa_run.py start prototype "/prototype update"`; `elixa_run.py check "<step>"` between steps;
    `finish.py time --step <name>` at each (detect, design, list, update, check-after, finish), `--step end` last.
 2. **Detect:** `python3 SKILL_DIR/scripts/changes.py detect --root <root>`. Exit 1 (nothing waits): finish `done`
    "nothing to update". Exit 3 (the requirements cannot be compared: their source changed, or most ids are new): end
    `failed` with what it printed and a `codeloom_notify` kind ask; never build a list of hundreds of items. Exit 0:
-   read `.prototype/changes/pending.json` (`next` is this update's number N).
+   read `.prototype/changes/pending.json` (`next` is the version this update makes: N).
 3. **Design, by you, before any fixer** (when `design.changed`): when Figma frames changed (`design.frames`), read
    them and write what they change into `inputs/design-system/DESIGN.md`, each change naming its frame (a
    customer's standards pack is never edited: where Figma and the pack disagree on a colour, type, spacing or
@@ -185,9 +190,9 @@ baseline; every later change is an update on top of it, never a new prototype. P
    design files with `PROTO/DESIGN.md` and `tokens.css` and list only what differs.
 4. **The change list:** write `.prototype/changes/N.json`, `{n: N, at, items: [{id, source: requirement|design|review,
    ref, what, screens, group (a new screen's group), project (review items), action: apply|hold, why, lead (true for
-   a design item you applied in step 3)}]}`: every pending requirement and review item, and one design item `D-N.<k>`
-   per design change. **Hold** a review item that would change what the product does (a new capability, a rule
-   dropped) and say which BRD change it needs; never apply it. A review item whose screen title matched two screens
+   a design item you applied in step 3)}]}`: every pending requirement, review item and typed change (`pending.typed`,
+   source `change`, its own id `C-<k>`), and one design item `D-N.<k>` per design change. **Hold** a review item that would change what the product does (a new capability, a rule
+   dropped) and say which BRD change it needs; never apply it. The same rule holds for a typed change. A review item whose screen title matched two screens
    (`ambiguous`): pick the screen. Questions (`pending.questions`) go in the report, not the list. Then
    `changes.py check --root <root> --n N` until OK.
 5. **Copy aside** PROTO to `<PROTO>-<date>/` (the comparison), and `build.py refresh-kit --out PROTO` (the footer).
@@ -197,7 +202,8 @@ baseline; every later change is an update on top of it, never a new prototype. P
 7. **Check, after:** `/prototype run` step 6 with `--label after`, then `finish.py log --root <root> --proto PROTO`.
    A Must failing or missing after the update: fix it yourself, check once more; still failing ends the run `failed`.
 8. **Finish:** `changes.py finish --root <root> --proto PROTO --n N` (an item no fixer reported is failed, never
-   done), `build.py bundle --out PROTO`, `finish.py manifest --root <root> --proto PROTO --mode updated`, then
+   done), `build.py bundle --out PROTO`, `finish.py manifest --root <root> --proto PROTO --mode update --version N`
+   (the baseline's facts are kept), `changes.py freeze --root <root> --proto PROTO --v N --kind update`, then
    `elixa_run.py finish done "<counts>"` (or `failed`). When linked to Elixa, one `codeloom_notify` kind report: the
    counts per source, each held item with the BRD change it needs, the questions, the failures, the screens to look
    at, and that the footer shows under "Changes" in the prototype bar.

@@ -6,6 +6,14 @@ Elixa docs/elixa/PROTOTYPE-UPDATE-DESIGN-2026-12-16.md.
     python3 changes.py finish   --root <planning folder> --proto <prototype folder> --n <update number>
     python3 changes.py snapshot --root <planning folder>
     python3 changes.py js       --root <planning folder> --proto <prototype folder>
+    python3 changes.py freeze   --root <planning folder> --proto <prototype folder> --v <version> [--kind baseline|update]
+
+Versions (Elixa docs/elixa/PROTOTYPING-DESIGN-2026-12-16.md): the first prototype is version 1, the baseline; each
+update makes the next version, and its change list carries that number (the first update writes changes/2.json, its
+design items are D-2.<k>). `freeze` keeps a version for good in .prototype/versions/<v>/: the prototype as it was,
+every input it was made from, the records, version.json and package.json (each file with its sha256): the folder is
+also what is shared with another Elixa. `detect --print` writes nothing and prints the pending JSON (Elixa's
+Prototyping page). A fourth source, typed changes, is read from inputs/prototype-changes.json.
 
 detect compares three sources with what the prototype was last made from (.prototype/sources/, kept by `snapshot`
 at the end of every run and update) and writes .prototype/changes/pending.json. Exit 0: something waits; 1: nothing;
@@ -38,6 +46,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from requirements import read as read_requirements  # noqa: E402
 
 REVIEW_DIR = "inputs/prototype-review"
+TYPED = "inputs/prototype-changes.json"
+VERSIONS = ".prototype/versions"
 DESIGN_DIRS = ["inputs/design-system"]
 SOURCES = ".prototype/sources"
 CHANGES = ".prototype/changes"
@@ -149,10 +159,40 @@ def updates(root: Path) -> list:
     return sorted((p for p in (root / CHANGES).glob("*.json") if p.stem.isdigit()), key=lambda p: int(p.stem))
 
 
+def next_version(root: Path) -> int:
+    """The version an update makes: one after the newest version (frozen, or whose change list exists); the
+    baseline is version 1."""
+    made = [int(p.name) for p in (root / VERSIONS).glob("*") if p.name.isdigit()]
+    return max([1, *made, *(int(p.stem) for p in updates(root))]) + 1
+
+
+def typed_changes(root: Path) -> list:
+    """What a person typed on Elixa's Prototyping page and no update has done yet."""
+    done = {it.get("id") for p in all_lists(root) for it in (jread(p, {}) or {}).get("items", [])
+            if it.get("source") == "change" and it.get("status") == "done"}
+    ids = {}
+    for s in live_screens(root):
+        ids[(s.get("title") or "").strip().lower()] = s.get("id")
+        ids[(s.get("id") or "").strip().lower()] = s.get("id")
+    out = []
+    for c in jread(root / TYPED, []) or []:
+        if c.get("id") and c["id"] not in done:
+            scr = ids.get((c.get("screen") or "").strip().lower())
+            out.append({"id": c["id"], "text": c.get("text", ""), "screen": c.get("screen"),
+                        "screens": [scr] if scr else [], "by": c.get("by"), "at": c.get("at")})
+    return out
+
+
+def all_lists(root: Path) -> list:
+    """Every change list that shaped this prototype: this project's updates and those a brought-in prototype carried
+    from the Elixa it was made in (an item done there is done here)."""
+    return updates(root) + sorted((root / CHANGES / "brought-in").glob("*/*.json"))
+
+
 def handled(root: Path) -> dict:
     """review key -> the status an earlier update gave it; only `done` keeps an item from coming back."""
     out = {}
-    for p in updates(root):
+    for p in all_lists(root):
         for it in (jread(p, {}) or {}).get("items", []):
             if it.get("source") == "review":
                 out[key(it.get("project", ""), it.get("id"))] = it.get("status") or it.get("action")
@@ -160,7 +200,8 @@ def handled(root: Path) -> dict:
 
 
 def review_changes(root: Path) -> tuple:
-    done = {k for k, v in handled(root).items() if v == "done"}
+    seen_before = handled(root)
+    done = {k for k, v in seen_before.items() if v == "done"}
     by_title = {}
     for s in live_screens(root):
         by_title.setdefault((s.get("title") or "").strip().lower(), []).append(s.get("id"))
@@ -177,7 +218,8 @@ def review_changes(root: Path) -> tuple:
             seen.add(k)
             ids = by_title.get(it["screen"].lower(), [])
             row = it | {"project": ex["project"], "file": f.name, "screens": ids,
-                        **({"ambiguous": True} if len(ids) > 1 else {})}
+                        **({"ambiguous": True} if len(ids) > 1 else {}),
+                        **({"held_before": True} if seen_before.get(k) in ("held", "hold") else {})}
             (questions if it["kind"] == "question" else items).append(row)
         if ex["unconsolidated"]:
             notes.append(f"{f.name}: {ex['unconsolidated']} comment(s) not consolidated in the review service; not read")
@@ -238,22 +280,31 @@ def design_changes(root: Path) -> dict:
 
 
 # ---------------------------------------------------------------- commands
-def detect(root: Path) -> int:
+def pending_changes(root: Path) -> dict:
     reqs, problem = requirement_changes(root)
     review, questions, notes = review_changes(root)
-    design = design_changes(root)
-    pending = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "requirements": reqs, "review": review,
-               "questions": questions, "design": design, "notes": notes, "next": len(updates(root)) + 1,
-               "problem": problem}
+    return {"at": datetime.datetime.now().isoformat(timespec="seconds"), "requirements": reqs, "review": review,
+            "questions": questions, "typed": typed_changes(root), "design": design_changes(root), "notes": notes,
+            "next": next_version(root), "problem": problem}
+
+
+def detect(root: Path, show: bool = False) -> int:
+    pending = pending_changes(root)
+    reqs, review, design, problem, notes, questions = (pending[k] for k in
+                                                       ("requirements", "review", "design", "problem", "notes", "questions"))
+    if show:                                         # Elixa's page: nothing written, the JSON on stdout
+        print(json.dumps(pending, ensure_ascii=False))
+        return 3 if problem else 0 if (reqs or review or pending["typed"] or design["changed"]) else 1
     jwrite(root / CHANGES / "pending.json", pending)
     if problem:
         print(f"CANNOT COMPARE THE REQUIREMENTS: {problem}. A person decides: update the screens from the whole new "
               "list (a new /prototype run in a new folder), or restore the list the prototype was made from.")
         return 3
-    any_ = bool(reqs or review or design["changed"])
+    any_ = bool(reqs or review or pending["typed"] or design["changed"])
     print(f"{'PENDING' if any_ else 'NOTHING TO UPDATE'}: requirements {len(reqs)}, review items {len(review)}, "
+          f"typed changes {len(pending['typed'])}, "
           f"design files {len(design['files'])} ({len(design['sections'])} sections, {len(design['frames'])} frames"
-          f"{', no earlier copy: all new' if design['first'] else ''}); update {pending['next']}")
+          f"{', no earlier copy: all new' if design['first'] else ''}); makes version {pending['next']}")
     for q in questions:
         print(f"QUESTION {q['id']} ({q['screen']}): {q['text']}")
     for r in review:
@@ -277,12 +328,14 @@ def check(root: Path, n: int) -> int:
                 if r["id"] not in req_ids]
     problems += [f"review item {r['id']} of '{r['project']}' is not in the list (give it its project)"
                  for r in pend.get("review", []) if key(r["project"], r["id"]) not in rev_keys]
+    typed_ids = {i.get("id") for i in items if i.get("source") == "change"}
+    problems += [f"typed change {t['id']} is not in the list" for t in pend.get("typed", []) if t["id"] not in typed_ids]
     if pend.get("design", {}).get("changed") and not any(i.get("source") == "design" for i in items):
         problems.append("the design changed and the list has no design item (write one per change, or one saying "
                         "why nothing on a screen changes)")
     for i in items:
-        if i.get("source") not in ("requirement", "design", "review"):
-            problems.append(f"{i.get('id')}: source must be requirement, design or review")
+        if i.get("source") not in ("requirement", "design", "review", "change"):
+            problems.append(f"{i.get('id')}: source must be requirement, design, review or change")
         if i.get("action") not in ("apply", "hold"):
             problems.append(f"{i.get('id')}: action must be apply or hold")
         if not (i.get("why") or "").strip() or not (i.get("what") or "").strip():
@@ -331,20 +384,101 @@ def finish(root: Path, proto: Path, n: int) -> int:
 
 
 def write_js(root: Path, proto: Path) -> None:
-    ups = []
-    for q in reversed(updates(root)):
+    """Every version's changes, newest first: this project's, then those a brought-in prototype carried from the
+    Elixa it was made in (.prototype/changes/brought-in/<project>/<v>.json), labelled with that project."""
+    def one(q: Path, label: str) -> dict:
         d = jread(q, {}) or {}
-        ups.append({"n": int(q.stem), "at": (d.get("finished_at") or d.get("at") or "")[:10],
-                    "items": [{k: i.get(k) for k in ("id", "source", "what", "screens", "status", "why")}
-                              for i in d.get("items", [])]})
+        return {"n": int(q.stem), "label": label, "at": (d.get("finished_at") or d.get("at") or "")[:10],
+                "items": [{k: i.get(k) for k in ("id", "source", "what", "screens", "status", "why")}
+                          for i in d.get("items", [])]}
+    ups = [one(q, f"Version {q.stem}") for q in reversed(updates(root))]
+    for proj in sorted((root / CHANGES / "brought-in").glob("*")):
+        ups += [one(q, f"{proj.name}, version {q.stem}") for q in
+                sorted((q for q in proj.glob("*.json") if q.stem.isdigit()), key=lambda q: -int(q.stem))]
     (proto / "changes.js").write_text(
         "/* Written by changes.py from .prototype/changes/: the footer \"Changes on this screen\". Never edit by hand; "
         "prototype-only, never part of the product. */\nwindow.CHANGES = "
         + json.dumps(ups, indent=1, ensure_ascii=False) + ";\n")
 
 
-def snapshot(root: Path) -> None:
-    """Keep what the prototype is now made from: the next update compares against it."""
+# ---------------------------------------------------------------- versions
+def version_inputs(root: Path) -> list:
+    """Every input a version is made from, as paths relative to the planning folder (PROTOTYPING-DESIGN section 5)."""
+    rel, _ = read_requirements(root)
+    files = [rel] if rel else []
+    disc = root / "inputs" / "discovery"
+    if disc.is_dir():
+        files += [p.relative_to(root).as_posix() for p in sorted(disc.rglob("*"))
+                  if p.is_file() and not p.name.startswith(".")]
+    files += design_files(root)
+    for d in (REVIEW_DIR,):
+        if (root / d).is_dir():
+            files += [p.relative_to(root).as_posix() for p in sorted((root / d).glob("*.md"))]
+    for f in (TYPED, ".prototype/people.json"):
+        if (root / f).is_file():
+            files.append(f)
+    seen, out = set(), []
+    for f in files:
+        if f not in seen and (root / f).is_file():
+            seen.add(f)
+            out.append(f)
+    return out
+
+
+def freeze(root: Path, proto: Path, v: int, kind: str, extra: dict = None) -> int:
+    """Keep version v for good: .prototype/versions/<v>/{prototype/, inputs/, records/, version.json, package.json}.
+    An existing version is never touched."""
+    dst = root / VERSIONS / str(v)
+    if dst.exists():
+        print(f"KEPT version {v} exists; a version is never changed")
+        return 0
+    if not (proto / "index.html").is_file():
+        print(f"NO prototype in {proto}")
+        return 2
+    tmp = root / VERSIONS / f".{v}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    shutil.copytree(proto, tmp / "prototype", ignore=shutil.ignore_patterns(".DS_Store", "node_modules"))
+    for rel in version_inputs(root):
+        out = tmp / "inputs" / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / rel, out)
+    rec = tmp / "records"
+    rec.mkdir(parents=True)
+    for f in ("decisions.json", "coverage-after.json", "people.json", "manifest.json"):
+        if (root / ".prototype" / f).is_file():
+            shutil.copy2(root / ".prototype" / f, rec / f)
+    # the requirements this version was made from: the copy its update compared against (sources/, kept by `finish`),
+    # else the run's own normalised copy (the baseline)
+    made_from = (jread(root / SOURCES / "requirements.json", {}) or {}).get("data")
+    if made_from:
+        jwrite(rec / "requirements.json", made_from)
+    elif (root / ".prototype" / "requirements.json").is_file():
+        shutil.copy2(root / ".prototype" / "requirements.json", rec / "requirements.json")
+    for q in updates(root):
+        if int(q.stem) <= v:
+            (rec / "changes").mkdir(exist_ok=True)
+            shutil.copy2(q, rec / "changes" / q.name)
+    if (root / CHANGES / "brought-in").is_dir():
+        shutil.copytree(root / CHANGES / "brought-in", rec / "changes" / "brought-in")
+    lst = jread(root / CHANGES / f"{v}.json", {}) or {}
+    counts = Counter(i.get("source") for i in lst.get("items", []))
+    held = sum(1 for i in lst.get("items", []) if i.get("status") == "held" or i.get("action") == "hold")
+    screens = len(list((proto / "screens").glob("*.js"))) if (proto / "screens").is_dir() else None
+    info = {"v": v, "kind": kind, "made_at": datetime.datetime.now().isoformat(timespec="seconds"),
+            "screen_files": screens, "changes": dict(counts), "held": held, "approved": None, **(extra or {})}
+    jwrite(tmp / "version.json", info)
+    files = {p.relative_to(tmp).as_posix(): sha(p) for p in sorted(tmp.rglob("*")) if p.is_file()}
+    jwrite(tmp / "package.json", {"format": "elixa-prototype-version/1", "version": info, "files": files})
+    tmp.rename(dst)
+    print(f"OK version {v} kept ({kind}): {len(files)} files")
+    return 0
+
+
+def snapshot(root: Path, design_only: bool = False) -> None:
+    """Keep what the prototype is now made from: the next update compares against it. design_only: when a prototype
+    made before versions existed is recorded as version 1, its design becomes the "before"; its requirements keep the
+    copy it was made from (.prototype/requirements.json), so edits since then still show."""
     src = root / SOURCES
     design = src / "design"
     if design.is_dir():
@@ -353,6 +487,8 @@ def snapshot(root: Path) -> None:
         dst = design / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / rel, dst)
+    if design_only:
+        return
     rel, data = read_requirements(root)
     if data:
         jwrite(src / "requirements.json", {"source": rel, "data": data})
@@ -360,18 +496,23 @@ def snapshot(root: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["detect", "check", "finish", "js", "snapshot"])
+    ap.add_argument("cmd", choices=["detect", "check", "finish", "js", "snapshot", "freeze"])
     ap.add_argument("--root", required=True)
     ap.add_argument("--proto")
     ap.add_argument("--n", type=int)
+    ap.add_argument("--v", type=int)
+    ap.add_argument("--kind", default="update", choices=["baseline", "update", "brought-in"])
+    ap.add_argument("--print", action="store_true", help="detect: print the pending JSON, write nothing")
+    ap.add_argument("--design-only", action="store_true", help="snapshot: keep only the design as the 'before'")
+    ap.add_argument("--note", help="freeze: a note kept in version.json (e.g. recorded later than made)")
     a = ap.parse_args()
     root = Path(a.root).resolve()
     if a.cmd == "detect":
-        return detect(root)
+        return detect(root, a.print)
     if a.cmd == "check":
         return check(root, a.n)
     if a.cmd == "snapshot":
-        snapshot(root)
+        snapshot(root, a.design_only)
         print("OK sources kept")
         return 0
     proto = Path(a.proto).resolve() if a.proto else None
@@ -380,6 +521,8 @@ def main() -> int:
         return 2
     if a.cmd == "finish":
         return finish(root, proto, a.n)
+    if a.cmd == "freeze":
+        return freeze(root, proto, a.v, a.kind, {"note": a.note} if a.note else None)
     write_js(root, proto)
     print("OK changes.js")
     return 0

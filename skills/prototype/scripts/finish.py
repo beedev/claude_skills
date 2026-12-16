@@ -1,7 +1,8 @@
 """The decision log, and the manifest that records what the prototype was made from.
 
     python3 finish.py log --root <planning folder> --proto <prototype folder>
-    python3 finish.py manifest --root <planning folder> --proto <prototype folder> --mode made|updated [--supplied <folder>]
+    python3 finish.py manifest --root <planning folder> --proto <prototype folder> --mode made|updated|update [--supplied <folder>] [--version <v>]
+    (update: a prototype update; the baseline's mode, supplied and made_at are kept, last_update is added)
     python3 finish.py stale --root <planning folder>
     python3 finish.py time --root <planning folder> --step <name>
 
@@ -62,7 +63,7 @@ def log(root: Path, proto: Path) -> int:
     return 1 if bad else 0
 
 
-def manifest(root: Path, proto: Path, mode: str, supplied: str) -> int:
+def manifest(root: Path, proto: Path, mode: str, supplied: str, version: int = None) -> int:
     def j(p):
         return json.loads(p.read_text()) if p.is_file() else None
     ins = {rel: sha(root / rel) for rel in INPUTS if (root / rel).exists()}
@@ -82,6 +83,13 @@ def manifest(root: Path, proto: Path, mode: str, supplied: str) -> int:
          "assertions": {"passed": asr.get("passed"), "failed": asr.get("failed"),
                         "rule_tests": sum(1 for t in asr.get("tests", []) if t.get("kind") == "rule")},
          "decisions": len(dec)}
+    old = j(root / ".prototype" / "manifest.json") or {}
+    if mode == "update":
+        # a prototype update (PROTOTYPING-DESIGN-2026-12-16): the baseline keeps how and when it was made; the update
+        # is recorded beside it, so Setup never reads a later update as the way the baseline was made
+        m.update({k: old.get(k) for k in ("mode", "supplied", "made_at")})
+        m["mode"] = m["mode"] or "made"
+        m["last_update"] = {"version": version, "at": datetime.datetime.now().isoformat(timespec="seconds")}
     (root / ".prototype" / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
     print(f"OK manifest: {m['screens']} screens, {m['missing']} missing, {m['assertions']['passed']} tests passed, "
           f"{len(dec)} decisions")
@@ -127,10 +135,11 @@ if __name__ == "__main__":
     ap.add_argument("--proto")
     ap.add_argument("--mode", default="made")
     ap.add_argument("--supplied", default="")
+    ap.add_argument("--version", type=int, help="manifest --mode update: the version the update made")
     a = ap.parse_args()
     root = Path(a.root).resolve()
     proto = None
     if a.proto:
         proto = Path(a.proto) if Path(a.proto).is_absolute() else root / a.proto
-    sys.exit({"time": lambda: timing(root, a.step), "log": lambda: log(root, proto), "manifest": lambda: manifest(root, proto, a.mode, a.supplied),
+    sys.exit({"time": lambda: timing(root, a.step), "log": lambda: log(root, proto), "manifest": lambda: manifest(root, proto, a.mode, a.supplied, a.version),
               "stale": lambda: stale(root)}[a.cmd]())

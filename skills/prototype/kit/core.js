@@ -310,7 +310,7 @@
       .filter((x) => x.items.length);
     if (!ups.length) return '';
     return `<footer class="chg-footer" data-proto-only="1"><b>Changes on this screen</b>${ups.map(({ u, items }) =>
-      `<div class="chg-up"><span class="chg-n">Update ${P.esc(u.n)}${u.at ? ' · ' + P.esc(u.at) : ''}</span><ul>${items.map((i) =>
+      `<div class="chg-up"><span class="chg-n">${P.esc(u.label || 'Version ' + u.n)}${u.at ? ' · ' + P.esc(u.at) : ''}</span><ul>${items.map((i) =>
         `<li class="chg-${P.esc(i.status || '')}"><span class="chg-src">${i.status === 'held' ? 'Held' : P.esc(SOURCE[i.source] || i.source)}</span>`
         + `<span class="chg-id">${P.esc(i.id)}</span> ${P.esc(i.what || '')}${i.status === 'held' ? ` <i>(${P.esc(i.why || 'waits for a requirement change')})</i>` : i.status === 'failed' ? ' <i>(not done)</i>' : ''}</li>`).join('')}</ul></div>`).join('')}</footer>`;
   }
