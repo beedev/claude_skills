@@ -417,18 +417,29 @@ def scan(root: Path, sources: List[Path], update: bool) -> Dict[str, Any]:
             "images_tiled": len(tiled),
         },
     }
-    inv["batches"] = _batches(inv)
+    inv["batches"] = _batches(inv, work / "digests")
     prev_path.write_text(json.dumps(inv, indent=1))
     (work / "sources.md").write_text(_markdown(inv))
     return inv
 
 
-def _batches(inv: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _batches(inv: Dict[str, Any], digests: Path) -> List[Dict[str, Any]]:
     """Group the reading into digest batches: small files together, a big file split by section range, sheets in
-    groups. In update mode only new and changed files are batched."""
+    groups. In update mode only new and changed files are batched, only sheets that hold a new or changed
+    screenshot, and batch ids go on after the digests already written (a new B01 would overwrite or be skipped as
+    the old B01)."""
+    def last(prefix: str) -> int:
+        if not inv["update"] or not digests.is_dir():
+            return 0
+        nums = [int(p.stem[1:]) for p in digests.glob(f"{prefix}*.json") if p.stem[1:].isdigit()]
+        return max(nums + [0])
+    b0, s0 = last("B"), last("S")
     out: List[Dict[str, Any]] = []
     cur: List[str] = []
     n = 0
+
+    def bid() -> str:
+        return f"B{b0 + sum(1 for x in out if x['id'].startswith('B')) + 1:02d}"
     texts = [r for r in inv["files"] if r.get("sections") and r["status"] != "removed"
              and (not inv["update"] or r["status"] in ("new", "changed"))]
     for r in sorted(texts, key=lambda x: -x["sections"]):
@@ -436,18 +447,22 @@ def _batches(inv: Dict[str, Any]) -> List[Dict[str, Any]]:
         if k > BATCH_SECTIONS:
             for lo in range(1, k + 1, BATCH_SECTIONS):
                 hi = min(k, lo + BATCH_SECTIONS - 1)
-                out.append({"id": f"B{len(out) + 1:02d}", "sections": [f"{r['id']}-{lo:03d}..{hi:03d}"]})
+                out.append({"id": bid(), "sections": [f"{r['id']}-{lo:03d}..{hi:03d}"]})
             continue
         if n + k > BATCH_SECTIONS and cur:
-            out.append({"id": f"B{len(out) + 1:02d}", "sections": cur})
+            out.append({"id": bid(), "sections": cur})
             cur, n = [], 0
         cur.append(f"{r['id']}-001..{k:03d}")
         n += k
     if cur:
-        out.append({"id": f"B{len(out) + 1:02d}", "sections": cur})
+        out.append({"id": bid(), "sections": cur})
     sheets = inv.get("sheets", [])
+    if inv["update"]:
+        fresh = {r["id"] for r in inv["files"] if r["kind"] == "image" and r["status"] in ("new", "changed")}
+        sheets = [s for s in sheets if fresh & set(s.get("images", []))]
     for i in range(0, len(sheets), SHEETS_PER_AGENT):
-        out.append({"id": f"S{i // SHEETS_PER_AGENT + 1:02d}", "sheets": [x["file"] for x in sheets[i:i + SHEETS_PER_AGENT]]})
+        out.append({"id": f"S{s0 + i // SHEETS_PER_AGENT + 1:02d}",
+                    "sheets": [x["file"] for x in sheets[i:i + SHEETS_PER_AGENT]]})
     return out
 
 
