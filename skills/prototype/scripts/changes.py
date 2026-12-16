@@ -362,7 +362,15 @@ def finish(root: Path, proto: Path, n: int) -> int:
     results = {}
     for g in sorted((root / CHANGES / str(n)).glob("fix-*.json")):
         for r in jread(g, []) or []:
-            results[r.get("id")] = r
+            k = r.get("id")
+            if k not in results:
+                results[k] = dict(r)
+                continue
+            # one item spread over groups (its screens sit in several): a failure in any group wins, the screens add up
+            had = results[k]
+            if r.get("status") == "failed" and had.get("status") != "failed":
+                had["status"], had["note"] = "failed", r.get("note")
+            had["screens"] = list(dict.fromkeys((had.get("screens") or []) + (r.get("screens") or [])))
     for it in lst.get("items", []):
         if it.get("action") == "hold":
             it["status"] = "held"

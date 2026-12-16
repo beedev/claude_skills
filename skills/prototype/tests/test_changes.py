@@ -216,3 +216,30 @@ def test_changes_js_carries_each_change_scope(tmp_path):
     js = (proto / "changes.js").read_text()
     data = json.loads(js[js.index("= ") + 2:].rstrip().rstrip(";"))
     assert [(i["id"], i["scope"]) for i in data[0]["items"]] == [("D-2.1", "shared"), ("F-1.1", "screen"), ("C-1", "shared")]
+
+
+def test_an_item_two_groups_report_is_failed_when_either_fails_and_keeps_both_groups_screens(tmp_path):
+    """LMS v2, 16 Dec: an item whose screens sit in two groups is reported by both fixers. The last report used to win,
+    so "done" from one group hid "failed" from the other (fix-home sorts before fix-ord)."""
+    root = plan_folder(tmp_path)
+    proto = root / "prototype-generated"
+    proto.mkdir()
+    assert run(S / "changes.py", "snapshot", "--root", root).returncode == 0
+    ch = root / ".prototype" / "changes"
+    (ch / "2").mkdir(parents=True)
+    (ch / "2.json").write_text(json.dumps({"n": 2, "items": [
+        {"id": "D-2.1", "source": "design", "ref": "DESIGN.md Colours", "what": "Primary colour", "screens": ["orders", "home"],
+         "action": "apply", "why": "Figma"},
+        {"id": "REQ-2", "source": "requirement", "ref": "REQ-2", "what": "Home: waiting list", "screens": ["home", "orders"],
+         "action": "apply", "why": "REQ-2"}]}))
+    (ch / "2" / "fix-home.json").write_text(json.dumps([
+        {"id": "D-2.1", "status": "failed", "screens": ["home"], "note": "home card has no colour token"},
+        {"id": "REQ-2", "status": "done", "screens": ["home"]}]))
+    (ch / "2" / "fix-ord.json").write_text(json.dumps([
+        {"id": "D-2.1", "status": "done", "screens": ["orders"]},
+        {"id": "REQ-2", "status": "done", "screens": ["orders"]}]))
+    r = run(S / "changes.py", "finish", "--root", root, "--proto", proto, "--n", 2)
+    assert r.returncode == 1 and "failed 1" in r.stdout and "done 1" in r.stdout, r.stdout
+    final = {i["id"]: i for i in json.loads((ch / "2.json").read_text())["items"]}
+    assert final["D-2.1"]["status"] == "failed" and final["D-2.1"]["note"] == "home card has no colour token"
+    assert final["REQ-2"]["status"] == "done" and final["REQ-2"]["screens"] == ["home", "orders"]

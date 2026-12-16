@@ -7,6 +7,10 @@ needs a shared change the lead did not make, report it and leave the item failed
 
 Your items, in the order to apply them (requirements, then design, then review): {{ITEMS}}
 
+When `{{ROOT}}/.prototype/changes/update-{{N}}-items.json` exists, read your group's entry there first: it holds each
+item in full (`what`, `why`, `text`: the requirement as it reads now, `before`: as it read before, `priority`, and
+for a design item a `reference` to earlier work you may take); the list above may be shortened.
+
 Each item is `{id, source, what, screens, why}` (a new requirement may name your group instead of screens):
 - `requirement`: a requirement was added, changed or removed. Make the screens show what it now asks: add it where it
   belongs (named in the screen's `reqs`), change what changed, and remove what a removed requirement alone asked for
