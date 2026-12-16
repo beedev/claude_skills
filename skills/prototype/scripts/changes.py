@@ -147,8 +147,8 @@ def parse_export(text: str) -> dict:
             else:
                 last["text"] = (last["text"] + "\n" + line.strip()).strip()
     part = text.split("## Not consolidated yet", 1)
-    open_ = sum(1 for l in part[1].splitlines() if l.startswith("- ")) if len(part) == 2 else 0
-    return {"project": project, "items": items, "unconsolidated": open_}
+    open_ = [l[2:].strip() for l in part[1].splitlines() if l.startswith("- ")] if len(part) == 2 else []
+    return {"project": project, "items": items, "unconsolidated": len(open_), "open": open_}
 
 
 def key(project: str, fid: str) -> str:
@@ -206,6 +206,7 @@ def review_changes(root: Path) -> tuple:
     for s in live_screens(root):
         by_title.setdefault((s.get("title") or "").strip().lower(), []).append(s.get("id"))
     items, questions, notes, seen = [], [], [], set()
+    open_comments = []                       # comments the review admin has not consolidated: shown, never applied
     for f in sorted((root / REVIEW_DIR).glob("*.md")):
         ex = parse_export(f.read_text(errors="replace"))
         if not ex["project"]:
@@ -223,7 +224,8 @@ def review_changes(root: Path) -> tuple:
             (questions if it["kind"] == "question" else items).append(row)
         if ex["unconsolidated"]:
             notes.append(f"{f.name}: {ex['unconsolidated']} comment(s) not consolidated in the review service; not read")
-    return items, questions, notes
+            open_comments += [{"project": ex["project"], "file": f.name, "text": t} for t in ex["open"]]
+    return items, questions, notes, open_comments
 
 
 # ---------------------------------------------------------------- design
@@ -266,7 +268,7 @@ def design_changes(root: Path) -> dict:
                 if a.get(h) != b.get(h):
                     secs.append({"file": rel, "heading": h,
                                  "kind": "added" if h not in a else "removed" if h not in b else "changed",
-                                 "before": (a.get(h) or "")[:1200], "after": (b.get(h) or "")[:1200]})
+                                 "before": a.get(h) or "", "after": b.get(h) or ""})
         elif cur.suffix.lower() in IMAGE:
             images.append({"file": rel, "kind": "changed" if old.is_file() else "added"})
     if src.is_dir():
@@ -282,9 +284,10 @@ def design_changes(root: Path) -> dict:
 # ---------------------------------------------------------------- commands
 def pending_changes(root: Path) -> dict:
     reqs, problem = requirement_changes(root)
-    review, questions, notes = review_changes(root)
+    review, questions, notes, open_comments = review_changes(root)
     return {"at": datetime.datetime.now().isoformat(timespec="seconds"), "requirements": reqs, "review": review,
             "questions": questions, "typed": typed_changes(root), "design": design_changes(root), "notes": notes,
+            "open_comments": open_comments,
             "next": next_version(root), "problem": problem}
 
 
