@@ -206,7 +206,9 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    where), action: "apply", why (the comment ids and, when it touches a requirement, which)}`. **done_when** is the
    test of done: `{type: "absent", text}` for words that must be gone, `{type: "present", text}` for words that must
    show, each with `role` (the role id) and `screens` when it is not everywhere, and `regex: true` when the text is a
-   pattern; `{type: "person", what}` for what only an eye can judge (a layout, "more engaging"). Scripted checks run
+   pattern; `{type: "person", what}` for what only an eye can judge (a layout, "more engaging"). Never check for a
+   requirement or decision id (`D-30`, `HOM-15`): ids show only when the prototype bar's "Requirement ids" is on,
+   and checks read the page as a person sees it. Scripted checks run
    on the visible text of every screen whose address needs no record id, per role and device: text that shows only
    after a click (a tab, a dialog) or only on a record's page is a person check. Every comment goes in the list's
    `comments`: `[{id, project, outcome, item (change and hold: the item's id), why (question: the question;
@@ -245,7 +247,9 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    A Must failing or missing after the update: fix it yourself, check once more; still failing ends the run `failed`.
    Then **from the outside**: `changes.py verify --root <root> --proto PROTO --n N` runs every item's scripted
    `done_when` on what each screen shows; a FAIL is fixed by you once (the place it names), then verify again; a
-   fixer's "done" never stands against a failed check. `changes.py compare --root <root> --proto PROTO --n N`
+   fixer's "done" never stands against a failed check. A check may be rewritten after verify only when the check
+   itself was wrong (it looked for something a person never sees), never to make a change pass; the report lists
+   every check rewritten after verify, before and after, with the reason. `changes.py compare --root <root> --proto PROTO --n N`
    compares every screen with version N-1: screens that changed with no item naming them, pages that now scroll
    sideways, and tables that now hide a column behind a sideways scroll; it writes the before-and-after page
    `.prototype/changes/N/compare/index.html`. Open each flagged screen's pictures: a change no item asked for, or a
