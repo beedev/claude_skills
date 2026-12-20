@@ -623,6 +623,14 @@ def verify(root: Path, proto: Path, n: int) -> int:
     return 0 if not bad else 1
 
 
+def names(root: Path) -> tuple:
+    """({screen id: title}, {persona id: name}), for pages a customer reads: never "tpl-workflow" or "crew"."""
+    scr = {x.get("id"): x.get("title") for x in live_screens(root) if x.get("id") and x.get("title")}
+    ppl = {x.get("id"): x.get("name") for x in (jread(root / ".prototype" / "people.json", []) or [])
+           if isinstance(x, dict) and x.get("id") and x.get("name")}
+    return scr, ppl
+
+
 def reviewers_words(root: Path) -> dict:
     """(project, comment id) -> the comment as the review service exported it (reviewer, screen, text)."""
     said = {}
@@ -642,6 +650,7 @@ def summary(root: Path, lst: dict, n: int, shown: list) -> str:
     import html as _html
     esc = lambda t: _html.escape(str(t or ""))
     said = reviewers_words(root)
+    title, _ = names(root)
     comments = lst.get("comments") or []
     items = {i["id"]: i for i in lst.get("items", [])}
     apply = [i for i in lst.get("items", []) if i.get("action") == "apply"]
@@ -675,7 +684,7 @@ def summary(root: Path, lst: dict, n: int, shown: list) -> str:
             continue
         on = next((x for x in i.get("screens") or [] if x in shown), None)
         look.append(f"<li><b>{esc(i['id'])}</b> {esc(i.get('what'))}<p>{'; '.join(esc(w) for w in what)}"
-                    + (f" <a href='#s-{esc(on)}'>see {esc(on)}</a>" if on else "") + "</p></li>")
+                    + (f" <a href='#s-{esc(on)}'>see {esc(title.get(on, on))}</a>" if on else "") + "</p></li>")
     # a change whose screens have no picture below (the menu on every screen, "*"; a step inside a form; a screen
     # whose text did not change): listed here with its comments, so every comment of the update is on the page
     other = []
@@ -686,7 +695,8 @@ def summary(root: Path, lst: dict, n: int, shown: list) -> str:
         v = ver.get(i["id"])
         res = ("" if not v else " <span class=ok>check passed</span>" if v["ok"] and v.get("checks")
                else " <span class=bad>check failed</span>" if not v["ok"] else "")
-        where = "every screen" if "*" in (i.get("screens") or []) else ", ".join(i.get("screens") or []) or "?"
+        where = ("every screen" if "*" in (i.get("screens") or [])
+                 else ", ".join(title.get(x, x) for x in i.get("screens") or []) or "?")
         other.append(f"<li><b>{esc(i['id'])}</b>{res} {esc(i.get('what'))} <span class=small>(on: {esc(where)})</span>"
                      + (f"<ul class=small>{''.join(f'<li>{words(c)}</li>' for c in cs)}</ul>" if cs else "") + "</li>")
     scripted = [i for i in apply if any(c.get("type") in ("absent", "present") for c in i.get("done_when") or [])]
@@ -745,7 +755,10 @@ def modified(root: Path, lst: dict, screen: str, ids: list, n: int) -> str:
         # a where line starts with the screens it is on: "me, library: ..." or "documents (crew view): ..."
         on = lambda w: screen.lower() in [re.sub(r"\s*\(.*\)$", "", x).strip().lower()
                                           for x in w.split(":", 1)[0].split(",")]
-        here = [w for w in it.get("where") or [] if on(w)] or (it.get("where") or [])
+        # only the lines for this screen (the others may name a file, which the customer does not need), shown
+        # without the screen-list prefix: the heading above already names the screen
+        here = [w.split(":", 1)[1].strip() if ":" in w else w for w in it.get("where") or [] if on(w)]
+        here = [re.sub(r"\s*\((?:changed |made )?(?:by )?(?:the )?lead\b[^)]*\)", "", w) for w in here]   # a note to us
         asked = []
         for c in it.get("comments") or []:
             m = said.get((it.get("project") or "", c))
@@ -799,6 +812,7 @@ def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
     first = [changed[s][0] for s in show]
     look.pictures(before_dir, [k for k in first if k in before], out, "before")
     look.pictures(proto, [k for k in first if k in after], out, "after")
+    title, ppl = names(root)
     projs = sorted({i.get("project") for i in lst.get("items", []) if i.get("project")})
     proj = projs[0] if len(projs) == 1 else ""
     rows = []
@@ -807,7 +821,8 @@ def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
         why = modified(root, lst, s, named.get(s, []), n)
         img = lambda tag: (f"<img src='{embed(out / f'{s}.{role}.{dev}.{tag}.png')}'>"
                            if (out / f"{s}.{role}.{dev}.{tag}.png").is_file() else "<p>(not on this side)</p>")
-        rows.append(f"<h3 id='s-{_html.escape(s)}'>{_html.escape(s)} · {role} · {dev}</h3>{why}"
+        rows.append(f"<h3 id='s-{_html.escape(s)}'>{_html.escape(title.get(s, s))} · {_html.escape(ppl.get(role, role))}"
+                    f" · {dev}</h3>{why}"
                     f"<div class=r><figure><figcaption>Version {n - 1}</figcaption>{img('before')}</figure>"
                     f"<figure><figcaption>Version {n}</figcaption>{img('after')}</figure></div>")
     (out / "index.html").write_text(
@@ -821,7 +836,8 @@ def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
         + summary(root, lst, n, show)
         + "<h2>The screens, before and after</h2><p>{0} screens changed; shown: {1}. Changed with no item: {2}. "
         "Pages that now scroll sideways: {3}. Tables that now hide a column behind a sideways scroll: {4}.</p>".format(
-            len(changed), len(show), ", ".join(unexplained) or "none", ", ".join(sideways) or "none",
+            len(changed), len(show), ", ".join(title.get(x, x) for x in unexplained) or "none",
+            ", ".join(sideways) or "none",
             _html.escape(", ".join(hides)) or "none")
         + "".join(rows))
     page = (out / "index.html").relative_to(root).as_posix()

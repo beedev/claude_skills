@@ -169,7 +169,7 @@ def test_a_check_never_passes_on_a_page_that_did_not_draw():
 def test_the_compare_page_says_above_each_screen_what_was_modified_there_and_who_asked(tmp_path):
     """His ask (20 Dec): before each screen's pictures, what was changed on it. The words come from the export."""
     root = setup(tmp_path)
-    item = dict(GOOD, where=["Orders: the filter bar", "home, reports (manager view): a count moved"])
+    item = dict(GOOD, where=["Orders: the filter bar (lead)", "home, reports (manager view): a count moved"])
     lst = {"n": 2, "items": [item]}
     (root / ".prototype" / "changes" / "2").mkdir(parents=True)
     (root / ".prototype" / "changes" / "2" / "verify.json").write_text(
@@ -178,8 +178,10 @@ def test_the_compare_page_says_above_each_screen_what_was_modified_there_and_who
     assert "R-2.1" in page and "the filters in one row" in page and "check passed" in page
     assert "Show the filters side by side" in page and "Anurag · HTC" in page      # the reviewer's own words
     assert "the filter bar" in page and "a count moved" not in page                # only this screen's where
+    assert "(lead)" not in page                                                    # our notes stay ours
     assert "the filters sit side by side on desktop" in page                       # what a person must look at
     assert "a count moved" in modified(root, lst, "reports", ["R-2.1"], 2)
+    assert "Where" not in modified(root, lst, "home2", ["R-2.1"], 2)      # no line for this screen: none shown
     assert "No item names this screen" in modified(root, lst, "home", [], 2)
 
 
