@@ -623,6 +623,108 @@ def verify(root: Path, proto: Path, n: int) -> int:
     return 0 if not bad else 1
 
 
+def reviewers_words(root: Path) -> dict:
+    """(project, comment id) -> the comment as the review service exported it (reviewer, screen, text)."""
+    said = {}
+    for f in sorted((root / REVIEW_DIR).glob("*.md")):
+        ex = parse_export(f.read_text(errors="replace"))
+        for c in ex["comments"]:
+            said[(ex["project"], c["id"])] = c
+    return said
+
+
+def summary(root: Path, lst: dict, n: int, shown: list) -> str:
+    """The top of the compare page, so the page is the update's whole report for the customer (Bharath, 20 Dec): the
+    counts, then every comment that changed no screen, in the order the customer must act on them (the questions,
+    then the held ones and what blocks each, then looks good and declined), then the changes a person must still look
+    at, each linked to its screen below. Every comment of the update is on the page: as a change above its screen,
+    or here."""
+    import html as _html
+    esc = lambda t: _html.escape(str(t or ""))
+    said = reviewers_words(root)
+    comments = lst.get("comments") or []
+    items = {i["id"]: i for i in lst.get("items", [])}
+    apply = [i for i in lst.get("items", []) if i.get("action") == "apply"]
+    ver = (jread(root / CHANGES / str(n) / "verify.json", {}) or {}).get("items", {})
+    by = {}
+    for c in comments:
+        by.setdefault(c.get("outcome"), []).append(c)
+
+    def words(c):
+        m = said.get((c.get("project") or "", c.get("id"))) or {}
+        t = m.get("text") or ""
+        return (f"<b>{esc(c.get('id'))}</b> · {esc(m.get('reviewer') or '?')} · {esc(m.get('screen') or '')}"
+                + (f": “{esc(t[:400])}{'…' if len(t) > 400 else ''}”" if t else ""))
+
+    def section(title, note, rows):
+        return (f"<h2>{title} ({len(rows)})</h2><p class=small>{note}</p><ol class=sum>{''.join(rows)}</ol>"
+                if rows else "")
+
+    q = [f"<li>{words(c)}<p><b>Our proposed answer:</b> {esc(c.get('why'))}</p></li>" for c in by.get("question", [])]
+    h = []
+    for c in by.get("hold", []):
+        it = items.get(c.get("item")) or {}
+        h.append(f"<li>{words(c)}<p><b>{esc(it.get('id'))}</b> {esc(it.get('what'))}</p>"
+                 f"<p><b>Waits for:</b> {esc(it.get('why') or c.get('why'))}</p></li>")
+    rest = [f"<li>{words(c)}<p><b>{'Already as asked' if c.get('outcome') == 'looks good' else 'Declined'}:</b> "
+            f"{esc(c.get('why'))}</p></li>" for c in by.get("looks good", []) + by.get("declined", [])]
+    look = []
+    for i in apply:
+        what = [c.get("what") for c in i.get("done_when") or [] if c.get("type") == "person"]
+        if not what:
+            continue
+        on = next((x for x in i.get("screens") or [] if x in shown), None)
+        look.append(f"<li><b>{esc(i['id'])}</b> {esc(i.get('what'))}<p>{'; '.join(esc(w) for w in what)}"
+                    + (f" <a href='#s-{esc(on)}'>see {esc(on)}</a>" if on else "") + "</p></li>")
+    # a change whose screens have no picture below (the menu on every screen, "*"; a step inside a form; a screen
+    # whose text did not change): listed here with its comments, so every comment of the update is on the page
+    other = []
+    for i in apply:
+        if any(x in shown for x in i.get("screens") or []):
+            continue
+        cs = [c for c in comments if c.get("item") == i["id"]]
+        v = ver.get(i["id"])
+        res = ("" if not v else " <span class=ok>check passed</span>" if v["ok"] and v.get("checks")
+               else " <span class=bad>check failed</span>" if not v["ok"] else "")
+        where = "every screen" if "*" in (i.get("screens") or []) else ", ".join(i.get("screens") or []) or "?"
+        other.append(f"<li><b>{esc(i['id'])}</b>{res} {esc(i.get('what'))} <span class=small>(on: {esc(where)})</span>"
+                     + (f"<ul class=small>{''.join(f'<li>{words(c)}</li>' for c in cs)}</ul>" if cs else "") + "</li>")
+    scripted = [i for i in apply if any(c.get("type") in ("absent", "present") for c in i.get("done_when") or [])]
+    passed = sum(1 for i in scripted if (ver.get(i["id"]) or {}).get("ok"))
+    from_c = len(by.get("change", []))
+    head = (f"<p class=counts><b>{len(comments)} review comments</b>: {from_c} became {len(apply)} changes "
+            f"({passed} of {len(scripted)} with a scripted check pass it on the screens; {len(look)} for a person to look "
+            f"at), {len(by.get('question', []))} questions, "
+            f"{len(by.get('hold', []))} held, {len(by.get('looks good', []))} already as asked, "
+            f"{len(by.get('declined', []))} declined.</p>") if comments else ""
+    return (head
+            + section("Questions for you", "Nothing changes on the screens until you answer. Answer as a comment on "
+                      "the screen in the review site; the next update applies the answer.", q)
+            + section("Held until the requirements change", "A real change, but the requirements (BRD) say "
+                      "otherwise or say nothing; it comes back at every update until they change.", h)
+            + section("Already as asked, and declined", "", rest)
+            + section("Other changes, with no picture below", "Made once to a part every screen shares (the menu, "
+                      "the top bar) or inside a step of a form; open the prototype to see them.", other)
+            + section("For a person to look at", "Changes a script cannot judge (layout, wording, feel); please look "
+                      "at each.", look))
+
+
+def embed(png: Path) -> str:
+    """A picture inside the page (JPEG), so the page is one file that can be sent on its own."""
+    import base64
+    import io
+    try:
+        from PIL import Image
+        im = Image.open(png).convert("RGB")
+        if im.width > 1100:                      # half the page's width at most: sharp enough, a third of the size
+            im = im.resize((1100, round(im.height * 1100 / im.width)), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=72, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except ImportError:
+        return "data:image/png;base64," + base64.b64encode(png.read_bytes()).decode()
+
+
 def modified(root: Path, lst: dict, screen: str, ids: list, n: int) -> str:
     """What was changed on one screen, for the compare page, above its pictures: per item naming the screen, what it
     changes, where on this screen, its check result, what a person must look at, and the reviewers' own words that
@@ -631,11 +733,7 @@ def modified(root: Path, lst: dict, screen: str, ids: list, n: int) -> str:
     esc = lambda t: _html.escape(str(t or ""))
     if not ids:
         return "<p class=bad><b>No item names this screen</b>: the change here was not asked for.</p>"
-    said = {}
-    for f in sorted((root / REVIEW_DIR).glob("*.md")):
-        ex = parse_export(f.read_text(errors="replace"))
-        for c in ex["comments"]:
-            said[(ex["project"], c["id"])] = c
+    said = reviewers_words(root)
     checked = (jread(root / CHANGES / str(n) / "verify.json", {}) or {}).get("items", {})
     by_id = {it["id"]: it for it in lst.get("items", [])}
     out = []
@@ -701,13 +799,15 @@ def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
     first = [changed[s][0] for s in show]
     look.pictures(before_dir, [k for k in first if k in before], out, "before")
     look.pictures(proto, [k for k in first if k in after], out, "after")
+    projs = sorted({i.get("project") for i in lst.get("items", []) if i.get("project")})
+    proj = projs[0] if len(projs) == 1 else ""
     rows = []
     for s, k in zip(show, first):
         role, dev, _ = k.split("|")
         why = modified(root, lst, s, named.get(s, []), n)
-        img = lambda tag: (f"<img src='{s}.{role}.{dev}.{tag}.png'>" if (out / f"{s}.{role}.{dev}.{tag}.png").is_file()
-                           else "<p>(not on this side)</p>")
-        rows.append(f"<h2>{_html.escape(s)} · {role} · {dev}</h2>{why}"
+        img = lambda tag: (f"<img src='{embed(out / f'{s}.{role}.{dev}.{tag}.png')}'>"
+                           if (out / f"{s}.{role}.{dev}.{tag}.png").is_file() else "<p>(not on this side)</p>")
+        rows.append(f"<h3 id='s-{_html.escape(s)}'>{_html.escape(s)} · {role} · {dev}</h3>{why}"
                     f"<div class=r><figure><figcaption>Version {n - 1}</figcaption>{img('before')}</figure>"
                     f"<figure><figcaption>Version {n}</figcaption>{img('after')}</figure></div>")
     (out / "index.html").write_text(
@@ -715,10 +815,13 @@ def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
         "margin:20px}}.r{{display:flex;gap:16px;align-items:flex-start}}figure{{margin:0;flex:1}}img{{width:100%;"
         "border:1px solid #ccc}}.item{{border-left:3px solid #36c;padding:2px 10px;margin:6px 0;background:#f6f8fc}}"
         ".item p{{margin:4px 0}}.small{{font-size:13px;color:#444}}.ok{{color:#070}}.bad{{color:#b00}}.look{{color:#a60}}"
-        "</style><h1>Version {0} against version {1}</h1><p>{2} screens changed; shown: {3}. "
-        "Changed with no item: {4}. Pages that now scroll sideways: {5}. Tables that now hide a column behind a "
-        "sideways scroll: {6}.</p>".format(
-            n, n - 1, len(changed), len(show), ", ".join(unexplained) or "none", ", ".join(sideways) or "none",
+        ".sum li{{margin:8px 0}}.sum p{{margin:3px 0}}.counts{{font-size:15px}}h3{{margin-top:28px}}"
+        "</style>".format(n, n - 1)
+        + f"<h1>{_html.escape(proj + ': ') if proj else ''}Version {n}: what changed since version {n - 1}</h1>"
+        + summary(root, lst, n, show)
+        + "<h2>The screens, before and after</h2><p>{0} screens changed; shown: {1}. Changed with no item: {2}. "
+        "Pages that now scroll sideways: {3}. Tables that now hide a column behind a sideways scroll: {4}.</p>".format(
+            len(changed), len(show), ", ".join(unexplained) or "none", ", ".join(sideways) or "none",
             _html.escape(", ".join(hides)) or "none")
         + "".join(rows))
     page = (out / "index.html").relative_to(root).as_posix()

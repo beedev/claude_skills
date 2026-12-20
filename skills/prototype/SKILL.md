@@ -254,7 +254,11 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    sideways, and tables that now hide a column behind a sideways scroll; it writes the before-and-after page
    `.prototype/changes/N/compare/index.html`. Open each flagged screen's pictures: a change no item asked for, or a
    column pushed out of sight, is put back or fixed by you (then verify and compare again); what you leave goes in
-   the report with the reason.
+   the report with the reason. The page is the update's report for the customer, one file with the pictures inside
+   (Bharath, 20 Dec): the counts, the questions with your proposed answer, the held items and what blocks each,
+   looks good and declined, the changes with no picture, what a person must look at, then each screen with what was
+   modified there and who asked. It prints the item's `what` and the comment's `why` as written, so write both in the
+   customer's words: no file names, function names or screen ids.
 9. **Finish:** `changes.py finish --root <root> --proto PROTO --n N` (an item no fixer reported is failed, never
    done), `build.py bundle --out PROTO`, `finish.py manifest --root <root> --proto PROTO --mode update --version N`
    (the baseline's facts are kept), `changes.py freeze --root <root> --proto PROTO --v N --kind update` (it runs

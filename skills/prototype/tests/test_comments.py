@@ -10,7 +10,7 @@ from pathlib import Path
 from test_changes import HERE, S, plan_folder, run
 
 sys.path.insert(0, str(S))
-from changes import modified, run_check  # noqa: E402
+from changes import embed, modified, run_check, summary  # noqa: E402
 
 EXPORT = HERE / "fixture-update" / "review-export-comments.md"
 
@@ -199,3 +199,26 @@ def test_finish_keeps_the_screens_the_lead_added_to_explain_the_compare(tmp_path
     final = json.loads((root / ".prototype" / "changes" / "2.json").read_text())
     assert final["items"][0]["screens"] == ["orders", "reports", "home"]
     assert '"reports"' in (proto / "changes.js").read_text()           # the footer on Reports names it too
+
+
+def test_the_compare_page_opens_with_the_whole_report_for_the_customer(tmp_path):
+    """His ask (20 Dec): the page is the update's summary to send, every comment on it: the questions with our
+    proposed answer, the held ones with what blocks them, looks good and declined, and what a person must look at."""
+    root = setup(tmp_path)
+    lst = the_list()
+    lst["comments"] += [{"id": "RC-1.5", "project": "Demo", "outcome": "hold", "item": "F-1.1", "why": "new"},
+                        {"id": "RC-1.4", "project": "Demo", "outcome": "declined", "why": "a test comment"}]
+    top = summary(root, lst, 2, ["orders"])
+    assert "5 review comments" in top and "2 became 1 changes" in top
+    assert "Questions for you (1)" in top and "Do we need the shortcuts?" in top              # the reviewer's words
+    assert "Do we keep the shortcuts row, or fold it into the boxes below?" in top            # our proposed answer
+    assert "Held until the requirements change (1)" in top and "waits for a BRD change" in top
+    assert "Add bulk delete" in top and "Declined" in top and "a test comment" in top
+    assert "the filters sit side by side on desktop" in top and "href='#s-orders'" in top
+    other = summary(root, lst, 2, [])                       # no picture of Orders below: the change is listed on top
+    assert "Other changes, with no picture below (1)" in other and "Show the filters side by side" in other
+    assert "Other changes" not in top
+    png = tmp_path / "a.png"
+    from PIL import Image
+    Image.new("RGBA", (20, 10), (255, 0, 0, 255)).save(png)
+    assert embed(png).startswith("data:image/jpeg;base64,")                    # one file, the pictures inside
