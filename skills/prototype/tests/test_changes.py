@@ -77,7 +77,8 @@ def test_an_update_finds_brd_design_and_review_changes_and_the_list_drives_the_f
         {"id": "REQ-1", "source": "requirement", "ref": "REQ-1", "what": "Orders: export action", "screens": ["orders"], "action": "apply", "why": "REQ-1 now asks for export"},
         {"id": "REQ-3", "source": "requirement", "ref": "REQ-3", "what": "Orders: PDF print removed", "screens": ["orders"], "action": "apply", "why": "REQ-3 removed"},
         {"id": "D-2.1", "source": "design", "ref": "DESIGN.md Colours", "what": "Primary colour #0B4FA8", "screens": ["orders", "home"], "action": "apply", "why": "Figma Orders frame"},
-        {"id": "F-1.1", "project": "Demo", "source": "review", "ref": "F-1.1", "what": "Filters side by side", "screens": ["orders"], "action": "apply", "why": "within REQ-1"},
+        {"id": "F-1.1", "project": "Demo", "source": "review", "ref": "F-1.1", "what": "Filters side by side", "screens": ["orders"], "action": "apply", "why": "within REQ-1",
+         "where": ["Orders: the filter bar"], "done_when": [{"type": "person", "what": "the filters sit side by side"}]},
         {"id": "F-1.2", "project": "Demo", "source": "review", "ref": "F-1.2", "what": "Bulk delete", "screens": ["orders"], "action": "hold", "why": "a new capability: waits for a BRD change"}]}
     (root / ".prototype" / "changes" / "2.json").write_text(json.dumps(lst))
     r = run(S / "changes.py", "check", "--root", root, "--n", 2)

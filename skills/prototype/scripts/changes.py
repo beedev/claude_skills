@@ -53,6 +53,10 @@ DESIGN_DIRS = ["inputs/design-system"]
 SOURCES = ".prototype/sources"
 CHANGES = ".prototype/changes"
 ITEM = re.compile(r"^- \*\*\[(F-\d+\.\d+)\] ([^*]+)\*\* · (.*)$")
+COMMENT = re.compile(r"^- \*\*\[(RC-\d+\.\d+)\] ([^*]+)\*\* · (.*)$")
+OUTCOMES = ("change", "hold", "question", "looks good", "declined")
+KINDS = {"change": "Change", "question": "Question", "good": "Looks good"}
+CHECKS = ("absent", "present", "person")
 TITLE = re.compile(r"^# Prototype feedback: (.*), version (\d+)\s*$")
 IMAGE = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".pdf"}
 MOSTLY_NEW = 0.5
@@ -147,9 +151,74 @@ def parse_export(text: str) -> dict:
                 words = False
             else:
                 last["text"] = (last["text"] + "\n" + line.strip()).strip()
-    part = text.split("## Not consolidated yet", 1)
+    part = text.split("## Every comment", 1)[0].split("## Not consolidated yet", 1)
     open_ = [l[2:].strip() for l in part[1].splitlines() if l.startswith("- ")] if len(part) == 2 else []
-    return {"project": project, "items": items, "unconsolidated": len(open_), "open": open_}
+    every = text.split("\n## Every comment", 1)
+    return {"project": project, "items": items, "unconsolidated": len(open_), "open": open_,
+            "has_every": len(every) == 2, "comments": comments_of(every[1]) if len(every) == 2 else []}
+
+
+def comments_of(section: str) -> list:
+    """The section's JSON block when it is there (exact, whatever the free text holds), else its lines."""
+    m = re.search(r"^```json\n(.*?)\n```", section, re.M | re.S)
+    if m:
+        try:
+            rows = json.loads(m.group(1))
+            return [{"id": r["id"], "kind": KINDS.get(r.get("kind"), str(r.get("kind") or "change")).lower(),
+                     "screen": r.get("screen") or "", "reviewer": r.get("reviewer") or "",
+                     "persona": r.get("persona") or "", "device": r.get("device") or "", "state": r.get("state") or "",
+                     "address": r.get("address") or "", "at": r.get("at") or "", "status": r.get("status") or "open",
+                     "item": r.get("item"), "reason": r.get("reason"), "text": r.get("text") or "",
+                     "in_view": r.get("in_view") or ""} for r in rows]
+        except (ValueError, KeyError, TypeError):
+            pass
+    return parse_comments(section)
+
+
+def parse_comments(text: str) -> list:
+    """The export's '## Every comment' section (the review service writes it since 20 Dec 2026, Elixa
+    PROTOTYPE-REVIEW-COMMENTS-DESIGN-2026-12-20.md): '### Screen: <title>', then per comment
+    '- **[RC-v.n] Kind** · reviewer · as persona, device, state s · at address · time · status', its lines indented by
+    two spaces ('.' for a blank line), and an optional '  In view: ...'. Status: open, 'in F-v.k' or 'declined: why'."""
+    out, screen, cur = [], None, None
+    for line in text.splitlines():
+        if line.startswith("### Screen: "):
+            screen, cur = line[len("### Screen: "):].strip(), None
+            continue
+        if line.startswith("#"):
+            screen, cur = None, None
+            continue
+        m = COMMENT.match(line)
+        if m and screen is not None:
+            f = m.group(3).split(" · ")
+            seen = (f[1][3:] if len(f) > 1 and f[1].startswith("as ") else "").split(", ")
+            status = " · ".join(f[4:]).strip() if len(f) > 4 else "open"
+            cur = {"id": m.group(1), "kind": m.group(2).strip().lower(), "screen": screen,
+                   "reviewer": f[0].strip(), "persona": _known(seen[0] if seen else ""),
+                   "device": _known(seen[1] if len(seen) > 1 else ""),
+                   "state": _known(seen[2][6:] if len(seen) > 2 and seen[2].startswith("state ") else ""),
+                   "address": _known(f[2][3:] if len(f) > 2 and f[2].startswith("at ") else ""),
+                   "at": f[3].strip() if len(f) > 3 else "",
+                   "status": "open" if status == "open" else "item" if status.startswith("in ") else "declined",
+                   "item": status[3:].strip() if status.startswith("in ") else None,
+                   "reason": status[len("declined: "):].strip() if status.startswith("declined") else None,
+                   "text": "", "in_view": ""}
+            out.append(cur)
+            continue
+        if cur is not None and line.startswith("  "):
+            body = line[2:]
+            if body.startswith("In view: "):
+                cur["in_view"] = body[len("In view: "):].strip()
+            else:
+                cur["text"] = (cur["text"] + "\n" + ("" if body.strip() == "." else body)).strip("\n")
+        elif cur is not None and line.strip():
+            cur = None
+    return out
+
+
+def _known(v: str) -> str:
+    v = (v or "").strip()
+    return "" if v == "?" else v
 
 
 def key(project: str, fid: str) -> str:
@@ -200,33 +269,73 @@ def handled(root: Path) -> dict:
     return out
 
 
+def comments_reported(root: Path) -> dict:
+    """review-comment key -> how a finished update left it: the outcome, and for a change or a hold its item's
+    status. A comment comes back only when its change failed or was held (held_before), never when answered as a
+    question, looks good or declined, or when its change was done."""
+    out = {}
+    for p in all_lists(root):
+        lst = jread(p, {}) or {}
+        if not lst.get("finished_at") and "brought-in" not in p.parts:
+            continue
+        status = {i.get("id"): i.get("status") for i in lst.get("items", [])}
+        for c in lst.get("comments", []):
+            out[key(c.get("project", ""), c.get("id"))] = {"outcome": c.get("outcome"), "status": status.get(c.get("item"))}
+    return out
+
+
+def comment_settled(r: dict) -> bool:
+    if r["outcome"] in ("question", "looks good", "declined"):
+        return True
+    return r["outcome"] == "change" and r.get("status") == "done"
+
+
 def review_changes(root: Path) -> tuple:
     seen_before = handled(root)
+    reported = comments_reported(root)
     done = {k for k, v in seen_before.items() if v == "done"}
     by_title = {}
     for s in live_screens(root):
         by_title.setdefault((s.get("title") or "").strip().lower(), []).append(s.get("id"))
     items, questions, notes, seen = [], [], [], set()
-    open_comments = []                       # comments the review admin has not consolidated: shown, never applied
+    open_comments = []                       # an old export's unconsolidated comments: shown, never applied
+    comments, cseen = [], set()              # an export's every comment: the update sorts the open ones
     for f in sorted((root / REVIEW_DIR).glob("*.md")):
         ex = parse_export(f.read_text(errors="replace"))
         if not ex["project"]:
             notes.append(f"{f.name}: not a review-service export (no '# Prototype feedback:' line); not read")
             continue
+        in_item = {}                         # F-item -> its comments, when the export lists every comment
+        for cm in ex["comments"]:
+            if cm.get("item"):
+                in_item.setdefault(cm["item"], []).append(key(ex["project"], cm["id"]))
         for it in ex["items"]:
             k = key(ex["project"], it["id"])
             if k in done or k in seen or it["kind"] == "looks good":
                 continue
+            ck = in_item.get(it["id"]) or []
+            if ck and all(c in reported and comment_settled(reported[c]) for c in ck):
+                continue                     # a person made an item of comments an update already settled
             seen.add(k)
             ids = by_title.get(it["screen"].lower(), [])
             row = it | {"project": ex["project"], "file": f.name, "screens": ids,
                         **({"ambiguous": True} if len(ids) > 1 else {}),
                         **({"held_before": True} if seen_before.get(k) in ("held", "hold") else {})}
             (questions if it["kind"] == "question" else items).append(row)
-        if ex["unconsolidated"]:
+        if ex["has_every"]:
+            for cm in ex["comments"]:
+                k = key(ex["project"], cm["id"])
+                if cm["status"] != "open" or k in cseen or (k in reported and comment_settled(reported[k])):
+                    continue
+                cseen.add(k)
+                ids = by_title.get(cm["screen"].lower(), [])
+                comments.append(cm | {"project": ex["project"], "file": f.name, "screens": ids,
+                                      **({"ambiguous": True} if len(ids) > 1 else {}),
+                                      **({"held_before": True} if (reported.get(k) or {}).get("outcome") == "hold" else {})})
+        elif ex["unconsolidated"]:
             notes.append(f"{f.name}: {ex['unconsolidated']} comment(s) not consolidated in the review service; not read")
             open_comments += [{"project": ex["project"], "file": f.name, "text": t} for t in ex["open"]]
-    return items, questions, notes, open_comments
+    return items, questions, notes, open_comments, comments
 
 
 # ---------------------------------------------------------------- design
@@ -285,10 +394,10 @@ def design_changes(root: Path) -> dict:
 # ---------------------------------------------------------------- commands
 def pending_changes(root: Path) -> dict:
     reqs, problem = requirement_changes(root)
-    review, questions, notes, open_comments = review_changes(root)
+    review, questions, notes, open_comments, comments = review_changes(root)
     return {"at": datetime.datetime.now().isoformat(timespec="seconds"), "requirements": reqs, "review": review,
             "questions": questions, "typed": typed_changes(root), "design": design_changes(root), "notes": notes,
-            "open_comments": open_comments,
+            "open_comments": open_comments, "comments": comments,
             "next": next_version(root), "problem": problem}
 
 
@@ -298,14 +407,15 @@ def detect(root: Path, show: bool = False) -> int:
                                                        ("requirements", "review", "design", "problem", "notes", "questions"))
     if show:                                         # Elixa's page: nothing written, the JSON on stdout
         print(json.dumps(pending, ensure_ascii=False))
-        return 3 if problem else 0 if (reqs or review or pending["typed"] or design["changed"]) else 1
+        return 3 if problem else 0 if (reqs or review or pending["comments"] or pending["typed"] or design["changed"]) else 1
     jwrite(root / CHANGES / "pending.json", pending)
     if problem:
         print(f"CANNOT COMPARE THE REQUIREMENTS: {problem}. A person decides: update the screens from the whole new "
               "list (a new /prototype run in a new folder), or restore the list the prototype was made from.")
         return 3
-    any_ = bool(reqs or review or pending["typed"] or design["changed"])
+    any_ = bool(reqs or review or pending["comments"] or pending["typed"] or design["changed"])
     print(f"{'PENDING' if any_ else 'NOTHING TO UPDATE'}: requirements {len(reqs)}, review items {len(review)}, "
+          f"review comments to sort {len(pending['comments'])}, "
           f"typed changes {len(pending['typed'])}, "
           f"design files {len(design['files'])} ({len(design['sections'])} sections, {len(design['frames'])} frames"
           f"{', no earlier copy: all new' if design['first'] else ''}); makes version {pending['next']}")
@@ -334,6 +444,35 @@ def check(root: Path, n: int) -> int:
                  for r in pend.get("review", []) if key(r["project"], r["id"]) not in rev_keys]
     typed_ids = {i.get("id") for i in items if i.get("source") == "change"}
     problems += [f"typed change {t['id']} is not in the list" for t in pend.get("typed", []) if t["id"] not in typed_ids]
+    by_id = {i.get("id"): i for i in items}
+    listed = {key(c.get("project", ""), c.get("id")): c for c in lst.get("comments", [])}
+    problems += [f"review comment {c['id']} of '{c['project']}' is not in the list's comments (one entry per comment)"
+                 for c in pend.get("comments", []) if key(c["project"], c["id"]) not in listed]
+    for c in lst.get("comments", []):
+        o, it = c.get("outcome"), by_id.get(c.get("item"))
+        if o not in OUTCOMES:
+            problems.append(f"comment {c.get('id')}: outcome must be one of {', '.join(OUTCOMES)}")
+        elif o in ("change", "hold") and not it:
+            problems.append(f"comment {c.get('id')}: {o} names no item of the list ({c.get('item')})")
+        elif o in ("change", "hold") and it.get("action") != ("apply" if o == "change" else "hold"):
+            problems.append(f"comment {c.get('id')}: a {o} needs an item whose action is {'apply' if o == 'change' else 'hold'}")
+        elif o in ("question", "declined") and not (c.get("why") or "").strip():
+            problems.append(f"comment {c.get('id')}: a {o} says why (the question to ask, or the reason)")
+    for i in items:
+        if i.get("source") != "review" or i.get("action") != "apply":
+            continue
+        if not i.get("where"):
+            problems.append(f"{i.get('id')}: a review change names where it shows (every place, found by searching)")
+        if not i.get("done_when"):
+            problems.append(f"{i.get('id')}: a review change says when it is done (done_when checks)")
+        for ch in i.get("done_when") or []:
+            ty = (ch or {}).get("type")
+            if ty not in CHECKS:
+                problems.append(f"{i.get('id')}: a done_when check's type is absent, present or person")
+            elif ty in ("absent", "present") and not (ch.get("text") or "").strip():
+                problems.append(f"{i.get('id')}: an {ty} check needs the text it looks for")
+            elif ty == "person" and not (ch.get("what") or "").strip():
+                problems.append(f"{i.get('id')}: a person check says what to look at")
     if pend.get("design", {}).get("changed") and not any(i.get("source") == "design" for i in items):
         problems.append("the design changed and the list has no design item (write one per change, or one saying "
                         "why nothing on a screen changes)")
@@ -385,14 +524,166 @@ def finish(root: Path, proto: Path, n: int) -> int:
             it["note"] = r["note"]
         if not r:
             it["note"] = "no fixer reported this item"
+    # "done" is what the screens show, not what a fixer said (PROTOTYPE-REVIEW-COMMENTS-DESIGN-2026-12-20)
+    ver = (jread(root / CHANGES / str(n) / "verify.json", {}) or {}).get("items", {})
+    look_n = 0
+    for it in lst.get("items", []):
+        if it.get("action") != "apply" or not it.get("done_when"):
+            continue
+        scripted = [c for c in it["done_when"] if c.get("type") in ("absent", "present")]
+        look = [c.get("what") for c in it["done_when"] if c.get("type") == "person"]
+        if it.get("status") == "done" and scripted:
+            v = ver.get(it.get("id"))
+            if not v:
+                it["status"], it["note"] = "failed", "not verified: changes.py verify did not run for it"
+            elif not v.get("ok"):
+                bad = [c for c in v.get("checks", []) if not c.get("ok")]
+                it["status"] = "failed"
+                it["note"] = "a check failed: " + "; ".join(c.get("said", "") for c in bad)[:400]
+        if look:
+            it["look"] = look                        # done by the script's word, still for a person to look at
+            look_n += it.get("status") == "done"
+    st = {i.get("id"): i.get("status") for i in lst.get("items", [])}
+    for c in lst.get("comments", []):
+        c["status"] = st.get(c.get("item")) if c.get("outcome") in ("change", "hold") else c.get("outcome")
+    cmp = jread(root / CHANGES / str(n) / "compare.json")
+    if cmp:
+        lst["unexplained"], lst["compare"] = cmp.get("unexplained", []), cmp.get("page")
+        lst["layout"] = (cmp.get("hides") or []) + [f"{k} now scrolls sideways" for k in cmp.get("sideways") or []]
     lst["finished_at"] = datetime.datetime.now().isoformat(timespec="seconds")
     jwrite(p, lst)
     write_js(root, proto)
     snapshot(root)
     c = Counter(i["status"] for i in lst.get("items", []))
+    cc = Counter(x.get("status") or "?" for x in lst.get("comments", []))
     print(f"{'OK' if not c.get('failed') else 'FAILED ITEMS'} update {n}: "
-          + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+          + ", ".join(f"{k} {v}" for k, v in sorted(c.items()))
+          + (f"; comments {len(lst.get('comments', []))} (" + ", ".join(f"{k} {v}" for k, v in sorted(cc.items())) + ")"
+             if lst.get("comments") else "")
+          + (f"; {look_n} done items need a person's look" if look_n else "")
+          + (f"; screens changed with no item: {', '.join(lst['unexplained'])}" if lst.get("unexplained") else "")
+          + (f"; layout to look at: {'; '.join(lst['layout'])}" if lst.get("layout") else ""))
     return 0 if not c.get("failed") else 1
+
+
+# ---------------------------------------------------------------- checking from the outside
+def _pages(text: dict, role=None, screens=None) -> dict:
+    return {k: v for k, v in text.items() if (not role or k.split("|")[0] == role)
+            and (not screens or k.split("|")[2] in screens)}
+
+
+def _visible(v: dict) -> str:
+    return "\n".join((v.get(f) or "") for f in ("h1", "main", "menu"))
+
+
+def run_check(text: dict, ch: dict) -> dict:
+    """One done_when check against the visible text. A screen in scope that did not draw fails the check: an
+    'absent' must never pass on a page that showed nothing."""
+    pages = _pages(text, ch.get("role"), ch.get("screens"))
+    if not pages:
+        return {**ch, "ok": False, "said": f"no page opens for {ch.get('role') or 'any role'} on "
+                                          f"{', '.join(ch.get('screens') or []) or 'any screen'}"}
+    broken = [k for k, v in pages.items() if v.get("error") or not (v.get("main") or "").strip()]
+    if broken:
+        return {**ch, "ok": False, "said": f"did not draw: {', '.join(broken[:5])}"}
+    needle = ch["text"]
+    hit = [k for k, v in pages.items()
+           if (re.search(needle, _visible(v)) if ch.get("regex") else needle in _visible(v))]
+    ok = not hit if ch["type"] == "absent" else bool(hit)
+    said = (f'"{needle}" still on {len(hit)} page(s): {", ".join(hit[:5])}' if ch["type"] == "absent" and hit else
+            f'"{needle}" on no page of {len(pages)}' if ch["type"] == "present" and not hit else
+            f'{ch["type"]} "{needle}": ok on {len(pages)} page(s)')
+    return {**ch, "ok": ok, "said": said, "found": hit[:10]}
+
+
+def verify(root: Path, proto: Path, n: int) -> int:
+    import look
+    lst = jread(root / CHANGES / f"{n}.json")
+    if not lst:
+        print(f"FAIL no change list .prototype/changes/{n}.json")
+        return 1
+    text = look.text(proto)
+    jwrite(root / CHANGES / str(n) / "after-text.json", text)
+    out, bad = {}, 0
+    for it in lst.get("items", []):
+        if it.get("action") != "apply" or not it.get("done_when"):
+            continue
+        checks = [run_check(text, c) for c in it["done_when"] if c.get("type") in ("absent", "present")]
+        look_at = [c.get("what") for c in it["done_when"] if c.get("type") == "person"]
+        ok = all(c["ok"] for c in checks)
+        bad += not ok
+        out[it["id"]] = {"ok": ok, "checks": checks, "look": look_at}
+        print(f"{'PASS' if ok else 'FAIL'} {it['id']}: " + ("; ".join(c["said"] for c in checks) or "no scripted check")
+              + (f" | for a person: {'; '.join(look_at)}" if look_at else ""))
+    jwrite(root / CHANGES / str(n) / "verify.json",
+           {"at": datetime.datetime.now().isoformat(timespec="seconds"), "pages": len(text), "items": out})
+    print(f"{'OK' if not bad else 'FAILED'} verify {n}: {len(out) - bad} of {len(out)} items pass, on {len(text)} pages")
+    return 0 if not bad else 1
+
+
+def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
+    """Every screen whose visible text changed since version n-1, the items naming it, and the ones no item names;
+    the changed screens before and after, side by side, in changes/<n>/compare/index.html."""
+    import html as _html
+    import look
+    before_dir = root / VERSIONS / str(n - 1) / "prototype"
+    if not before_dir.is_dir():
+        print(f"FAIL no frozen version {n - 1} to compare with ({before_dir.relative_to(root)})")
+        return 1
+    lst = jread(root / CHANGES / f"{n}.json", {}) or {}
+    after = jread(root / CHANGES / str(n) / "after-text.json") or look.text(proto)
+    before = look.text(before_dir)
+    named = {}
+    for it in lst.get("items", []):
+        if it.get("action") != "apply":
+            continue
+        scr = it.get("screens") or []
+        for s in scr:
+            named.setdefault(s, []).append(it["id"])
+    changed = {}
+    for k in sorted(set(before) | set(after)):
+        if (before.get(k) or {}).get("main") != (after.get(k) or {}).get("main"):
+            changed.setdefault(k.split("|")[2], []).append(k)
+    # only the page's own text is compared, so a change to the menu or the top bar ("*") explains no screen: a screen
+    # whose page changed is explained only by an item that names it (the LMS trial: sample data added for one item
+    # moved a count on Reports, which no item named)
+    unexplained = [s for s in changed if s not in named]
+    sideways = [k for k, v in after.items() if v.get("sideways") and not (before.get(k) or {}).get("sideways")]
+    # a table that grew past its frame hides columns behind a sideways scroll: the LMS trial's Actions column. A few
+    # pixels are common and harmless; 40 more than before is a column
+    hides = [f"{k} ({(before.get(k) or {}).get('hidden') or 0}px to {v['hidden']}px)" for k, v in after.items()
+             if (v.get("hidden") or 0) >= 40 and (v.get("hidden") or 0) > ((before.get(k) or {}).get("hidden") or 0) + 20]
+    out = root / CHANGES / str(n) / "compare"
+    flagged = {h.split("|")[2].split(" ")[0] for h in hides}
+    show = sorted(changed, key=lambda s: (s not in unexplained and s not in flagged, s))[:limit]
+    first = [changed[s][0] for s in show]
+    look.pictures(before_dir, [k for k in first if k in before], out, "before")
+    look.pictures(proto, [k for k in first if k in after], out, "after")
+    rows = []
+    for s, k in zip(show, first):
+        role, dev, _ = k.split("|")
+        why = ", ".join(named.get(s, [])) or "<b style='color:#b00'>no item names this screen</b>"
+        img = lambda tag: (f"<img src='{s}.{role}.{dev}.{tag}.png'>" if (out / f"{s}.{role}.{dev}.{tag}.png").is_file()
+                           else "<p>(not on this side)</p>")
+        rows.append(f"<h2>{_html.escape(s)} · {role} · {dev}</h2><p>Items: {why}</p>"
+                    f"<div class=r><figure><figcaption>Version {n - 1}</figcaption>{img('before')}</figure>"
+                    f"<figure><figcaption>Version {n}</figcaption>{img('after')}</figure></div>")
+    (out / "index.html").write_text(
+        "<!DOCTYPE html><meta charset=utf-8><title>Version {0} against {1}</title><style>body{{font:14px system-ui;"
+        "margin:20px}}.r{{display:flex;gap:16px;align-items:flex-start}}figure{{margin:0;flex:1}}img{{width:100%;"
+        "border:1px solid #ccc}}</style><h1>Version {0} against version {1}</h1><p>{2} screens changed; shown: {3}. "
+        "Changed with no item: {4}. Pages that now scroll sideways: {5}. Tables that now hide a column behind a "
+        "sideways scroll: {6}.</p>".format(
+            n, n - 1, len(changed), len(show), ", ".join(unexplained) or "none", ", ".join(sideways) or "none",
+            _html.escape(", ".join(hides)) or "none")
+        + "".join(rows))
+    page = (out / "index.html").relative_to(root).as_posix()
+    jwrite(root / CHANGES / str(n) / "compare.json",
+           {"at": datetime.datetime.now().isoformat(timespec="seconds"), "page": page, "unexplained": unexplained,
+            "sideways": sideways, "hides": hides, "changed": {s: {"pages": len(v), "items": named.get(s, [])} for s, v in changed.items()}})
+    print(f"OK compare {n}: {len(changed)} screens changed; with no item: {', '.join(unexplained) or 'none'}; "
+          f"sideways now: {len(sideways)}; a column now hidden: {', '.join(hides) or 'none'}; pictures in {page}")
+    return 0
 
 
 def scope(item: dict) -> str:
@@ -590,7 +881,8 @@ def snapshot(root: Path, design_only: bool = False) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["detect", "check", "finish", "js", "snapshot", "freeze", "rollback"])
+    ap.add_argument("cmd", choices=["detect", "check", "finish", "verify", "compare", "js", "snapshot", "freeze",
+                                    "rollback"])
     ap.add_argument("--root", required=True)
     ap.add_argument("--proto")
     ap.add_argument("--n", type=int)
@@ -617,6 +909,10 @@ def main() -> int:
         return 2
     if a.cmd == "finish":
         return finish(root, proto, a.n)
+    if a.cmd == "verify":
+        return verify(root, proto, a.n)
+    if a.cmd == "compare":
+        return compare(root, proto, a.n)
     if a.cmd == "freeze":
         return freeze(root, proto, a.v, a.kind, {"note": a.note} if a.note else None)
     write_js(root, proto)

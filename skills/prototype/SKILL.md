@@ -177,11 +177,15 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
 --proto PROTO --v 1 --kind baseline --note "recorded at the first update"`.
 
 1. **Tell Elixa:** `elixa_run.py start prototype "/prototype update"`; `elixa_run.py check "<step>"` between steps;
-   `finish.py time --step <name>` at each (detect, design, list, update, check-after, finish), `--step end` last.
+   `finish.py time --step <name>` at each (detect, design, sort, list, update, check-after, verify, finish), `--step
+   end` last.
 2. **Detect:** `python3 SKILL_DIR/scripts/changes.py detect --root <root>`. Exit 1 (nothing waits): finish `done`
    "nothing to update". Exit 3 (the requirements cannot be compared: their source changed, or most ids are new): end
    `failed` with what it printed and a `codeloom_notify` kind ask; never build a list of hundreds of items. Exit 0:
-   read `.prototype/changes/pending.json` (`next` is the version this update makes: N).
+   read `.prototype/changes/pending.json` (`next` is the version this update makes: N). `pending.comments` are the
+   review comments nobody sorted (an export with an "Every comment" section, Elixa
+   docs/elixa/PROTOTYPE-REVIEW-COMMENTS-DESIGN-2026-12-20.md): you sort them in step 4. An older export without that
+   section lists its unsorted comments in `notes` only: they are not read; say so in the report.
 3. **Design, by you, before any fixer** (when `design.changed`): when Figma frames changed (`design.frames`), read
    them and write what they change into `inputs/design-system/DESIGN.md`, each change naming its frame (a
    customer's standards pack is never edited: where Figma and the pack disagree on a colour, type, spacing or
@@ -189,7 +193,27 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    `PROTO/tokens.css` and `PROTO/app.css` (and `data.js` when an item needs it) up to the new design yourself: these
    files are shared by every group, so no fixer touches them. With no earlier copy (`design.first`), compare the
    design files with `PROTO/DESIGN.md` and `tokens.css` and list only what differs.
-4. **The change list:** write `.prototype/changes/N.json`, `{n: N, at, items: [{id, source: requirement|design|review,
+4. **Sort the comments, by you** (when `pending.comments` is not empty; no helper does this, it is one judgment):
+   read each comment with what the reviewer saw (its screen and `screens`, `persona`, `device`, `address`,
+   `in_view`), open that screen in PROTO, and give it one outcome: `change` (the prototype should change), `hold` (it
+   changes what the product does: needs a BRD change first), `question` (unclear, or a choice only the customer can
+   make: write the question with your proposed reading), `looks good`, or `declined` (a test comment, a duplicate of
+   a decided point, out of scope: say why). Comments that ask for the same thing share one item. For each `change`,
+   **search the whole prototype** (`grep -rn` in `PROTO/screens/`, `PROTO/data.js`, the menu) for every place the
+   thing shows, not only the screen the reviewer was on (a rename asked on one screen is a rename everywhere it reads
+   the same), and write the item as `{id: "R-N.<k>", source: "review", project, comments: [ids], what (the change,
+   in plain words), where (every place found: "screen: what is there"), done_when, screens (every screen id in
+   where), action: "apply", why (the comment ids and, when it touches a requirement, which)}`. **done_when** is the
+   test of done: `{type: "absent", text}` for words that must be gone, `{type: "present", text}` for words that must
+   show, each with `role` (the role id) and `screens` when it is not everywhere, and `regex: true` when the text is a
+   pattern; `{type: "person", what}` for what only an eye can judge (a layout, "more engaging"). Scripted checks run
+   on the visible text of every screen whose address needs no record id, per role and device: text that shows only
+   after a click (a tab, a dialog) or only on a record's page is a person check. Every comment goes in the list's
+   `comments`: `[{id, project, outcome, item (change and hold: the item's id), why (question: the question;
+   declined: the reason; others: one line)}]`. A comment already sorted on the review site (in an F-item, or
+   declined there) is the person's decision: the F-item comes through `pending.review` as before; give it `where`
+   and `done_when` too.
+5. **The change list:** write `.prototype/changes/N.json`, `{n: N, at, items: [{id, source: requirement|design|review,
    ref, what, screens, scope, group (a new screen's group), project (review items), action: apply|hold, why, lead (true for
    a design item you applied in step 3)}]}`. **scope** is `shared` when the change was made once to a part many screens use
    (a chart, the cards, the top bar, a token: the footer folds these into one line and "What's new" lists them once) or
@@ -207,15 +231,27 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    entry or a new group needs no item, wherever an item needs it; moving, renaming, reordering or removing an existing
    entry or group does.
    A review item whose screen title matched two screens
-   (`ambiguous`): pick the screen. Questions (`pending.questions`) go in the report, not the list. Then
-   `changes.py check --root <root> --n N` until OK.
-5. **Copy aside** PROTO to `<PROTO>-<date>/` (the comparison), and `build.py refresh-kit --out PROTO` (the footer).
-6. **Update:** `Workflow({scriptPath: "SKILL_DIR/prototype.js", args: {step: "update", root, skillDir: SKILL_DIR,
+   (`ambiguous`): pick the screen. Questions (`pending.questions`) go in the report, not the list. Add the step 4
+   items and the `comments` list. Then `changes.py check --root <root> --n N` until OK (it refuses a list that leaves
+   out a comment, a comment outcome with no item or reason, and an applied review item with no `where` or
+   `done_when`).
+6. **Copy aside** PROTO to `<PROTO>-<date>/` (the comparison), and `build.py refresh-kit --out PROTO` (the footer).
+7. **Update:** `Workflow({scriptPath: "SKILL_DIR/prototype.js", args: {step: "update", root, skillDir: SKILL_DIR,
    proto: PROTO, n: N, items: [{group, items}]}})`, each group's applied items in the order requirements, design,
-   review (a screen id's group is its file's prefix in `PROTO/screens/`).
-7. **Check, after:** `/prototype run` step 6 with `--label after`, then `finish.py log --root <root> --proto PROTO`.
+   review (a screen id's group is its file's prefix in `PROTO/screens/`). A review item goes to every group its
+   `where` touches, with its `where` and `done_when`: each fixer changes the places in its own group. A place in a
+   shared file (`data.js`, the menu) you change yourself before the Workflow, as with the design.
+8. **Check, after:** `/prototype run` step 6 with `--label after`, then `finish.py log --root <root> --proto PROTO`.
    A Must failing or missing after the update: fix it yourself, check once more; still failing ends the run `failed`.
-8. **Finish:** `changes.py finish --root <root> --proto PROTO --n N` (an item no fixer reported is failed, never
+   Then **from the outside**: `changes.py verify --root <root> --proto PROTO --n N` runs every item's scripted
+   `done_when` on what each screen shows; a FAIL is fixed by you once (the place it names), then verify again; a
+   fixer's "done" never stands against a failed check. `changes.py compare --root <root> --proto PROTO --n N`
+   compares every screen with version N-1: screens that changed with no item naming them, pages that now scroll
+   sideways, and tables that now hide a column behind a sideways scroll; it writes the before-and-after page
+   `.prototype/changes/N/compare/index.html`. Open each flagged screen's pictures: a change no item asked for, or a
+   column pushed out of sight, is put back or fixed by you (then verify and compare again); what you leave goes in
+   the report with the reason.
+9. **Finish:** `changes.py finish --root <root> --proto PROTO --n N` (an item no fixer reported is failed, never
    done), `build.py bundle --out PROTO`, `finish.py manifest --root <root> --proto PROTO --mode update --version N`
    (the baseline's facts are kept), `changes.py freeze --root <root> --proto PROTO --v N --kind update` (it runs
    `frame.py check` and refuses a version whose frame moved with no `frame: true` item: put the menu, home page or
@@ -223,9 +259,13 @@ manifest's `prototype`. No `.prototype/versions/1/` yet (made before 16 Dec): fi
    it), then
    `elixa_run.py finish done "<counts>"` (or `failed`). When linked to Elixa, one `codeloom_notify` kind report: the
    counts per source, each held item with the BRD change it needs, the questions, the failures, the screens to look
-   at, and that the footer shows under "Changes" in the prototype bar.
+   at, and that the footer shows under "Changes" in the prototype bar. `finish` marks an applied item with scripted
+   checks `done` only when verify passed it (else `failed`, with the check), lists its person checks as `look`, and
+   carries compare's findings (`unexplained`, `layout`). **The report has one line per review comment** (its id, the
+   reviewer's words shortened, the outcome, the item and its status, or the question or reason), then the items a
+   person must look at with what to look at, and the link to the compare page.
 
-**Resume of an update:** from step 2's `pending.json` and `.prototype/changes/N.json` when they exist; step 6 with
+**Resume of an update:** from step 2's `pending.json` and `.prototype/changes/N.json` when they exist; step 7 with
 `done` `update:<group>` for each `.prototype/changes/N/fix-<group>.json`.
 
 ## /prototype resume

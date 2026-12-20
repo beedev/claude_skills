@@ -11,13 +11,18 @@ When `{{ROOT}}/.prototype/changes/update-{{N}}-items.json` exists, read your gro
 item in full (`what`, `why`, `text`: the requirement as it reads now, `before`: as it read before, `priority`, and
 for a design item a `reference` to earlier work you may take); the list above may be shortened.
 
-Each item is `{id, source, what, screens, why}` (a new requirement may name your group instead of screens):
+Each item is `{id, source, what, screens, why}` (a review item may add `where` and `done_when`) (a new requirement may name your group instead of screens):
 - `requirement`: a requirement was added, changed or removed. Make the screens show what it now asks: add it where it
   belongs (named in the screen's `reqs`), change what changed, and remove what a removed requirement alone asked for
   (and every link to it). A new screen is a screen of your group, registered like the others.
 - `design`: a screen-level change of the look or layout (what sits where, a component the design now uses). Follow
   `{{PROTO}}/DESIGN.md`; never a colour or size that is not a token.
-- `review`: a correction people asked for on the screen they saw. Do exactly what it asks, no more.
+- `review`: a correction people asked for on the screen they saw. Do exactly what it asks, no more. An item the
+  lead sorted from comments also carries `where` (every place the thing shows, found by searching the whole
+  prototype) and `done_when` (how it is checked from the outside after you finish). Change **every** place in
+  `where` that is in your group's screens, not only the first: a rename left on one screen fails the check. A place
+  in `where` outside your group is another fixer's or the lead's. Your "done" is checked: the lead runs
+  `changes.py verify`, and an item whose check fails is failed whatever you reported.
 
 Change only what an item asks. A screen with no item is not touched. You may add to the menu (a new entry, a new group)
 where an item needs it. Never move, rename, reorder or remove a menu entry or group, and never change a home page or a
