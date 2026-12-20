@@ -519,7 +519,9 @@ def finish(root: Path, proto: Path, n: int) -> int:
             r = {"status": "done"}                   # the shared look files, which the lead changes itself
         it["status"] = (r or {}).get("status") or "failed"
         if r and r.get("screens"):
-            it["screens"] = r["screens"]
+            # add, never replace: the lead names screens on the list to explain the compare (LMS v3: Reports on
+            # R-3.18), which the fixer's report does not know about
+            it["screens"] = list(dict.fromkeys((it.get("screens") or []) + r["screens"]))
         if r and r.get("note"):
             it["note"] = r["note"]
         if not r:

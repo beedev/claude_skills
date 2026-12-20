@@ -181,3 +181,21 @@ def test_the_compare_page_says_above_each_screen_what_was_modified_there_and_who
     assert "the filters sit side by side on desktop" in page                       # what a person must look at
     assert "a count moved" in modified(root, lst, "reports", ["R-2.1"], 2)
     assert "No item names this screen" in modified(root, lst, "home", [], 2)
+
+
+def test_finish_keeps_the_screens_the_lead_added_to_explain_the_compare(tmp_path):
+    """LMS v3 (20 Dec): the lead named Reports on R-3.18 to explain a count the change moved; finish replaced the
+    item's screens with the fixer's report (documents only), so the footer and a later compare lost the reason."""
+    root = setup(tmp_path)
+    pending(root)
+    lst = the_list()
+    lst["items"][0]["screens"] = ["orders", "reports"]          # "reports" added by the lead after the compare
+    write(root, 2, lst)
+    (root / ".prototype" / "changes" / "2").mkdir()
+    (root / ".prototype" / "changes" / "2" / "fix-ord.json").write_text(json.dumps([
+        {"id": "R-2.1", "project": "Demo", "status": "done", "screens": ["orders", "home"]}]))
+    proto = root / "prototype-generated"
+    run(S / "changes.py", "finish", "--root", root, "--proto", proto, "--n", 2)
+    final = json.loads((root / ".prototype" / "changes" / "2.json").read_text())
+    assert final["items"][0]["screens"] == ["orders", "reports", "home"]
+    assert '"reports"' in (proto / "changes.js").read_text()           # the footer on Reports names it too
