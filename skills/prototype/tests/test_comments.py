@@ -10,7 +10,7 @@ from pathlib import Path
 from test_changes import HERE, S, plan_folder, run
 
 sys.path.insert(0, str(S))
-from changes import run_check  # noqa: E402
+from changes import modified, run_check  # noqa: E402
 
 EXPORT = HERE / "fixture-update" / "review-export-comments.md"
 
@@ -164,3 +164,20 @@ def test_a_check_never_passes_on_a_page_that_did_not_draw():
     assert not run_check({"manager|desktop|me": ok}, absent)["ok"]           # no page for the role: not a pass
     assert run_check({"crew|phone|journey": ok}, {"type": "present", "text": r"My Boarding\s+Pass", "regex": True})["ok"]
     assert not run_check({"crew|phone|journey": ok}, {"type": "present", "text": "My Feedback"})["ok"]
+
+
+def test_the_compare_page_says_above_each_screen_what_was_modified_there_and_who_asked(tmp_path):
+    """His ask (20 Dec): before each screen's pictures, what was changed on it. The words come from the export."""
+    root = setup(tmp_path)
+    item = dict(GOOD, where=["Orders: the filter bar", "home, reports (manager view): a count moved"])
+    lst = {"n": 2, "items": [item]}
+    (root / ".prototype" / "changes" / "2").mkdir(parents=True)
+    (root / ".prototype" / "changes" / "2" / "verify.json").write_text(
+        json.dumps({"items": {"R-2.1": {"ok": True, "checks": [{"ok": True}], "look": []}}}))
+    page = modified(root, lst, "orders", ["R-2.1"], 2)
+    assert "R-2.1" in page and "the filters in one row" in page and "check passed" in page
+    assert "Show the filters side by side" in page and "Anurag · HTC" in page      # the reviewer's own words
+    assert "the filter bar" in page and "a count moved" not in page                # only this screen's where
+    assert "the filters sit side by side on desktop" in page                       # what a person must look at
+    assert "a count moved" in modified(root, lst, "reports", ["R-2.1"], 2)
+    assert "No item names this screen" in modified(root, lst, "home", [], 2)

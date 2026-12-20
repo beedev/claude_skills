@@ -621,6 +621,46 @@ def verify(root: Path, proto: Path, n: int) -> int:
     return 0 if not bad else 1
 
 
+def modified(root: Path, lst: dict, screen: str, ids: list, n: int) -> str:
+    """What was changed on one screen, for the compare page, above its pictures: per item naming the screen, what it
+    changes, where on this screen, its check result, what a person must look at, and the reviewers' own words that
+    asked for it (from the exports in inputs/prototype-review), so the pictures can be read against what was asked."""
+    import html as _html
+    esc = lambda t: _html.escape(str(t or ""))
+    if not ids:
+        return "<p class=bad><b>No item names this screen</b>: the change here was not asked for.</p>"
+    said = {}
+    for f in sorted((root / REVIEW_DIR).glob("*.md")):
+        ex = parse_export(f.read_text(errors="replace"))
+        for c in ex["comments"]:
+            said[(ex["project"], c["id"])] = c
+    checked = (jread(root / CHANGES / str(n) / "verify.json", {}) or {}).get("items", {})
+    by_id = {it["id"]: it for it in lst.get("items", [])}
+    out = []
+    for i in ids:
+        it = by_id.get(i) or {}
+        v = checked.get(i)
+        res = ("" if not v else "<span class=ok>check passed</span>" if v["ok"] and v.get("checks")
+               else "<span class=bad>check failed</span>" if not v["ok"] else "<span class=look>no scripted check</span>")
+        # a where line starts with the screens it is on: "me, library: ..." or "documents (crew view): ..."
+        on = lambda w: screen.lower() in [re.sub(r"\s*\(.*\)$", "", x).strip().lower()
+                                          for x in w.split(":", 1)[0].split(",")]
+        here = [w for w in it.get("where") or [] if on(w)] or (it.get("where") or [])
+        asked = []
+        for c in it.get("comments") or []:
+            m = said.get((it.get("project") or "", c))
+            words = (m or {}).get("text") or ""
+            asked.append(f"<li><b>{esc(c)}</b>" + (f" · {esc(m.get('reviewer'))}" if m and m.get("reviewer") else "")
+                         + (f": “{esc(words[:400])}{'…' if len(words) > 400 else ''}”" if words else "") + "</li>")
+        look_at = [c.get("what") for c in it.get("done_when") or [] if c.get("type") == "person"]
+        out.append(f"<div class=item><p><b>{esc(i)}</b> {res} {esc(it.get('what'))}</p>"
+                   + (f"<p class=small>Where: {'; '.join(esc(w) for w in here)}</p>" if here else "")
+                   + (f"<p class=small>For a person to look at: {'; '.join(esc(w) for w in look_at)}</p>" if look_at else "")
+                   + (f"<p class=small>Asked for by:</p><ul class=small>{''.join(asked)}</ul>" if asked else "")
+                   + "</div>")
+    return "<p>Modified here:</p>" + "".join(out)
+
+
 def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
     """Every screen whose visible text changed since version n-1, the items naming it, and the ones no item names;
     the changed screens before and after, side by side, in changes/<n>/compare/index.html."""
@@ -662,16 +702,18 @@ def compare(root: Path, proto: Path, n: int, limit: int = 24) -> int:
     rows = []
     for s, k in zip(show, first):
         role, dev, _ = k.split("|")
-        why = ", ".join(named.get(s, [])) or "<b style='color:#b00'>no item names this screen</b>"
+        why = modified(root, lst, s, named.get(s, []), n)
         img = lambda tag: (f"<img src='{s}.{role}.{dev}.{tag}.png'>" if (out / f"{s}.{role}.{dev}.{tag}.png").is_file()
                            else "<p>(not on this side)</p>")
-        rows.append(f"<h2>{_html.escape(s)} · {role} · {dev}</h2><p>Items: {why}</p>"
+        rows.append(f"<h2>{_html.escape(s)} · {role} · {dev}</h2>{why}"
                     f"<div class=r><figure><figcaption>Version {n - 1}</figcaption>{img('before')}</figure>"
                     f"<figure><figcaption>Version {n}</figcaption>{img('after')}</figure></div>")
     (out / "index.html").write_text(
         "<!DOCTYPE html><meta charset=utf-8><title>Version {0} against {1}</title><style>body{{font:14px system-ui;"
         "margin:20px}}.r{{display:flex;gap:16px;align-items:flex-start}}figure{{margin:0;flex:1}}img{{width:100%;"
-        "border:1px solid #ccc}}</style><h1>Version {0} against version {1}</h1><p>{2} screens changed; shown: {3}. "
+        "border:1px solid #ccc}}.item{{border-left:3px solid #36c;padding:2px 10px;margin:6px 0;background:#f6f8fc}}"
+        ".item p{{margin:4px 0}}.small{{font-size:13px;color:#444}}.ok{{color:#070}}.bad{{color:#b00}}.look{{color:#a60}}"
+        "</style><h1>Version {0} against version {1}</h1><p>{2} screens changed; shown: {3}. "
         "Changed with no item: {4}. Pages that now scroll sideways: {5}. Tables that now hide a column behind a "
         "sideways scroll: {6}.</p>".format(
             n, n - 1, len(changed), len(show), ", ".join(unexplained) or "none", ", ".join(sideways) or "none",
