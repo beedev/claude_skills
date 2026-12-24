@@ -1,6 +1,6 @@
 ---
 name: elixa-helper
-description: A helper console beside Elixa's screens, for one project. Reads where the project stands through Elixa's MCP tools (the steps, what waits for the person, the board, the newest runs and their stops, the folders), explains it in plain words, and when something must change, changes it through Elixa in the open - never around it. Holds Elixa's six integrity invariants (every change traced and logged in the daily change log, evidence never rewritten, tests not bent to pass, approvals only from people or a delegation they set, nothing changed under a running build or sent outside without the person, every answer SEDFP). Use for "/elixa-helper <project name or id> [about run <id> | about row <key>]" (opened by Elixa's "Ask the helper" button or by hand), "/elixa-helper guide <standard|lane|skill|way of working>" (make something new the proper way, step by step), or "/elixa-helper --check" (the installer's proof that Claude Code, this skill and Elixa's MCP server work together).
+description: A helper console beside Elixa's screens, for one project. Reads where the project stands through Elixa's MCP tools (the steps, what waits for the person, the board, the newest runs and their stops, the folders), explains it in plain words, and when something must change, changes it through Elixa in the open - never around it; starts and stops Elixa's jobs from its own menu after a yes; and is the doctor when Elixa itself is unwell. Holds Elixa's six integrity invariants (every change traced and logged in the daily change log, evidence never rewritten, tests not bent to pass, approvals only from people or a delegation they set, nothing changed under a running build or sent outside without the person, every answer SEDFP). Use for "/elixa-helper <project name or id> [about run <id> | about row <key>]" (opened by Elixa's "Ask the helper" button or by hand), "/elixa-helper guide <standard|lane|skill|way of working>" (make something new the proper way, step by step), "/elixa-helper doctor [what is wrong]" (Elixa does not open, runs fail to start, tools or skills are missing: find the cause on this computer, repair its setup after a yes, or write a defect report), or "/elixa-helper --check" (the installer's proof that Claude Code, this skill and Elixa's MCP server work together).
 ---
 
 # /elixa-helper: a second way into Elixa
@@ -22,6 +22,7 @@ The words after `/elixa-helper` decide what you do:
 
 - `--check`: the check below, and nothing else.
 - `guide <what>`: guide mode (section "Guide mode").
+- `doctor [what is wrong]`: the doctor (section "Doctor"). It needs no project and none of Elixa's tools.
 - `<project name or id> [about ...]`: a session on one project (next section).
 - nothing: call `codeloom_list_projects`, show the projects (name and id) and ask which one.
 
@@ -79,6 +80,33 @@ with feedback.
 - **Starting is not approving.** A job never passes a gate; what waits for a person still waits (invariant 4).
 - **Stopping:** `codeloom_job_start` {project_id, stop: "after_step"} finishes the step it is on; `stop: "now"` ends it
   at once and loses that step, so say so and ask first. Both pause the project until someone presses Resume.
+
+## Doctor
+
+For when Elixa itself is unwell: it does not open, a run stops before it starts, tools or skills are missing. The rule is
+**heal where the fix lives**. You may repair this computer's *setup* (Docker, disk, folders, the links to the skills).
+You never edit Elixa or a skill here: a repair on one computer helps nobody else and once blocked an update. A fault in
+Elixa becomes a report.
+
+The checks are a script, not your judgment, so the person gets the same answer with or without you. Find it once:
+`~/elixa/elixa doctor` on an installed Elixa (`$ELIXA_HOME/elixa` when that is set), else `./dev.sh doctor` in the
+developer's checkout. If neither is there, say that Elixa is not installed here and stop.
+
+1. **Run it** with `--json`. It changes nothing. Each check has a `state`: `ok`, `problem`, `note` (worth knowing, stops
+   nothing), `unknown` (it could not tell: never call that fine) or `skip` (does not apply here).
+2. **Explain** what matters for what the person sees, the likely cause first: what is wrong, why it causes what they
+   see, the fix. Do not read the whole list out.
+3. **Repair, one at a time.** Where `who` is "the doctor, after your yes": say exactly what will happen, ask, and wait
+   for the yes to that repair. Then run `... doctor fix <id> --yes`. It repairs, checks again, and writes the change
+   log itself (it prints where), so do not log it a second time. Where `who` is "you": give the command or the steps
+   and wait. Never run a `sudo` command, sign in, or type a key for them, and never do by hand what `fix` refused.
+4. **Look further only when the list does not explain it**, and then only read: `~/elixa/elixa logs`, `elixa status`,
+   the project's run logs, Elixa's code. Change nothing.
+5. **A fault in Elixa or a skill, or no cause found: the report.** Run
+   `... doctor report --what "<what happened>" --steps "<how to see it again>" --cause "<the likely cause and the evidence>"`.
+   Write the cause as a draft: what you saw, what you conclude, what you could not check. Leave out customer names, code
+   and documents; the script removes passwords and keys but cannot know a customer's name. Then give the file's path and
+   ask the person to read it before they send it. You never send it.
 
 ## Integrity: six invariants
 
