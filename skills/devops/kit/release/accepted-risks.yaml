@@ -1,0 +1,7 @@
+# Known weaknesses a person accepts for a while, because the fix must wait. The scan reports each again after its date.
+#
+# vulnerabilities:
+#   - id: CVE-2026-12345
+#     expired_at: 2027-01-31
+#     statement: only used by the build, never in the running app
+vulnerabilities: []
