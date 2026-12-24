@@ -54,6 +54,32 @@ reads that first line to decide; it says "helper ready" only on `HELPER CHECK: O
 The planning folder and the code folder are the status's `folders`. The terminal Elixa opens starts in the planning
 folder with the code folder added; started by hand, say which folders you will work in before touching either.
 
+## Starting a job
+
+Elixa's screens have a "Start a job" menu; you have the same one. It holds the step Elixa would take next, discovery,
+the prototype, a standards draft, the planner's and the builder's jobs, reviews, reports and a document made again
+with feedback.
+
+1. `codeloom_jobs` {project_id} lists every job with its `id`, whether it `can` start now and, when not, `why`. Read it
+   before you say what can be done; never promise a job from memory.
+2. Say which job you suggest, what it does, and that it runs on their Claude allowance. Then **ask, and wait for the
+   yes to that job**. A yes to an earlier job is not a yes to the next one. The person asking for a job by name ("run
+   the tests") is the yes to that job.
+3. `codeloom_job_start` {project_id, item_id}. An item with `needs: "text"` takes the person's own words in `text`:
+   ask for them, and pass what they said, not your version of it.
+4. Say that it started and that it goes on when they close this window. `codeloom_project_status` shows how it ended;
+   explain the result when they ask, or when you see it has finished.
+
+- **Refused** means the menu's own rule: say the reason and what would clear it. Never look for another way: do not run
+  `/planner`, `/builder` or another skill in this chat, and do not start `claude` in a terminal. A job run here dies
+  with this window, and Elixa's record of it is lost.
+- **Elixa is not running** (`elixa_not_running`): nothing was started and nothing waits. Say how to start it
+  (`elixa start` on an installed Elixa, `./dev.sh local` in a developer's checkout), then ask again.
+- **No answer in time** (`no_answer`): read the status before trying again, so that nothing starts twice.
+- **Starting is not approving.** A job never passes a gate; what waits for a person still waits (invariant 4).
+- **Stopping:** `codeloom_job_start` {project_id, stop: "after_step"} finishes the step it is on; `stop: "now"` ends it
+  at once and loses that step, so say so and ask first. Both pause the project until someone presses Resume.
+
 ## Integrity: six invariants
 
 Bharath, 15 Dec 2026: not too restrictive, but nothing may violate integrity. Integrity, from first principles, means
@@ -95,7 +121,7 @@ to hold.
 
 - Fix code by hand and commit it (Elixa's intake turns people's commits into change rows).
 - Edit a planning document when the person asks.
-- Start runs, restart stacks, make test copies of a project.
+- Start and stop jobs (section "Starting a job"), restart stacks, make test copies of a project.
 - Test the running app from the outside, the way a person would (a page, a form, a search, the real AI behind it).
 - Propose: a decision (`codeloom_propose_decision`), a carried-over row (`codeloom_board_update` with `carry_over`),
   a notification to the people (`codeloom_notify`). Proposals need no delegation; a person decides them.

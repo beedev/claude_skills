@@ -5,6 +5,8 @@
     "codeloom_board_get",
     "codeloom_board_update",
     "codeloom_builder_story_pack",
+    "codeloom_job_start",
+    "codeloom_jobs",
     "codeloom_journal_get",
     "codeloom_list_projects",
     "codeloom_memory_get",
