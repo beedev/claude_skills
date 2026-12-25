@@ -1,5 +1,9 @@
 # planner skill: changes
 
+## 2026-12-25: answers for one environment or one service
+- Why: Elixa now holds where test runs apart from where production runs, and the details of each outside service.
+- `prompts/_shared.md`: how to read `scoped` in architecture.json. `prompts/architecture-prefill.md`: `environment` and `service` on a proposal.
+
 ## 2026-12-25: a build typed by hand waits for the facts Elixa never assumes
 - Why: Elixa held a build from its screen while nobody had said where the system runs, but not one typed in a terminal.
 - `elixa_run.py start` exits 3 when Elixa answers "checkpoint": say its words and stop. Every other error still lets the run go on.

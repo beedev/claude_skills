@@ -21,6 +21,9 @@ For each question, ONLY when a source states it:
   number: a number; for text: a short answer in the source's terms), `source` (path and section, e.g.
   `docs/architecture/solution.md section 4.1`), `quote` (the one sentence it rests on, copied, at most
   300 characters). No quote, no proposal.
+- `environment` ("test"): only when the source says it for one stage a release goes through, one item per stage. `service`
+  ("Payments"): for G4, G6 (what we exchange) and G7 (address and the NAME of its secret, never the value). Elixa files each
+  under its own row. K2 and G1 are short lists: "test, production"; "Payments: we send the amount; Orders ERP: a file every night".
 - **Production target.** The answer describes production. Where the source says the POC (or a first phase) differs, put
   that in `note` ("POC: none"; "POC: one environment").
 - **Open decisions.** Where the source leaves a question undecided or lists it for approval ("AKS versus Container
