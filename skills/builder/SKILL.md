@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an Elixa project from the AI SDLC Planner's documents in one build, the Cowork shape - the foundation first (with a stand-in login), a blind acceptance tester who writes every test in one pass, several helpers building stories at the same time in their own git worktrees in the planner's dependency order (build waves), each story merged one at a time after checks and judged by a lead when flagged, one full test of at most 3 rounds, gates (a service that blocks access to the app, e.g. an enterprise sign-in) connected last and enablers (an AI model, web search, payments) wired by the first story that uses them, scripted process checks, and one approval. Use for "/builder init", "/builder build [full-auto]", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix rounds at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
+description: Builds an Elixa project from the AI SDLC Planner's documents in one build, the Cowork shape - the foundation first (with a stand-in login), blind acceptance testers (a lead and one tester per area) who write every test from the requirements, several helpers building stories at the same time in their own git worktrees in the planner's dependency order (build waves), each story merged one at a time after checks and judged by a lead when flagged, one full test after the last wave with at most 3 fix cycles, gates (a service that blocks access to the app, e.g. an enterprise sign-in) connected last and enablers (an AI model, web search, payments) wired by the first story that uses them, scripted process checks, and one approval. Use for "/builder init", "/builder build [full-auto]", "/builder check scope" (the code against the plan, report only), "/builder check tests [final]" (every test; final: up to 3 fix cycles at the end of a build), "/builder check final" (the end review: full-test bugs left, code compare, code against the requirements, vulnerabilities, coverage, as one report that fixes nothing), "/builder check quality [report-only]" (the security scan and the quality report; report-only reports and fixes nothing), "/builder intake <S-n>" (what people changed by hand since the last sprint's pull request, recorded before S-n is built) or "/builder status".
 ---
 
 # /builder — build a sprint from the board, checked by scripts, approved by a person
@@ -263,8 +263,9 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    adjusted to the folders you made. **One coverage entry for every part that has its own tests**, the frontend as
    much as the backend (the CRM App reported backend coverage only for 17 sprints, 2026-12-04); prove it once with
    `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
-2. **Blind tests, every story in one pass, while nothing is built yet.** `python3 SKILL_DIR/scripts/run_session.py
-   blind BUILD`. It writes `expected.json` and `tests/acceptance/BUILD/` from the requirements without seeing the code.
+2. **Blind tests, every story in one pass, while nothing is built yet.** `CREW = python3 SKILL_DIR/../functional-test/scripts/crew.py`: `CREW start
+   write BUILD`, then `CREW wait` again and again while it exits 3. The testers' lead sets the shared ground, one tester per area
+   writes at the same time, the lead checks the whole (12 stories or fewer: one tester); all of them blind. It writes `expected.json` and `tests/acceptance/BUILD/` from the requirements without seeing the code.
    In an increment the start check wrote `.elixa/sprints/BUILD/blind-scope.json` (the new stories, and any story with
    no tests file): the tester writes tests only for those; the earlier rows' tests and the existing key flows are
    denied to it and kept as they are (the test guard reverts a commit that changes one). Its "unspecified" criteria go to the
@@ -338,14 +339,16 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    Sprints tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
    only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
    and is not read.
-4. **One full test**, once every story is merged or parked (sprint_test.py refuses with exit 6 and runs no round
+4. **One full test**, after the last wave and never at the end of a wave, once every story is merged or parked (sprint_test.py refuses with exit 6 and runs no round
    while one is waiting, building, built or flagged: finish the build first): `python3 SKILL_DIR/scripts/sprint_test.py BUILD` (every story's
    blind tests, every unit test, the key flows, the screens; it sends "sprint test, round N" itself). On failures,
-   fix each failing story with `run_session.py fix <KEY> BUILD` in the code folder, one after another, then run the
-   next round. **The next round reruns only what failed** (with RERUN_FAILED=1) and records the rest "passed-earlier";
+   `CREW start fix BUILD`, then `CREW wait` while it exits 3: the lead reads all failures together and names the causes, one
+   worker per cause's story fixes it in its own copy, and the fixes are merged one at a time (17 tests once failed by one
+   sign-in button). A cause it calls the test setup is yours, before the next round (`../functional-test/SKILL.md` step 4 says what you may change). What only the screens, accessibility, architecture or unit check found is not in it: fix that with
+   `run_session.py fix <KEY> BUILD`, by the row it belongs to. Then run the next round. **The next round reruns only what failed** (with RERUN_FAILED=1) and records the rest "passed-earlier";
    when it passes the script exits 5: run it once more for the **confirming full round**, which may be one over the
-   limit. No round after a full pass; the sprint is green only when a full round passed. **At most 3 rounds** (the
-   script refuses a fourth, except that confirming round). What still fails after the last round is parked with the round file as evidence
+   limit. No round after a full pass; the sprint is green only when a full round passed. **At most 3 fix cycles** (Bharath
+   26 Dec 2026): the first test, then up to three times fix and test again; the script refuses more, except that confirming round. What still fails after the last round is parked with the round file as evidence
    (`codeloom_board_update` status parked, the failure as note): there is no next sprint to carry it to. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
    **Tests the test stack cannot give** (a criterion that holds only in production mode, or judges a real AI model's
@@ -551,13 +554,13 @@ notification (passed and failed per suite, the failing tests by name from the lo
 person in that report, not a carried row: they decide whether it is a regression.
 
 **`/builder check tests final`** (the end of a build, started by Elixa's chain once every sprint is approved;
-Elixa docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md section 9.4): the same run, then **fix and run again, at most 3
-rounds in all**, by the sprint test's rules (fix the code, by the row the failing test belongs to; change a test only
+Elixa docs/elixa/PRODUCT-SHAPE-DESIGN-2026-12-06.md section 9.4): the same run, then **at most 3 fix cycles**, each one fix and run
+again (`python3 SKILL_DIR/../functional-test/scripts/functional.py ready --fix` first, then `… next` after each run: it counts the cycles and names what to fix), by the sprint test's rules (fix the code, by the row the failing test belongs to; change a test only
 when it is out of date, with the reason, and a person's record as a sprint requires; **in full auto** a test that
 looks wrong goes to the blind tester instead, as in a sprint: write it into the latest sprint's
 `questioned-tests.md` and run `run_session.py review <that sprint>`, then the next round; Bharath 2026-12-06:
 "Tester reviews its own", applied to the full test after Study Anchors' final run stopped on SL-04's `edit_verse`
-helper as "a test change needs a person"). After round 3, stop: what still
+helper as "a test change needs a person"). When `next` says stop: what still
 fails is recorded, not chased; the end review lists it. Each round is its own `full-run-N`. Then one **report**
 notification (passed and failed per round, what is left) and `RUN finish done "<summary>"`.
 
@@ -609,13 +612,17 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    **Accepted, not defects** are listed apart: a live AI or outside-service answer that varies while its shape is
    right (Bharath 15 Dec 2026: "AI result will not be deterministic, that is fine"), and anything the running memory
    or a person's decision accepts (name it). One defect found by two checks is listed once.
+5d. **The three reports:** `python3 SKILL_DIR/../reports/scripts/reports.py --pdf` writes the functional test report, the
+   code coverage report and the vulnerability report into `docs/reports/`, and their counts into
+   `docs/reports/reports.json`. **Every number of tests, requirements, coverage or weaknesses in your report and in the
+   record is copied from that file**, never counted by you (15 Dec 2026: an end review wrote 34 where the log holds 17).
 6. **One report,** `docs/final-report.md`, SEDFP: the verdict first (one line per section), then **Open defects**
    (step 5c: a count per type, then one numbered table: number, type, what, where (file and line, or screen),
    evidence (test and log line, image pair, response), app or test at fault and why, what fixing it would take;
    then the accepted list), then the six sections in this order: Full-test bugs still open, Code compared with the
    plan, Code against the requirements and gaps, Standards, Vulnerabilities, Code coverage. Each finding: what, where
-   (file and line), why it matters, what fixing it would take. Then how it was done. Commit only the report (and
-   `docs/quality-report.md`).
+   (file and line), why it matters, what fixing it would take. Then how it was done. Commit only the report,
+   `docs/quality-report.md` and `docs/reports/`.
 7. **Send the record:** `.elixa/sprints/SPRINT/final-N.json` (N counts the project's end reviews): {kind "final",
    sprint, at, ok (every section ok), summary (one sentence), report "docs/final-report.md", sections: {tests,
    compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence), counts}}, defects: {counts:
@@ -697,7 +704,7 @@ three choices, then the person's own words):
   the approval note. Elixa closes the request when every slice is approved.
 - **"Send back: <what>"**: the build is not approved. Their words name what to fix, for the whole build or for named
   rows: record "changes" with their words on each named row (none named: on the rows the words are about, else ask
-  which, as one ask), fix them with the full test (at most 3 rounds), then send a new approval request.
+  which, as one ask), fix them with the full test (at most 3 fix cycles), then send a new approval request.
 - **"Reject: <why>"**: the build is not approved and nothing is fixed: record every undecided row as rejected with
   their words, approve nothing, and report. What comes next is the person's (a new increment, a planner run).
 **The answer to a failed key-flow smoke at an increment's start** (Elixa asked "A key flow fails on the merged code:

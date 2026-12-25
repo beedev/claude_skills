@@ -29,7 +29,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sprint_test  # noqa: E402 - the round limit, one rule for both scripts
-MAX_ROUNDS = 3
 
 
 def load(p: Path, default=None):

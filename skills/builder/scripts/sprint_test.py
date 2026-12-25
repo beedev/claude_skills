@@ -34,7 +34,7 @@ round it passed in, never "pass". When such a round passes, one **confirming ful
 may be one over the limit. No round runs after a full pass. A sprint is green only when its last round is a full
 round that passed.
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
-3 the round limit is reached, 4 a person asked in Elixa to stop (no round is run), 5 the failures are fixed: run the
+3 the fix cycles are used up, 4 a person asked in Elixa to stop (no round is run), 5 the failures are fixed: run the
 confirming full round next, 6 (BUILD) stories are not merged yet, 7 a row questions a test the blind tester has not
 reviewed (run_session.py review first): in both no round is run or counted.
 A failed-only round reruns only the failed tests when builder.json sprintTest.lastFailedFile names the runner's list
@@ -53,7 +53,7 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MAX_ROUNDS = 3
+FIX_CYCLES = 3        # after the first test: fix and test again, at most this often (Bharath 26 Dec 2026; it was 3 rounds, 2 fixes)
 NOT_MERGED = 6        # exit code: a whole build still has stories to merge; no round is run or counted
 UNREVIEWED = 7        # exit code: a row questions a test the blind tester has not reviewed; no round is run
 # services: right after start, each enabler's real call where its key is set (service_check.py real); it fails the
@@ -162,13 +162,13 @@ def stop_asked(code: Path, note: str) -> bool:
 
 
 def rounds_limit(profile: dict) -> int:
-    """The sprint test's round limit: builder.json "testing": {"sprintRounds": 1 to 3} (Elixa's Automation panel
-    writes it, Bharath 2026-12-05), else MAX_ROUNDS. Never above MAX_ROUNDS."""
+    """How many test rounds may run: the first test, and one after each fix cycle. builder.json "testing":
+    {"sprintRounds": 1 to 3} is the number of fix cycles (Elixa's Automation panel writes it), else FIX_CYCLES."""
     try:
-        n = int((profile.get("testing") or {}).get("sprintRounds") or MAX_ROUNDS)
+        n = int((profile.get("testing") or {}).get("sprintRounds") or FIX_CYCLES)
     except (TypeError, ValueError):
-        n = MAX_ROUNDS
-    return max(1, min(MAX_ROUNDS, n))
+        n = FIX_CYCLES
+    return 1 + max(1, min(FIX_CYCLES, n))
 
 
 def unmerged(code: Path) -> list:
@@ -264,7 +264,7 @@ def main(argv: list) -> int:
         print(f"Round {n - 1} passed in full: no round runs after a pass.")
         return 0
     if n > limit and not (scope == "confirm" and n == limit + 1):
-        print(f"Round limit reached ({limit}). What still fails becomes rows at the top of the next sprint "
+        print(f"The {limit - 1} fix cycles are used ({limit} rounds). What still fails becomes rows at the top of the next sprint "
               f"(codeloom_board_update carry_over, with the evidence of round-{limit}.json); a blocker means the "
               f"sprint is not approved.")
         return 3
@@ -272,7 +272,11 @@ def main(argv: list) -> int:
         print(f"Round {n} not run: a person asked this run to stop in Elixa. Finish as stopped.")
         return 4
     import increment
+    import proof
     import service_check
+    proof.install(code)                              # the test helper as the kit has it, whatever changed it
+    commit = proof.head(code)
+    images = []
     real_ai = service_check.real_ai_ready(code, profile)
     parked = increment.parked_before(code)          # an increment: rows an earlier build left parked, not run
     extra, gone = retired_env(sdir, real_ai, sorted(parked))
@@ -285,7 +289,7 @@ def main(argv: list) -> int:
     timeout = int(st.get("timeoutSec", 1800))
     results = []
     if profile.get("refreshData") and (rerun is None or "refresh" in rerun):
-        results.append(run("refresh", profile["refreshData"], sdir, n, env, timeout))
+        results += reset_data(lambda name, cmd: run(name, cmd, sdir, n, env, timeout), profile["refreshData"], st.get("start"))
     for kind in ORDER:
         if rerun is not None and kind != "start" and kind not in rerun:
             earlier = _passed_in(prev, kind, n - 1)
@@ -312,21 +316,24 @@ def main(argv: list) -> int:
             if kind in ("start", "acceptance", "architecture"):
                 results.append({"kind": kind, "status": "not-configured", "command": None})
             continue
-        kenv = env
+        kenv = env if kind == "start" else {**env, "PROOF_DIR": proof.folder(sdir, f"round-{n}", kind)}
+        plain = kenv
         if rerun is not None and kind != "start" and keep_kind_list(code, st, sdir, n - 1, kind, restore=True):
-            kenv = {**env, "RERUN_FAILED": "1"}
+            kenv = {**kenv, "RERUN_FAILED": "1"}
         results.append(run(kind, st[kind], sdir, n, kenv, timeout))
-        if kenv is not env and NO_TESTS.search(results[-1].get("tail") or ""):
-            results[-1] = run(kind, st[kind], sdir, n, env, timeout)        # the list matched nothing: run it whole
+        if kenv is not plain and NO_TESTS.search(results[-1].get("tail") or ""):
+            results[-1] = run(kind, st[kind], sdir, n, plain, timeout)        # the list matched nothing: run it whole
             results[-1]["note"] = "the failed-only list matched no test, so the whole kind ran"
         if kind != "start":
             keep_kind_list(code, st, sdir, n, kind, restore=False)
         if kind == "start" and results[-1]["status"] != "pass":
             results[-1]["blocker"] = True
             break
+        if kind == "start":
+            images = proof.images(code, st["start"])       # what the app under test really runs from
     fails = [r for r in results if r["status"] not in ("pass", "passed-earlier")]
     out = {"sprint": sprint, "round": n, "at": datetime.now().isoformat(timespec="seconds"),
-           "scope": scope, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
+           "scope": scope, "commit": commit, "images": images, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
            # skipped on purpose, reported apart: never a pass and never a failure (design 9.6)
            "retired": gone, "retired_note": retired_line(gone),
            "needs": needs(code, real_ai), "needs_note": needs_line(needs(code, real_ai)), "real_ai": real_ai,
@@ -344,7 +351,7 @@ def main(argv: list) -> int:
     if parked:
         print(f"\n{out['parked_note']}: " + ", ".join(sorted(parked)))
     verdict = ("PASS" if not fails else "FAIL: " + ", ".join(out["failures_worst_first"]))
-    print(f"\nround {n} of at most {limit} ({scope}): {verdict}")
+    print(f"\nround {n} of at most {limit} (the first test and {limit - 1} fix cycles; {scope}): {verdict}")
     if not fails and scope == "failed-only":
         print("The failures are fixed. Run the confirming full round next (sprint_test.py again): it may be one over "
               "the limit, and the sprint is green only when it passes.")
@@ -358,6 +365,19 @@ def main(argv: list) -> int:
     if fails:
         return 1
     return 5 if scope == "failed-only" else 0
+
+
+def reset_data(step, refresh: str, start) -> list:
+    """Reset the test data before the app is started, as always: `start` then waits until the app is healthy again.
+    A reset that fails because the app never ran on this computer (a fresh copy, a new colleague) gets it started once
+    and is tried again; only that second try counts. step(name, command) runs one command and returns its record."""
+    r = step("refresh", refresh)
+    if r["status"] == "pass" or not start:
+        return [r]
+    up = step("start", start)
+    if up["status"] != "pass":
+        return [r]                      # the caller's own start reports why the app does not come up
+    return [{**step("refresh", refresh), "note": "the app was not running yet: started it first, then reset the data"}]
 
 
 def _load(f: Path) -> dict:

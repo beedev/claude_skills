@@ -136,6 +136,51 @@ def read_coverage(path: Path) -> Optional[Tuple[int, int]]:
     return None
 
 
+def read_folders(path: Path, code: Path) -> List[dict]:
+    """Return [{folder, covered, lines}] from the same report, for the coverage report's list; [] when it has none.
+
+    path: the report read_coverage read. code: the code folder (file paths are shown relative to it).
+    """
+    got: Dict[str, List[int]] = {}
+
+    def add(folder: str, covered: int, lines: int) -> None:
+        c = got.setdefault(folder or ".", [0, 0])
+        c[0], c[1] = c[0] + covered, c[1] + lines
+
+    def folder_of(file: str) -> str:
+        p = Path(file)
+        for base in (code.resolve(), code):
+            if p.is_absolute() and p.is_relative_to(base):
+                p = p.relative_to(base)
+        return str(p.parent)
+
+    text = path.read_text(errors="replace")
+    if path.suffix == ".json":
+        data = json.loads(text)
+        files = data.get("files") if "totals" in data else {k: v for k, v in data.items() if k != "total"}
+        for f, v in (files or {}).items():
+            t = v.get("summary") or {}
+            line = v.get("lines") or {}
+            add(folder_of(f), int(t.get("covered_lines", line.get("covered", 0))), int(t.get("num_statements", line.get("total", 0))))
+    else:
+        root = ET.fromstring(text)
+        for p in root.iter("package"):
+            if root.tag == "report":
+                for c in p.findall("counter"):
+                    if c.get("type") == "LINE":
+                        add(p.get("name") or "", int(c.get("covered", 0)), int(c.get("covered", 0)) + int(c.get("missed", 0)))
+            else:
+                for cl in p.iter("class"):
+                    hits = [int(ln.get("hits", 0)) for ln in cl.findall("./lines/line")]
+                    add(folder_of(cl.get("filename") or p.get("name") or ""), sum(h > 0 for h in hits), len(hits))
+    names = [n.split("/") for n in got]
+    lead = 0                                    # what every folder starts with says nothing: com/company/app/
+    while len(names) > 1 and all(len(n) > lead for n in names) and len({n[lead] for n in names}) == 1:
+        lead += 1
+    lead = min([lead] + [len(n) - 1 for n in names])
+    return [{"folder": "/".join(n.split("/")[lead:]), "covered": c, "lines": t} for n, (c, t) in got.items() if t]
+
+
 def newest(code: Path, pattern: str) -> Optional[Path]:
     """Return the most recently written file matching a glob under the code folder, or None.
 
@@ -167,7 +212,11 @@ def coverage_part(code: Path, part: dict, started: float) -> Dict[str, Any]:
     if got is None:
         return {**out, "measured": False, "why": f"{rep.name} is not a coverage format this reads"}
     covered, total = got
-    return {**out, "measured": True, "covered": covered, "lines": total,
+    try:
+        folders = read_folders(rep, code)
+    except (ValueError, ET.ParseError, OSError, AttributeError):
+        folders = []
+    return {**out, "folders": folders, "measured": True, "covered": covered, "lines": total,
             "percent": round(100.0 * covered / total, 1) if total else None, "file": str(rep.relative_to(code))}
 
 
@@ -195,7 +244,7 @@ def slice_check(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     words = ", ".join(f"{c['part']} {c['percent']}%" for c in measured) or "not measured"
     summary = f"line coverage {words}; static analysis " + (
         "clean" if static and all(s["status"] == "pass" for s in static) else "has findings" if static else "not wired")
-    return {"kind": "quality", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"),
+    return {"commit": git_head(code), "kind": "quality", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"),
             "ok": not problems, "summary": summary, "coverage": cov, "static": static, "problems": problems}
 
 
@@ -293,6 +342,45 @@ def maven_cache(code: Path, profile: dict) -> Optional[str]:
     return str(home) if (home / "repository").is_dir() else None
 
 
+def git_head(code: Path) -> Optional[str]:
+    """Return the commit the code folder is on, or None."""
+    r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=code, capture_output=True, text=True)
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def kept_image(image: dict) -> Tuple[Optional[str], str]:
+    """Return (the name to scan a tested image by, why not). Trivy cannot export an image by its id, so the round keeps
+    a name on it (proof.images); a name that now points at another image is not scanned: it was not what was tested."""
+    for name in (image.get("kept"), image.get("name")):
+        r = subprocess.run(["docker", "image", "inspect", str(name), "--format", "{{.Id}}"], capture_output=True, text=True)
+        if name and r.returncode == 0 and r.stdout.strip() == image["id"]:
+            return name, ""
+    return None, "the image that was tested is no longer on this computer; run the tests again, then scan"
+
+
+def tested_images(code: Path) -> Tuple[Optional[str], Optional[List[dict]]]:
+    """Return (record name, images) of the newest test run that wrote down what the app ran from, else (None, None).
+
+    Why (a finished build, 15 Dec 2026): builder.json named an earlier build's image and one that did not exist, so
+    the scan read the wrong image and left the web app out. The image itself is scanned, not whatever its name means now.
+    code: the code folder.
+    """
+    runs = []
+    for p in (code / ".elixa" / "sprints").glob("*/*.json"):
+        if not re.match(r"(round|full-run)-\d+$", p.stem):
+            continue
+        try:
+            d = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict) and "images" in d and not d.get("blocker"):
+            runs.append((str(d.get("at") or ""), p.stem, d))
+    if not runs:
+        return None, None
+    _, name, d = max(runs, key=lambda x: x[0])
+    return name, [{**i, "ran": d.get("commit")} for i in d["images"]]
+
+
 def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     """Return the scan record: Trivy over the repository and every image, with each finding sorted.
 
@@ -310,14 +398,26 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
                                    + ", ".join(env_files)} if env_files else {})})
     except ValueError:
         targets.append({"target": "repository", "scanned": False, "why": tail(text, 15) or f"exit {exit_code}"})
-    images = (profile.get("quality") or {}).get("images") or compose_images(code)
-    for img in images:
+    ran, images = tested_images(code)
+    if images is None:
+        # no round recorded what it ran: the names in the settings, which may be another build's (said in the report)
+        images = [{"name": i, "scan": i} for i in (profile.get("quality") or {}).get("images") or compose_images(code)]
+    if not images and ran and compose_images(code):
+        targets.append({"target": "the app's images", "scanned": False,
+                        "why": f"the project has a compose file, but {ran} found no running container of the app"})
+    for i in images:
+        img, extra = i.get("scan"), {k: i[k] for k in ("name", "id", "services", "built", "ran") if k in i}
+        if "id" in i:
+            img, why = kept_image(i)
+            if img is None:
+                targets.append({"target": i["name"], "scanned": False, "why": why, **extra})
+                continue
         exit_code, text, secs = docker_trivy(["image", "--scanners", "vuln", "--format", "json", "--quiet", img],
                                              socket=True)
         try:
-            targets.append({**parse_trivy(text, img), "seconds": secs})
+            targets.append({**parse_trivy(text, i["name"]), "seconds": secs, **extra})
         except ValueError:
-            targets.append({"target": img, "scanned": False, "why": tail(text, 15) or f"exit {exit_code}"})
+            targets.append({"target": i["name"], "scanned": False, "why": tail(text, 15) or f"exit {exit_code}", **extra})
     vulns = [v for t in targets for v in t.get("vulnerabilities") or []]
     secrets = [s for t in targets for s in t.get("secrets") or []]
     upgrade = [v for v in vulns if v["action"] == "upgrade"]
@@ -333,8 +433,12 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
                if vulns else "no vulnerabilities") + f"; {len(upgrade)} to upgrade, {len(nofix)} with no fix; " \
         f"{len(secrets)} secret(s); {len(targets) - len(unscanned)} of {len(targets)} targets scanned"
     return {"kind": "scan", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "tool": TRIVY,
-            "ok": not problems, "summary": summary, "counts": by_sev, "upgrade": upgrade, "nofix": nofix,
-            "secrets": secrets, "targets": [{k: t.get(k) for k in ("target", "scanned", "why", "seconds")}
+            "commit": git_head(code), "images_from": ran or "settings",
+            "ok": not problems, "summary": summary, "counts": by_sev, "findings": [
+                {**{k: v[k] for k in ("id", "package", "installed", "fixed", "severity", "where", "title")},
+                 "target": t["target"]} for t in targets for v in t.get("vulnerabilities") or []], "upgrade": upgrade, "nofix": nofix,
+            "secrets": secrets, "targets": [{k: t.get(k) for k in ("target", "scanned", "why", "seconds", "id",
+                                                                   "services", "built", "ran") if k in t or k != "ran"}
                                             for t in targets],
             "problems": problems}
 

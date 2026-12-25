@@ -1,5 +1,16 @@
 # builder skill: changes
 
+## 2026-12-26: one lead and several workers for the tests and the fixes; 3 fix cycles; the three reports
+- Why (Bharath): testing and fixing should follow the lead and worker shape of the build. CRM rerun 7: one tester wrote for 29 minutes; the
+  fixes of a round ran one after another; 17 failures had one cause.
+- Tests are written and failures are fixed by the new `functional-test` skill's `crew.py`. Modes `testlead` and `causes` in run_session.py.
+- The full test runs once, after the last wave: the first test and at most 3 fix cycles (it was 3 rounds, so 2 fixes). builder.json
+  `testing.sprintRounds` is the number of fix cycles.
+- `kit/proof/proof.ts`: the tests' own `test` and `expect`, which keep what was expected, what was seen and pictures. `scripts/proof.py`
+  installs it, and records the commit and the exact images each round ran from (kept under a name of our own, so they can be scanned).
+- `quality_check.py scan` scans those images; the names in builder.json only when no round recorded any, and the report says so.
+- The end review runs the new `reports` skill and copies every number from `docs/reports/reports.json`.
+
 ## 2026-12-25: a connector and a stand-in for every outside service, made apart from each other
 - Why: the session that wrote a call to a service also wrote its fake, so both could be wrong together and every test passed.
 - New `kit/stubs/` (one stand-in program for every service; a description file says what it answers), `scripts/stubs.py`, `prompts/stub-writer.md`,

@@ -46,6 +46,7 @@ sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
 import detach  # noqa: E402
 import sprint_test  # noqa: E402 - the retired tests, one rule for both scripts
+import proof  # noqa: E402 - the proof the tests keep, and the images they ran against
 import increment  # noqa: E402 - an increment's rows left parked by an earlier build
 import service_check  # noqa: E402 - whether the real-AI tests can run
 from sprint_keys import PROJECT_KEY, is_key, latest as latest_sprint, order  # noqa: E402 - one definition
@@ -163,19 +164,23 @@ def main(argv: list) -> int:
     parked = increment.parked_before(code)
     env["RETIRED_GREP"] = sprint_test.retired_grep(gone, real_ai, sorted(parked))
     env["RETIRED_TESTS"] = str(sdir / "retired.json")
+    proof.install(code)
+    commit, images = proof.head(code), []
     results, blocker = [], False
     if profile.get("refreshData"):
-        results.append(run("refresh", profile["refreshData"], sdir, n, env, timeout))
+        results += sprint_test.reset_data(lambda name, cmd: run(name, cmd, sdir, n, env, timeout), profile["refreshData"], st.get("start"))
         blocker = results[-1]["status"] != "pass"
     if not blocker and st.get("start"):
         results.append(run("start", st["start"], sdir, n, env, timeout))
         blocker = results[-1]["status"] != "pass"
+        images = [] if blocker else proof.images(code, st["start"])
     if not blocker:
         for i, (name, cmd, extra) in enumerate(suites(code, profile)):
             if i and profile.get("refreshData"):
                 # fresh data before every suite, as a sprint round has: one suite's data never fails the next one
                 results.append(run(f"refresh before {name}", profile["refreshData"], sdir, n, env, timeout))
-            results.append(run(name, cmd, sdir, n, {**env, **extra}, timeout))
+            results.append(run(name, cmd, sdir, n, {**env, **extra, "PROOF_DIR": proof.folder(sdir, f"full-run-{n}", name)},
+                               timeout))
     if not blocker and any(isinstance(v, dict) and v.get("kind") == "enabler" for v in profile.get("services") or []):
         # the outside services, last: each enabler's real call where its key is set, and the stack with every
         # enabler key empty (design section 4.2: an enabler never becomes a gate); not a test suite, not counted
@@ -204,7 +209,7 @@ def main(argv: list) -> int:
     if parked:
         summary += f"; {increment.parked_line(parked)}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,
-            "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged,
+            "commit": commit, "images": images, "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged,
             "real_ai": real_ai, "parked_before": sorted(parked)}
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))

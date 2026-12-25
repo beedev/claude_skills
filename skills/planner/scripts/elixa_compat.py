@@ -35,7 +35,7 @@ from typing import Dict, Iterable, List, Optional
 
 HERE = Path(__file__).resolve().parent
 SKILLS = HERE.parent.parent                      # .../skills (planner and builder live side by side)
-NAMES = ("planner", "builder", "resolver", "discovery", "prototype", "standards", "devops")
+NAMES = ("planner", "builder", "resolver", "discovery", "prototype", "standards", "devops", "functional-test", "reports")
 # Skills a person starts (Elixa never launches them): their requirement files are generated and kept current like the
 # others, and Elixa's tests check it offers their tools, but a misfit never stops a launched run (needs_here leaves
 # them out). The Elixa helper (Elixa docs/elixa/ELIXA-HELPER-CONSOLE-DESIGN-2026-12-15.md) is the first.

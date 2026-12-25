@@ -395,3 +395,24 @@ def test_the_prototype_update_record_never_counts_as_words_the_prototype_shows(t
     (tmp_path / "prototype.html").write_text('<script>window.CHANGES = [{"n": 1, "items": [{"id": "REQ-77"}]}];\n</script>')
     words = screen_check.source_words(tmp_path)
     assert "SCERT" in words and "REQ-77" not in words and "ZZTOP" not in words
+
+
+def test_a_reset_that_needs_the_running_app_works_on_a_computer_where_it_never_ran(tmp_path):
+    """The CRM's reset empties tables of the running database: on a fresh copy it failed before the app was ever started, and no test ran."""
+    for script, args, rec in (("full_test.py", ["BUILD"], "full-run-1.json"), ("sprint_test.py", ["BUILD"], "round-1.json")):
+        code = code_folder(tmp_path / script, {"sprintTest": {"start": "echo start >> order.txt; touch up", "acceptance": "test -f up && echo tests >> order.txt && echo '  1 passed (1s)'"},
+                                               "refreshData": "test -f up && echo reset >> order.txt"})
+        r = run(script, args, code)
+        assert (code / "order.txt").read_text().split()[:4] == ["start", "reset", "start", "tests"], r.stdout + r.stderr
+        data = json.loads((code / ".elixa/sprints/BUILD" / rec).read_text())
+        got = data.get("suites") or data["results"]
+        assert "not running yet" in got[0]["note"] and got[0]["status"] == "pass" and not data["blocker"]
+        if script == "full_test.py":     # the next full test on the same computer resets once, before the start, as always
+            (code / "order.txt").unlink()
+            run(script, args, code)
+            assert (code / "order.txt").read_text().split()[:3] == ["reset", "start", "tests"]
+
+
+def test_a_reset_that_is_broken_still_stops_the_full_test(tmp_path):
+    code = code_folder(tmp_path, {"sprintTest": {"start": "true", "acceptance": "echo tests >> ran.txt"}, "refreshData": "false"})
+    assert run("full_test.py", ["BUILD"], code).returncode == 1 and not (code / "ran.txt").exists()

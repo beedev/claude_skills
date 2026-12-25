@@ -30,6 +30,9 @@ to `.elixa/test-changes.md`, the list a person reviews afterwards instead of gat
 
 `i/n` is the row's place in the sprint (3/5): Elixa's Build tab then shows "Now: building RQ-038 (3 of 5)".
 
+    python3 run_session.py testlead SPRINT plan|check   the testers' lead, blind like them (crew.py starts it)
+    python3 run_session.py causes SPRINT                the build's lead names what the failures have in common (crew.py)
+
 Run from the code folder. Model: "rowModel" in builder.json (default sonnet). The blind tester runs with Read, Grep
 and Glob denied on the project's "sourceDirs", by the harness, so it cannot look at the code even by mistake. Row and
 fix sessions run with Edit/Write denied on tests/acceptance, expected.json and blind.json (5c item 19, 2026-11-28);
@@ -534,14 +537,16 @@ def main(argv: list) -> int:
     # (Bharath 2026-12-06: "The tester fixes its own", after Study Anchors SL-01 stopped on Ruff findings there)
     # review: the blind tester judges a test the builder says is wrong, from the requirement (Bharath 2026-12-06:
     # "Tester reviews its own", after Study Anchors SL-04 carried two rows on a test helper that edits nothing)
-    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"], ["stubs"]) else 3
-    fixed_len = ("blind", "slice", "tidy", "review", "adopt", "slicefix", "stubs")
-    if not argv or argv[0] not in ("row", "fix", "blind", "tidy", "review", "adopt", "lead", "stubs") or \
+    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"], ["stubs"], ["testlead"], ["causes"]) else 3
+    fixed_len = ("blind", "slice", "tidy", "review", "adopt", "slicefix", "stubs", "causes")
+    if not argv or argv[0] not in ("row", "fix", "blind", "tidy", "review", "adopt", "lead", "stubs", "testlead", "causes") or \
             len(argv) not in (base, base + (argv[0] not in fixed_len)):
         print(__doc__)
         return 2
     mode = argv[0]
-    tester = mode in ("blind", "tidy", "review", "adopt")  # the blind tester's sessions: no code, its commits recorded
+    # testlead: the testers' lead, blind like them (plan | check); causes: the build's lead reads all failures together.
+    # Both are started by functional-test/scripts/crew.py
+    tester = mode in ("blind", "tidy", "review", "adopt", "testlead")  # the blind tester's sessions: no code, its commits recorded
     code = Path.cwd()
     rows = slice_rows(code, argv[1]) if mode == "slice" else fix_rows(code, argv[1], argv[2]) if mode == "slicefix" else []
     if mode in ("slice", "slicefix") and not rows:
@@ -552,11 +557,11 @@ def main(argv: list) -> int:
         print(f"WARNING {argv[1]}: {warn}")
     if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode in ("slice", "slicefix")
                                          else argv[3] if len(argv) > 3 else "")):
-        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review', 'adopt', 'stubs') else argv[1].upper()}: not started; a person asked "
+        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review', 'adopt', 'stubs', 'testlead', 'causes') else argv[1].upper()}: not started; a person asked "
               "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = ((None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt", "slicefix", "stubs")
+    key, sprint = ((None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt", "slicefix", "stubs", "testlead", "causes")
                    else (argv[1].upper(), argv[2]))
     to_review = []
     if mode == "review":
@@ -576,7 +581,7 @@ def main(argv: list) -> int:
     prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md", "review": "blind-review.md",
                                        "adopt": "blind-adopt.md", "stubs": "stub-writer.md",
                                        "slice": "build-slice.md", "slicefix": "build-slice-fix.md",
-                                       "lead": "lead-merge.md"}.get(mode, "build-row.md")
+                                       "lead": "lead-merge.md", "testlead": "test-lead.md", "causes": "failure-lead.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
     todo = []
     if mode == "stubs":
@@ -593,10 +598,18 @@ def main(argv: list) -> int:
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
                  "{MODE}": mode, "{PLANNING}": profile.get("planningRoot", ""), "{SKILL_DIR}": str(SKILL),
-                 "{ROWS}": listed, "{ROUND}": str(last_round(code, sprint))}.items():
+                 "{ROWS}": listed, "{PHASE}": argv[2] if mode == "testlead" and len(argv) > 2 else "plan", "{ROUND}": str(last_round(code, sprint))}.items():
         prompt = prompt.replace(k, v)
+    group = os.environ.get("TEST_GROUP") if mode == "blind" else None
+    if group:
+        # one tester of several (crew.py): its rows only; the script merges, records and guards its commits
+        prompt += (f"\n\n**You are one of several testers working at the same time.** Your group is `{group}` in "
+                   f"`.elixa/sprints/{sprint}/test-plan.json`: write tests for its `rows` and its `journeys` only, and follow its `shared` "
+                   f"text. Use the helpers in `tests/support/` as they are; one you need besides goes into `tests/support/{group}.ts`. Write "
+                   f"your expected results into `.elixa/sprints/{sprint}/expected/{group}.json`, not expected.json, and commit that file "
+                   f"instead. Change no other file.\n")
     lean, mcp_file = lean_args(code)
-    model = profile.get("leadModel", "opus") if mode == "lead" else profile.get("rowModel", "sonnet")
+    model = profile.get("leadModel", "opus") if mode in ("lead", "testlead", "causes") else profile.get("rowModel", "sonnet")
     cmd = ["claude", "-p", prompt, "--model", model, "--allowedTools", ALLOWED] + lean
     if profile.get("planningRoot") and Path(profile["planningRoot"]).is_dir():
         # the planning documents (requirements, designs, the standards pack) are every session's to read, the blind
@@ -607,6 +620,9 @@ def main(argv: list) -> int:
         deny = []
         for d in profile.get("sourceDirs") or []:
             deny += [f"Read(./{d}/**)", f"Grep(./{d}/**)", f"Glob(./{d}/**)"]
+        if group:       # a worktree lies inside the code folder: the folder's own code is closed to it too
+            main_root = str(Path(_git(code, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent).rstrip("/")
+            deny += [f"{t}(/{main_root}/{d}/**)" for d in profile.get("sourceDirs") or [] for t in ("Read", "Grep", "Glob")]
         # an increment: the earlier rows' tests and the existing key flows are not the tester's to change (the blind
         # scope, scripts/increment.py); anchored by absolute path like protected_denies, so a `cd` cannot move them
         import increment
@@ -619,7 +635,7 @@ def main(argv: list) -> int:
         settings["permissions"] = {"deny": [f"{t}(./{d}/**)" for d in dirs for t in ("Read", "Grep", "Glob", "Edit")]
                                    + [p for p in protected_denies(code) if "/stubs/**" not in p]
                                    + [f"Edit(/{str(code.resolve()).rstrip('/')}/stubs/{f.name})" for f in stubs.KIT.iterdir()]}
-    elif mode == "lead":
+    elif mode in ("lead", "causes"):
         # the lead judges and writes its decision; it changes no code and no test
         settings["permissions"] = {"deny": protected_denies(code)}
     else:
@@ -657,6 +673,9 @@ def main(argv: list) -> int:
     who = sprint if mode in ("slice", "slicefix") else key or mode
     log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{who}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
+    if tester and not group:
+        import proof
+        proof.install(code, commit=True)        # the test helper, in place before the tester starts
     head_before, started_at = _git(code, "rev-parse", "HEAD"), datetime.now()
     prefix = "blind tests" if tester else "stand-ins" if mode == "stubs" else sprint if mode in ("slice", "slicefix") else key
     rc = run_streamed(cmd, code, log, Activity(code, prefix, rows=[r["key"] for r in rows]))
@@ -678,10 +697,10 @@ def main(argv: list) -> int:
             for p in stubs.file_problems(code, sid):
                 print(f"  - {p}")
         rc = rc or int(any(stubs.file_problems(code, sid) for sid in todo))
-    if tester:
+    if tester and not group:
         made = record_blind(code, sprint, head_before, started_at, log, reviewed=to_review if mode == "review" else None)
         print(f"{mode} {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")
-        if mode != "blind" or scope_file(code, sprint):
+        if mode not in ("blind", "testlead") or scope_file(code, sprint):
             # the first writing adds tests; every later change is guarded, and in an increment the first writing too
             # (it may not touch the earlier rows' tests)
             guard_session(code, sprint, mode, made)
