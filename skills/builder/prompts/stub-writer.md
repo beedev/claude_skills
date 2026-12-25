@@ -10,7 +10,8 @@ names: look it up with Context7.
 **What you write:** `stubs/<id>.json` for each of: {SERVICES}. The id is the service's id. `stubs/server.py` runs it: read the
 description at its top first, never change it. Only the description, no code.
 
-1. One route per call the page's "What we exchange" needs, with the real addresses, methods, field names and status codes.
+1. One route per call. Where the page lists "Its calls", those are the calls: take their methods, addresses, field names, types and status codes
+   exactly, `basis` `description`. Otherwise the calls "What we exchange" needs, with the real addresses, methods, field names and status codes.
    `requires` holds what the real service would insist on, so a wrong request is refused as it would be: `auth` from "How each side proves who it is".
 2. The good answer, and every refusal the page or the samples name (a declined card, an unknown number), each chosen by a `when` on a value a test can send.
 3. `basis` on every answer, honestly: `sample: <file>` (copied from the owner), `description` (their document or the page says it), `guess`

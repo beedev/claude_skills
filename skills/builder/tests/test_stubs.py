@@ -287,7 +287,10 @@ def test_from_the_connector_to_a_service_tested_with_its_stand_in(project):
     w.page["address"] = [{"value": "https://pay.example"}]
     (w.plan / ".elixa/architecture.json").write_text(json.dumps({"deployment": {"services": [w.page]}}))
     assert "every service has its stand-in" in w.run("run_session.py", "stubs", "BUILD").stdout
-    w.page["exchange"] = {"value": "the amount and the currency"}
+    w.page["calls"] = {"value": None}                                       # the question nobody answered yet
+    (w.plan / ".elixa/architecture.json").write_text(json.dumps({"deployment": {"services": [w.page]}}))
+    assert "every service has its stand-in" in w.run("run_session.py", "stubs", "BUILD").stdout
+    w.page["calls"] = {"value": "POST /v1/charges\nRequest: amount: number, currency: text"}
     (w.plan / ".elixa/architecture.json").write_text(json.dumps({"deployment": {"services": [w.page]}}))
     w.run("service_check.py", "stubs", "real")
     assert json.loads((w.code / ".elixa/sprints/BUILD/services-2.json").read_text())["states"][0]["state"] == "assumed"

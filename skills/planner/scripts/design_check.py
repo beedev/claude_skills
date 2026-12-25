@@ -56,7 +56,7 @@ STORY = r"\b[A-Z]{2,3}-\d{3}\b"
 NONE = {"", "none", "-", "n/a", "nothing"}
 
 
-SERVICE_ONLY = {"G6", "G7", "G8", "G9"}
+SERVICE_ONLY = {"G6", "G7", "G8", "G9", "G10"}
 
 
 def ids(text: str, prefix: str) -> Set[str]:
@@ -238,7 +238,7 @@ def main() -> None:
     if isinstance(given, dict):
         services = {str(s.get("id")).lower() for s in given.get("services") or []}
         envs = {str(e.get("id")).lower() for e in given.get("environments") or []}
-        # G6 to G9 are asked only for a service, so they are in `scoped` alone
+        # G6 to G10 are asked only for a service, so they are in `scoped` alone
         answers = {str(x.get("id")).split("@")[0] for k in ("answers", "scoped", "engineering", "nfr") for x in given.get(k) or []} | SERVICE_ONLY
 
         def exists(fact: str) -> bool:

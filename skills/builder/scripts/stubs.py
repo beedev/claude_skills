@@ -50,7 +50,10 @@ def pages(prof: dict) -> dict:
 
 def page_sha(page: dict) -> str:
     """What the stand-in was made from. An address, an owner or a note may change without making it wrong."""
-    return sha(json.dumps({k: (page.get(k) or {}).get("value") for k in PAGE}, sort_keys=True).encode())
+    made = {k: (page.get(k) or {}).get("value") for k in PAGE}
+    if (page.get("calls") or {}).get("value"):     # only when somebody wrote them: a stand-in made before this question existed stays right
+        made["calls"] = page["calls"]["value"]
+    return sha(json.dumps(made, sort_keys=True).encode())
 
 
 def entries(prof: dict) -> dict:

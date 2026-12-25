@@ -216,7 +216,7 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
      now, whole, and its **stand-in**, made by another session, so that one guess is never on both sides.
      1. Give the entry `"id"`, the service's id in `<planning>/.elixa/architecture.json` `deployment.services` (every service there gets an
         entry), and write the connector from its page, `<planning>/docs/deliverables/service-integration.md`: every call the page
-        names, its sign-in, a time-out, the plain unavailable answer. Its address, key name and time-out are settings in `.env.example`.
+        names (under "Its calls": exactly those methods, fields and types), its sign-in, a time-out, the plain unavailable answer. Its address, key name and time-out are settings in `.env.example`.
         What the page leaves OPEN you choose, and say so in the running memory. Never an `if` for testing: only the address differs.
      2. `python3 SKILL_DIR/scripts/run_session.py stubs SPRINT`. It cannot read the app's code. Then add one container per service to the
         test stack (`build: ./stubs`, `command: ["<id>.json"]`, a port on this computer), the connector's address set to it and its key to
