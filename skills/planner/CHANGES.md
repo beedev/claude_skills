@@ -1,5 +1,9 @@
 # planner skill: changes
 
+## 2026-12-25: a build typed by hand waits for the facts Elixa never assumes
+- Why: Elixa held a build from its screen while nobody had said where the system runs, but not one typed in a terminal.
+- `elixa_run.py start` exits 3 when Elixa answers "checkpoint": say its words and stop. Every other error still lets the run go on.
+
 ## 2026-12-25: an answer nobody has given is never filled in
 - Why: Elixa's default hosting (Azure) went into plans although nobody chose it. Elixa now sends `status: "open"` with no value.
 - `prompts/_shared.md`: for an open answer name no cloud, platform or cloud product; write "not decided yet". The build waits, planning does not.

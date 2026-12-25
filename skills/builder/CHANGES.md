@@ -1,5 +1,10 @@
 # builder skill: changes
 
+## 2026-12-25: a build typed by hand waits for the facts Elixa never assumes
+- Why: Elixa held a build from its screen while nobody had said where the system runs, but not one typed in a terminal.
+- `elixa_run.py start` exits 3 when Elixa answers "checkpoint": say its words and stop. Every other error still lets the run go on.
+- `process_check.py start` has a new check, "facts"; `check quality` and `check tests final` change code, so they wait too.
+
 ## 2026-12-14: every prototype screen is mapped, and a layout check compares each with its prototype screen
 - Why (Bharath: "The UI looks so childish"; "final design should match the prototype"): CRM rerun 6 stacked every
   filter full width, gave every menu item one icon and showed grant codes; 1 of 27 prototype screens was mapped, by

@@ -19,8 +19,9 @@ The run's id is kept in .elixa/skill-run.json for `check` and `finish`.
     a heartbeat every 2 minutes while the Claude Code session that started it is alive. Elixa shows "lost contact"
     after 10 minutes without one (the laptop slept or lost its network). If the session ends without `finish`, the
     watcher finishes the record as failed, saying so.
-  * Never fails the run: when Elixa cannot be reached, one line says so and the run goes on (exit 0). Only `check`
-    has another exit code: 3 means stop now. ELIXA_SEND=off turns it all off (scratch folders, tests).
+  * Never fails the run: when Elixa cannot be reached, one line says so and the run goes on (exit 0). Exit 3 means stop
+    now: from `check` when a person asked, from `start` when a build may not begin (Elixa waits for an answer it never
+    assumes, such as where the system runs; Elixa checkpoint 1, 2026-12-25). ELIXA_SEND=off turns it all off (scratch folders, tests).
 
 The server is the profile's `mcpServer` (default "codeloom"), found as elixa_upload.py finds it. Standard library only.
 """
@@ -186,6 +187,9 @@ def start(root: Path, skill: str, command: str) -> int:
     if launched:
         args["skill_run_id"] = launched
     out = call(root, server, args)
+    if out.get("error") == "checkpoint":        # the one refusal: a build may not start while Elixa waits for an answer
+        print(f"Elixa: this build may not start yet. {out.get('detail') or ''}\nStart nothing: say this and stop.")
+        return STOP
     if "error" in out:
         print(f"Elixa: this run is not reported ({str(out.get('detail') or out['error'])[:200]}); it goes on.")
         return 0

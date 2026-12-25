@@ -629,6 +629,14 @@ def main(argv: list) -> int:
         except RuntimeError as e:
             misfit = [f"Elixa could not be asked whether these skills fit it ({e})"]
         check("compat", "the skills and this Elixa fit", misfit)
+        # Elixa's checkpoint 1 (2026-12-25), also for a build typed by hand: nothing is built while a fact nobody has
+        # given is open (an Elixa from before this rule sends no list)
+        try:
+            left = (read_tool(code, "codeloom_planner_get_architecture", {}) or {}).get("build_waits_for") or []
+            waits = [f"nobody has answered yet: {x.get('text')} ({x.get('id')}); answer it on Elixa's Architecture tab" for x in left]
+        except RuntimeError as e:
+            waits = [f"Elixa could not be asked what the build waits for ({e})"]
+        check("facts", "what Elixa never assumes is known", waits, person=True)
         ok, said = context7_answers()
         check("22", "Context7 answers in a headless session", [] if ok else [f"Context7 did not answer: {said}"])
         check("21", "versions from the stack decision", stack_versions(planning, code))

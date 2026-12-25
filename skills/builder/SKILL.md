@@ -120,7 +120,9 @@ build's records live in `.elixa/sprints/BUILD/`, and every step below that names
 folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
 `python3 SKILL_DIR/../planner/scripts/pack_sprints.py` in the planning folder first; it changes no sprint.
 
-0. **Start.** `RUN start builder "<the command as given, e.g. /builder build full-auto>"`. `codeloom_get_responses` (source "builder") and apply them. `RUN check "start check"`, then run
+0. **Start.** `RUN start builder "<the command as given, e.g. /builder build full-auto>"`. Exit 3 means Elixa waits for an
+   answer nobody has given (where the system runs, how it is released, who approves production): say its words and stop,
+   build nothing. The same holds for `check quality` and `check tests final`, which change code. `codeloom_get_responses` (source "builder") and apply them. `RUN check "start check"`, then run
    `python3 SKILL_DIR/scripts/process_check.py start SPRINT` (its first check: the skills and this Elixa fit, see
    the planner's `elixa_compat.py`; on a misfit say its words and stop): it reads `codeloom_board_get` sprint SPRINT itself and
    writes `.elixa/sprints/SPRINT/board.json` exactly as Elixa returned it (never write or edit board.json yourself;
