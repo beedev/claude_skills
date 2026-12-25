@@ -3,13 +3,13 @@ kind: Ingress
 metadata:
   name: [[ name ]]
   namespace: [[ namespace ]]
+  # no step of its own after the app: Argo CD would wait for a broken app to be healthy, and the way back would wait behind it
+  [[ if ingress.annotations ]]
   annotations:
-    [[ if ingress.annotations ]]
     [[ each a in ingress.annotations ]]
     [[ a.name ]]: [[ a.value ]]
     [[ end ]]
-    [[ end ]]
-    argocd.argoproj.io/sync-wave: "1"
+  [[ end ]]
 spec:
   ingressClassName: [[ ingress.class ]]
   [[ if ingress.tls_secret ]]

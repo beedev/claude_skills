@@ -22,6 +22,10 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # when a release fails, the next try takes the newest approved files, so a repair does not wait behind the failure
+    retry:
+      limit: 5
+      refresh: true
     [[ if argo.create_namespace ]]
     syncOptions:
       - CreateNamespace=true

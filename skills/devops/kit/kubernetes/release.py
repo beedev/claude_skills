@@ -489,6 +489,16 @@ def cluster(r: Release, env: str, *a: str) -> Any:
     return json.loads(sh(["kubectl", "--context", x, "--namespace", r.s["environments"][env]["namespace"], "--request-timeout=20s", *a, "-o", "json"]))
 
 
+class ChangeFailed(Failed):
+    """The database change failed, so Argo CD did not start the new version."""
+
+
+def least(r: Release, env: str, name: str) -> int:
+    """The fewest copies its autoscaler allows. A new part starts with one, and the autoscaler adds the others only some seconds later."""
+    found = cluster(r, env, "get", "hpa", "--field-selector", f"metadata.name={name}")["items"]
+    return max([h["spec"].get("minReplicas", 1) for h in found], default=0)
+
+
 def runs(r: Release, env: str, rec: Dict[str, Any]) -> List[str]:
     """What does not yet run as asked, [] when everything does. Reads only."""
     wrong = []
@@ -502,7 +512,7 @@ def runs(r: Release, env: str, rec: Dict[str, Any]) -> List[str]:
                 continue
             raise
         asked = d["spec"]["template"]["spec"]["containers"][0]["image"]
-        st, want = d.get("status") or {}, d["spec"].get("replicas", 1)
+        st, want = d.get("status") or {}, max(d["spec"].get("replicas", 1), least(r, env, name))
         if asked != image:
             wrong.append(f"{part}: still asks for {asked.rsplit('@', 1)[-1][:19]}, not {image.rsplit('@', 1)[-1][:19]}")
         elif st.get("observedGeneration", 0) < d["metadata"]["generation"] or st.get("updatedReplicas", 0) < want or st.get("availableReplicas", 0) < want \
@@ -517,8 +527,23 @@ def runs(r: Release, env: str, rec: Dict[str, Any]) -> List[str]:
     if wrong:
         for j in cluster(r, env, "get", "jobs")["items"]:
             if j["metadata"]["name"] == f"{r.s['name']}-migrate-{rec['version']}" and any(c["type"] == "Failed" and c["status"] == "True" for c in (j.get("status") or {}).get("conditions") or []):
-                raise Failed(f"the database change of {rec['version']} failed; the version before keeps serving")
+                raise ChangeFailed(f"the database change of {rec['version']} failed; the version before keeps serving")
     return wrong
+
+
+def seen(r: Release, env: str) -> Optional[str]:
+    """The one version every part runs, with every copy ready; None when it is a mix, or not all there."""
+    found = set()
+    for p in r.s["parts"]:
+        items = cluster(r, env, "get", "deployment", "--field-selector", f"metadata.name={r.s['name']}-{p['id']}")["items"]
+        for d in items:
+            st, want = d.get("status") or {}, d["spec"].get("replicas", 1)
+            whole = want > 0 and st.get("observedGeneration", 0) >= d["metadata"]["generation"] \
+                and all(st.get(k, 0) == want for k in ("replicas", "updatedReplicas", "availableReplicas"))
+            found.add(d["metadata"]["labels"].get("app.kubernetes.io/version") if whole else None)
+        if not items:
+            found.add(None)
+    return found.pop() if len(found) == 1 else None
 
 
 def answers(r: Release, env: str) -> str:
@@ -576,8 +601,13 @@ def status(r: Release) -> str:
     line = f"{r.env}: the platform's repository asks for {past[0]['version']}" + (f" (before: {', '.join(x['version'] for x in past[1:4])})" if past[1:] else "")
     if not r.s["environments"][r.env].get("kube_context"):
         return line + "; what runs is not known: no access to read the cluster"
-    wrong = runs(r, r.env, past[0])
-    r.serving = None if wrong else r.version
+    try:
+        wrong = runs(r, r.env, past[0])
+    except ChangeFailed as e:
+        wrong = [str(e)]
+    r.serving = seen(r, r.env) if wrong else r.version
+    if wrong and r.serving:
+        wrong.append(f"{r.serving} runs")
     return line + ("; not all of it runs: " + "; ".join(wrong) if wrong else "; it runs")
 
 

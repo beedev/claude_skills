@@ -22,5 +22,6 @@ they have. Until a person writes `approved_by` in `templates.json`, every pull r
 | command, in `tests/` | what it proves | time |
 |---|---|---|
 | `pytest test_kubernetes.py` | from a build to the pull request, going back, removing; every fact taken away is asked for by name; a customer's own shape; what it refuses. A real git repository and image registry, no cluster | 25 seconds |
+| `python3 real_kubernetes.py up`, then `run`, then `clean`, each with a work folder | a real cluster and a real Argo CD: released to test and production; a version that cannot start and a failing database change never take over; going back; repairing; removing test. Downloads about 600 MB the first time | 1 and 5 minutes |
 
-**Not yet proven: a real cluster with Argo CD.** Until then the words are "written and tested up to the pull request".
+Not proven there: the web address from outside (no web entrance in the test cluster), scaling under load, External Secrets, and a customer's own cluster.
