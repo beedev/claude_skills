@@ -303,20 +303,34 @@ def build() -> str:
     return f"the release files are written: {', '.join(k + (' in release/web/' if k == 'amplify' else ' in release/') for k in kinds)}. {said}" + (f" {len(still)} facts are still open, so check will refuse" if still else "")
 
 
-PIPELINES = (("github", r"git\s?hub", ".github/workflows/release.yml"),)
+PIPELINES = (("github", r"git\s?hub", ".github/workflows/release{}.yml"), ("gitlab", r"git\s?lab", ".gitlab/release{}.yml"))
 
 
 def _pipeline(kind: str, ci: str) -> str:
+    """Write the pipeline file of one part for the customer's CI tool. A file somebody made or changed is never touched."""
     for tool, words, to in PIPELINES:
         src = KIT / "ci" / (f"{tool}-release.yml" if kind == "aws" else f"{tool}-{kind}.yml")
-        if re.search(words, ci, re.I) and src.is_file():
-            t = CODE / to
-            if t.is_file() and t.read_bytes() != src.read_bytes():
-                return f"{to} exists and differs from ours, so it was left as it is."
-            t.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, t)
-            return f"The pipeline is {to}."
-    return "No pipeline file is written for " + (f"\"{ci}\"" if ci else "the CI tool, which nobody has named (K3)") + ": it must call the commands of release/release.py."
+        if not re.search(words, ci, re.I) or not src.is_file():
+            continue
+        to = to.format("-web" if kind == "amplify" else "")
+        t = CODE / to
+        if t.is_file() and t.read_bytes() != src.read_bytes():
+            return f"{to} exists and differs from ours, so it was left as it is."
+        t.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, t)
+        said = f"The pipeline is {to}; its first lines say what must be set up once."
+        if tool == "gitlab":                                            # GitLab reads one file, and that one is the project's own
+            main, line = CODE / ".gitlab-ci.yml", f"include:\n  - local: {to}\n"
+            have = main.read_text(encoding="utf-8") if main.is_file() else ""
+            if f"local: {to}" not in have.replace('"', "").replace("'", ""):
+                ours = not have.strip() or re.fullmatch(r"include:\n(  - local: \.gitlab/release(-web)?\.yml\n)+", have)
+                if ours:
+                    main.write_text(have + line[len("include:\n"):] if have.strip() else line, encoding="utf-8")
+                else:
+                    said += f" Add it to .gitlab-ci.yml, under include: \"- local: {to}\"."
+        return said
+    where = "release/web/release.py" if kind == "amplify" else "release/release.py"
+    return "No pipeline file is written for " + (f"\"{ci}\"" if ci else "the CI tool, which nobody has named (K3)") + f": it must call the commands of {where}."
 
 
 def kit(*a: str) -> int:

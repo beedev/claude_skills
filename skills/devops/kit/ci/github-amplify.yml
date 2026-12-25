@@ -1,0 +1,135 @@
+# Copy to .github/workflows/release-web.yml. The web app alone; the backend has a workflow of its own.
+# It only signs in and calls release/web/release.py, which does all the work.
+#
+#   a pull request        check. Changes nothing.
+#   a merge to main       build once for each environment, release to test, verify
+#   started by a person   production: a version that passed in test, or the way back
+#
+# Set once: the GitHub environments "test" and "production" (both for the branch main only, "production" with required reviewers), each with
+# the variables AWS_ROLE_ARN (the role it may take in AWS) and AWS_REGION. No AWS key is stored anywhere.
+name: release web app
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      version:
+        description: The version (12 letters of the commit). Empty with rollback means the one before
+        type: string
+
+permissions: {}
+
+env:
+  RELEASE_BY: ${{ github.actor }}
+  RELEASE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - &terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.15.5"
+          terraform_wrapper: false
+      - &needs
+        run: pip install -r release/web/requirements.txt
+      - run: python release/web/release.py check
+
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: test
+    concurrency:                      # one release at a time, and never stopped half-way
+      group: release-web-test
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - *checkout
+      - *python
+      - *terraform
+      - *needs
+      - &signin
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: python release/web/release.py check
+      - run: python release/web/release.py build
+      - run: python release/web/release.py deploy test
+      - &results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-results
+          path: release/web/results/*.json
+          if-no-files-found: ignore
+
+  approval-rule:
+    # GitHub starts a job without asking anyone when the environment has no reviewers. Then this stops the release.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/environments/production" \
+              --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length') || n=0
+          if ! [ "$n" -gt 0 ] 2>/dev/null; then
+            echo "::error::Refused: the environment 'production' has no required reviewers, so nobody would approve this release."
+            exit 1
+          fi
+
+  production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: approval-rule
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    concurrency:
+      group: release-web-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ACTION: ${{ inputs.action }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - *checkout
+      - name: Use the settings this version was tested with
+        if: inputs.action == 'deploy' && inputs.version != ''
+        run: |
+          [[ "$VERSION" =~ ^[0-9a-f]{12}$ ]] && git merge-base --is-ancestor "$VERSION" HEAD || { echo "::error::Refused: $VERSION is not a version of main"; exit 1; }
+          git checkout -q --detach "$VERSION"
+      - *python
+      - *terraform
+      - *needs
+      - *signin
+      - run: python release/web/release.py "$ACTION" production ${VERSION:+--version "$VERSION"}
+      - *results

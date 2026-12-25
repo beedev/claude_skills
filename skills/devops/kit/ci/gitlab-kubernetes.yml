@@ -1,0 +1,68 @@
+# Copy to .gitlab/release.yml and include it from .gitlab-ci.yml. It only signs in and calls release/release.py, which does all the work.
+#
+#   a merge request         check. Changes nothing.
+#   a merge to main         build once, and propose the version for test
+#   the manual job          production: ACTION prepare (a version that runs in test), rollback, or verify; VERSION is optional
+#
+# It never touches the cluster: every proposal is a branch in the platform's repository, and the platform's people approve it there.
+#
+# Set once, as masked and protected CI/CD variables:
+#   REGISTRY_USER, REGISTRY_PASSWORD    may publish the app's images
+#   PLATFORM_USER, PLATFORM_TOKEN       may push branches to the platform's repository, never to its main branch
+#   KUBECONFIG (type: file)             a kubeconfig that may only read; production is proposed only when test is seen to run the version
+#   RELEASE_TOOLS                       what the app's own tests need, as Alpine packages, for example "openjdk21 nodejs npm"
+
+.release:
+  image: docker:29-cli
+  services:
+    - docker:29-dind                  # the runner must allow privileged containers; the security scan and the image build need Docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: "/certs/client"
+    GIT_DEPTH: 0
+    RELEASE_BY: $GITLAB_USER_LOGIN
+    RELEASE_RUN_URL: $CI_PIPELINE_URL
+  before_script:
+    - apk add --no-cache python3 py3-yaml git kubectl $RELEASE_TOOLS
+    # git asks for the token each time; it is never written to a file
+    - git config --global credential.helper '!f() { echo "username=$PLATFORM_USER"; echo "password=$PLATFORM_TOKEN"; }; f'
+    - |
+      if [ -n "$REGISTRY_PASSWORD" ]; then
+        registry=$(python3 -c 'import json; print(json.load(open("release/settings.json"))["registry"].split("/")[0])')
+        printf %s "$REGISTRY_PASSWORD" | docker login "$registry" -u "$REGISTRY_USER" --password-stdin
+      fi
+  artifacts:
+    when: always
+    paths: [release/results/]
+
+release-check:
+  extends: .release
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - python3 release/release.py check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+
+release-test:
+  extends: .release
+  environment: test
+  resource_group: release             # one proposal at a time
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - python3 release/release.py check --base released
+    - python3 release/release.py build
+    - python3 release/release.py prepare test --push
+
+release-production:
+  extends: .release
+  environment: production
+  resource_group: release
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  script:
+    - ACTION=${ACTION:-prepare}; push=--push; if [ "$ACTION" = verify ]; then push=; VERSION=; fi
+    - python3 release/release.py "$ACTION" production ${VERSION:+--version "$VERSION"} $push

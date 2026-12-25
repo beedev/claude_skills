@@ -261,6 +261,12 @@ def test_each_part_gets_its_own_writer(w):
     code, out = w.go("build")
     assert code == 0 and (w.app / "release/web/infra/main.tf").is_file() and (w.app / "release/release.py").is_file(), out
     assert "release/web/results/" in (w.app / ".gitignore").read_text()
+    # the pipeline of each part, for the customer's own tool; a file of theirs is not touched
+    w.d["release"][0] = line("K3", "GitLab CI; Argo CD brings it in")
+    main = w.app / ".gitlab-ci.yml"
+    assert w.go("build")[0] == 0 and main.read_text() == "include:\n  - local: .gitlab/release.yml\n  - local: .gitlab/release-web.yml\n"
+    main.write_text("build:\n  script: make\n")
+    assert 'under include: "- local: .gitlab/release-web.yml"' in w.go("build")[1] and "include" not in main.read_text()
     # another cloud: no writer yet, and that is said before anything is written; and one environment that differs
     for e in w.d["environments"]:
         e["answers"][0] = line("K1", "cloud: Azure")

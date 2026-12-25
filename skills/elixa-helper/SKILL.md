@@ -58,8 +58,10 @@ folder with the code folder added; started by hand, say which folders you will w
 ## Starting a job
 
 Elixa's screens have a "Start a job" menu; you have the same one. It holds the step Elixa would take next, discovery,
-the prototype, a standards draft, the planner's and the builder's jobs, reviews, reports and a document made again
-with feedback.
+the prototype, a standards draft, the planner's and the builder's jobs, reviews, reports, a document made again with feedback, and
+the release jobs: choosing how the app is released and writing its settings, writing the release files and the
+pipeline, checking them, and reading which version runs where. **No job releases.** The customer's pipeline or people
+do; what is missing before that, and what runs, stand on the project's Release tab.
 
 1. `codeloom_jobs` {project_id} lists every job with its `id`, whether it `can` start now and, when not, `why`. Read it
    before you say what can be done; never promise a job from memory.

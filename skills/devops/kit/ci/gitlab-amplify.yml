@@ -1,0 +1,67 @@
+# Copy to .gitlab/release-web.yml and include it from .gitlab-ci.yml. The web app alone; the backend has a file of its own.
+# It only signs in and calls release/web/release.py, which does all the work.
+#
+#   a merge request         check. Changes nothing.
+#   a merge to main         build once for each environment, release to test, verify
+#   the manual job          production: ACTION deploy (a version that passed in test) or rollback; VERSION is optional
+#
+# Set once: in AWS, GitLab as an identity provider with the audience sts.amazonaws.com. In GitLab, the environments "test" and "production",
+# "production" protected so that only the right people may start its job, each with the variables AWS_ROLE_ARN (protected) and AWS_REGION.
+# No AWS key is stored anywhere. RELEASE_TOOLS: more Alpine packages, when the web app's build needs them.
+
+.release-web:
+  image:
+    name: hashicorp/terraform:1.15.5
+    entrypoint: [""]
+  services:
+    - docker:29-dind                  # the runner must allow privileged containers; the security scan and the image build need Docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: "/certs/client"
+    GIT_DEPTH: 0
+    RELEASE_BY: $GITLAB_USER_LOGIN
+    RELEASE_RUN_URL: $CI_PIPELINE_URL
+    AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/aws-token
+  before_script:
+    - apk add --no-cache python3 py3-pip git docker-cli nodejs npm $RELEASE_TOOLS
+    - pip install --break-system-packages -q -r release/web/requirements.txt
+    - (umask 077; printf %s "$AWS_ID_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE")
+  artifacts:
+    when: always
+    paths: [release/web/results/]
+
+release-web-check:
+  extends: .release-web
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - python3 release/web/release.py check
+
+release-web-test:
+  extends: .release-web
+  environment: test
+  resource_group: release-web-test   # one release at a time
+  id_tokens: &aws
+    AWS_ID_TOKEN:
+      aud: sts.amazonaws.com
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - python3 release/web/release.py check
+    - python3 release/web/release.py build
+    - python3 release/web/release.py deploy test
+
+release-web-production:
+  extends: .release-web
+  environment: production
+  resource_group: release-web-production
+  id_tokens: *aws
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  script:
+    - if [ "${ACTION:-deploy}" = deploy ] && [ -n "$VERSION" ]; then git merge-base --is-ancestor "$VERSION" HEAD && git checkout -q --detach "$VERSION"; fi
+    - python3 release/web/release.py "${ACTION:-deploy}" production ${VERSION:+--version "$VERSION"}

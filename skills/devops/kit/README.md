@@ -14,7 +14,8 @@ the copies of the new version. If they differ, or a key flow fails in test, the 
 
 ## Set up once (a person with admin rights)
 
-1. `python3 install.py aws <the app's folder>`, and copy `ci/github-release.yml` to `.github/workflows/release.yml`.
+1. `python3 install.py aws <the app's folder>`, and copy `ci/github-release.yml` to `.github/workflows/release.yml`. (`/devops build` does both,
+   for every writer. In `ci/` are files for GitHub and for GitLab; this writer has none for GitLab yet, because its roles trust GitHub only.)
 2. Write `release/settings.json`. `release/settings.example.json` is a complete example.
    - `repository_subject` is how GitHub names the repository when it signs in to AWS. Repositories made after
      15 July 2026 use `OWNER@OWNER-ID/REPO@REPO-ID`; older ones use `OWNER/REPO`.
@@ -63,4 +64,5 @@ container in production's network, without its passwords. Two accounts close tha
 back, what the test role is refused, and deleting everything. A first release takes about 10 minutes, mostly the
 database; a later one about 4. **Production has only run on Floci.**
 
-Not tested by any of them: GitHub's own sign-in and the workflow file, because both need a real GitHub repository.
+Not tested by any of them: the sign-in of GitHub and GitLab, and the pipeline files on them, because both need a real repository there.
+`pytest test_pipelines.py` proves that the files call only commands the kits accept.
