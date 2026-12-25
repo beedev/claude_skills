@@ -211,3 +211,24 @@ def test_our_own_code_comes_first_and_packages_are_a_list(tmp_path):
     bad = {"file": "Dockerfile", "line": 1, "rule": "DS-1", "title": "runs as root", "fix": "add a user", "severity": "HIGH"}
     (s / "scan-1.json").write_text(json.dumps({**scan, "setup": [bad]}))
     assert "1 serious setup findings" in report(code, "vulnerability")[2]["reports"]["vulnerability"]["summary"]
+
+
+def test_the_fix_list_says_what_came_of_each_cause(tmp_path):
+    code = folder(tmp_path)
+    round_(code, 1, ALL)
+    s = code / ".elixa/sprints/BUILD"
+    item = lambda i, cycle, state, key, n, **more: {"id": i, "cycle": cycle, "at": "2026-12-26T10:01:30", "kind": "app", "row": key, "cause": f"cause {i}", "do": "x", "state": state,
+                                                    "tests": [f"{key}.spec.ts::AC-{n} check {n}"], **more}
+    (s / "fix-list.json").write_text(json.dumps({"items": [item("1-C1", 1, "changed", "RQ-2", 2), item("1-C2", 1, "changed", "RQ-3", 1), item("1-C3", 1, "left", "RQ-1", 1, note="too large")]}))
+    outcomes = lambda: {f["id"]: f["outcome"] for f in json.loads((code / ".elixa/results/results.json").read_text())["fixes"]}
+    report(code, "results")
+    assert outcomes() == {"1-C1": "changed", "1-C2": "changed", "1-C3": "solved"}         # nothing ran since the change
+    round_(code, 2, [("✓", "RQ-2", 2), ("✘", "RQ-3", 1)], scope="failed-only")
+    report(code, "results")
+    assert outcomes() == {"1-C1": "solved", "1-C2": "still", "1-C3": "solved"}
+    # the next cycle takes the failure over: it is one entry, not two
+    kept = json.loads((s / "fix-list.json").read_text())["items"]
+    (s / "fix-list.json").write_text(json.dumps({"items": kept + [item("2-C1", 2, "open", "RQ-3", 1)]}))
+    rc, out, rec = report(code, "fixes")
+    page = (code / rec["reports"]["fixes"]["file"]).read_text()
+    assert rc == 0 and "1-C2" not in page and page.index("2-C1") < page.index("1-C1") and "not for the customer" in page, out

@@ -5,6 +5,7 @@ what was asked (functional tests), how much of the code is tested (coverage), do
 
     python3 reports.py [functional|coverage|vulnerability|all]   write docs/reports/{functional-test,code-coverage,vulnerability}-report.html
                                        and docs/reports/reports.json (the counts the end review copies)
+    python3 reports.py fixes           docs/reports/fix-list.html: the causes, the fixes and what came of them, for the team (also part of "all")
     python3 reports.py results         only the result for Elixa's Full test step (.elixa/results/: results.json and the pictures of
                                        what failed); the test scripts do this after every test
     python3 reports.py --pdf           also a PDF of each, made from the same page
@@ -39,7 +40,7 @@ from typing import Any, Dict, List, Optional, Tuple
 OUT = Path("docs") / "reports"
 RESULTS = Path(".elixa") / "results"
 SPRINTS = Path(".elixa") / "sprints"
-FILES = {"functional": "functional-test-report", "coverage": "code-coverage-report", "vulnerability": "vulnerability-report"}
+FILES = {"functional": "functional-test-report", "coverage": "code-coverage-report", "vulnerability": "vulnerability-report", "fixes": "fix-list"}
 ROW = re.compile(r"^([A-Z]{2,3}-\d{1,4})\b")
 CRITERION = re.compile(r"\bAC-(\d+)\b")
 TAGS = re.compile(r"\s*@needs-[\w-]+")
@@ -505,6 +506,55 @@ def problem(t: dict, asked: str, pictures: List[Path]) -> dict:
     return out
 
 
+def fixes(code: Path, tests: List[dict], sprint: str) -> List[dict]:
+    """The fix list (builder fix_list.py) as it stands after the newest test: each cause with what came of it.
+    `outcome`: solved (its tests pass now), still (they ran and fail), or the list's own state. A cause a later cycle took over is not repeated."""
+    items = [i for i in (load(code / SPRINTS / sprint / "fix-list.json", {}) or {}).get("items") or [] if isinstance(i, dict)]
+    now = {f"{Path(t['file']).name}::{t['title']}": t for t in tests}
+    out, seen = [], set()
+    for i in sorted(items, key=lambda i: -(i.get("cycle") or 0)):
+        mine = [now[t] for t in i.get("tests") or [] if t in now]
+        failing = [t for t in mine if t["status"] == "failed"]
+        ids = {f"{Path(t['file']).name}::{t['title']}" for t in failing}
+        if failing and ids <= seen:
+            continue
+        seen |= ids
+        ran_since = any(str(t["at"]) > str(i.get("at")) for t in mine)
+        rows = sorted({m[1] for t in i.get("tests") or [] if (m := ROW.match(t))})
+        out.append({**{k: i.get(k) for k in ("id", "cycle", "kind", "row", "where", "do", "size", "sure")}, "cause": hide(i.get("cause")), "note": hide(i.get("note")),
+                    "requirements": rows, "tests": len(i.get("tests") or []), "failing": len(failing),
+                    "outcome": "solved" if mine and not failing else "still" if failing and ran_since and i.get("state") == "changed" else i.get("state") or "open"})
+    rank = {"open": 0, "still": 1, "left": 2, "changed": 3, "solved": 4}
+    return sorted(out, key=lambda i: (rank.get(i["outcome"], 9), -i["tests"], i["id"]))
+
+
+WHO = {"app": "The app", "test": "The test", "setup": "The test setup"}
+CAME = {"open": ("bad", "Nothing done yet"), "still": ("bad", "Changed, still fails"), "left": ("part", "Not fixed"), "changed": ("no", "Changed, not tested yet"), "solved": ("ok", "Solved")}
+
+
+def fix_page(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict]:
+    """The fix list as a page for the team: one entry per cause, not per failing requirement."""
+    j = judge(code)
+    got = fixes(code, j["tests"], j["used"][-1]["sprint"]) if j["used"] else []
+    if not got:
+        return None, {"ok": None, "summary": "no fix list: no fix cycle has run"}
+    count = Counter(i["outcome"] for i in got)
+    b = '<p class="warn"><b>For the team, not for the customer.</b> The causes and the fixes are a judgement made from the code and the failures; the results beside them are counted.</p>'
+    for key, (cls, word) in CAME.items():
+        mine = [i for i in got if i["outcome"] == key]
+        if mine:
+            b += f"<h2>{word} ({len(mine)})</h2>"
+        for i in mine:
+            facts = [("Who must change", WHO.get(i["kind"], "")), ("What to do", i["do"]), ("Where", ", ".join(i["where"] or [])), ("What was done, or why not", i["note"]),
+                     ("Requirements it holds back", ", ".join(i["requirements"]) or "a key journey"), ("How big", {"small": "Small", "large": "Large"}.get(i["size"], "")),
+                     ("How sure", {"shown": "Shown in the code", "likely": "Likely, not shown"}.get(i["sure"], ""))]
+            b += (f'<article><div class="head"><h3><span class="key">{e(i["id"])}</span>{e(i["cause"])}</h3>{pill(cls, word)}</div>'
+                  + table(["", ""], [[f"<b>{e(k)}</b>", e(hide(v))] for k, v in facts if v]) + "</article>")
+    words = ", ".join(f"{count[k]} {CAME[k][1].lower()}" for k in CAME if count[k])
+    return page(app, "Fix list", [("After the test of", day(j["used"][-1]["at"]))], "Why each test failed, who must change what, and what came of it. One entry per cause: one cause often fails many tests.", b), {
+        "ok": count["solved"] == len(got), "summary": f"{len(got)} causes: {words}", "outcomes": dict(count)}
+
+
 def write_results(code: Path) -> Optional[dict]:
     """The result of the newest test for Elixa's Full test step, in .elixa/results/: every number is the functional report's own.
     The folder holds all it needs, so it can be shown for a test that ran in a copy. None when there is nothing to show."""
@@ -532,7 +582,7 @@ def write_results(code: Path) -> Optional[dict]:
     rec = {"at": last["at"], "commit": last["commit"], "test": last["label"], "counts": history[-1]["counts"], "total": len(reqs),
            # nothing follows: no requirement fails, or the fix cycles are used
            "final": not any(r["result"] in ("partly", "not met") for r in reqs) or len(history) > cycles,
-           "history": history, "stand_ins": stand_ins(profile, last["record"]), "requirements": reqs,
+           "history": history, "stand_ins": stand_ins(profile, last["record"]), "fixes": fixes(code, j["tests"], last["sprint"]), "requirements": reqs,
            "journeys": {"passed": sum(t["status"] == "passed" for t in j["flows"]), "failed": [
                {"title": t["title"], **problem(t, "", pictures)} for t in j["flows"] if t["status"] == "failed"]}}
     out = code / RESULTS
@@ -713,7 +763,7 @@ def main(argv: List[str]) -> int:
     if which in ("all", "functional"):
         write_results(code)                 # the screen and the report always show the same test
     files = []
-    for name, make in (("functional", functional), ("coverage", coverage), ("vulnerability", vulnerability)):
+    for name, make in (("functional", functional), ("coverage", coverage), ("vulnerability", vulnerability), ("fixes", fix_page)):
         if which not in ("all", name):
             continue
         text, facts = make(code, profile, app)
