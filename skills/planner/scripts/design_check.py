@@ -131,11 +131,18 @@ def line_items(text: str, label: str) -> Optional[List[str]]:
     return [x.split()[0] for x in items if x and x.lower() not in NONE]
 
 
+def line_facts(text: str) -> Optional[List[str]]:
+    """The answers of the `- Facts:` line, whole ids: "G7@service:payments,env:test" is one. None without the line."""
+    m = re.search(r"^\s*[-*]\s*\**Facts\**\s*:\s*(.*)$", text, re.M | re.I)
+    return None if not m else re.findall(r"\b[A-Z]\d{1,2}(?:@[a-z]+:[\w-]+(?:,[a-z]+:[\w-]+)*)?(?![\w-])", m.group(1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--index", default="docs/deliverables/feature-designs/index.json")
     ap.add_argument("--register", default="docs/requirements/register.json")
     ap.add_argument("--decisions", default=".elixa/decisions.json")
+    ap.add_argument("--answers", default=".elixa/architecture.json")
     ap.add_argument("--decision-log", default="docs/deliverables/decision-log.md")
     ap.add_argument("--risks", default="docs/deliverables/risks.md")
     ap.add_argument("--threats", default="docs/deliverables/threat-model.md")
@@ -222,6 +229,22 @@ def main() -> None:
             warns.append(f"{rel} not found: {what} ids are not checked")
     if not ops:
         warns.append(f"no operationId found under {a.api}: operations are not checked")
+
+    given = load(root / a.answers)
+    answers = services = None
+    if isinstance(given, dict):
+        services = {str(s.get("id")).lower() for s in given.get("services") or []}
+        envs = {str(e.get("id")).lower() for e in given.get("environments") or []}
+        # G6 and G7 are asked only for a service, so they are in `scoped` alone
+        answers = {str(x.get("id")).split("@")[0] for k in ("answers", "scoped", "engineering", "nfr") for x in given.get(k) or []} | {"G6", "G7"}
+
+        def exists(fact: str) -> bool:
+            qid, _, rest = fact.partition("@")
+            sc = dict(p.split(":", 1) for p in rest.split(",") if ":" in p)
+            return qid in answers and sc.get("env", "") in envs | {""} and sc.get("service", "") in services | {""} \
+                and not (qid in ("G6", "G7") and "service" not in sc)
+    elif idx.get("factsContract"):
+        warns.append(f"{a.answers} not found: architecture answers and services are not checked")
 
     # ── which accepted decisions bind each story ──
     def accepted(aid: str, seen=()) -> List[str]:
@@ -337,6 +360,21 @@ def main() -> None:
             for it in items:
                 if it.lower() not in low and it.split(".")[-1].lower() not in low:
                     fails.append(f"{key}: {what} {it!r} does not exist (never invent one: an open question instead)")
+        # what it rests on in the architecture answers: Elixa plans a changed answer again from these two lines
+        if idx.get("factsContract"):
+            named = line_items(sec, "Services")
+            facts = line_facts(sec)
+            if named is None:
+                fails.append(f"{key}: no '- Services:' line (write 'none' when it calls no outside service)")
+            if facts is None:
+                fails.append(f"{key}: no '- Facts:' line (write 'none' when no architecture answer shapes it)")
+            if answers is not None:
+                for s in [s for s in named or [] if s.lower() not in services]:
+                    fails.append(f"{key}: service {s!r} is not in the architecture answers (G1)")
+                for f in [f for f in facts or [] if not exists(f)]:
+                    fails.append(f"{key}: architecture answer {f!r} does not exist")
+            for s in sorted({m for f in facts or [] for m in re.findall(r"service:([\w-]+)", f)} - {s.lower() for s in named or []}):
+                fails.append(f"{key}: names an answer of the service {s!r} but not the service on its '- Services:' line")
         arch_flows = {f for f, ss in flow_stories.items() if key in ss}
         missing = sorted(arch_flows - ids(sec, "F"))
         if missing:

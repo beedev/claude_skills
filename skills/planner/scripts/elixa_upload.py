@@ -353,6 +353,9 @@ def start_run(client: Client, root: Path, run_key: str, request_file: Optional[s
     prof = json.loads((root / ".elixa" / "planner.json").read_text())
     catalog = json.loads((Path(__file__).resolve().parent.parent / "catalog.json").read_text())
     request = json.loads((root / request_file).read_text()) if request_file else {}
+    answers = root / ".elixa/architecture.json"
+    if answers.is_file():       # an answer changed after this moment is not in this run: Elixa plans it again
+        request["answersRead"] = datetime.fromtimestamp(answers.stat().st_mtime, timezone.utc).replace(tzinfo=None).isoformat()
     ans = client.call("codeloom_planner_start_run", {
         "project_id": prof["elixaProjectId"], "run_key": run_key, "request": request, "catalog": catalog,
         "client": {"cli": "claude-code", "machine": socket.gethostname()}})

@@ -223,6 +223,18 @@ only what those decisions ask.
      requirement it changes in `changes_key`). Add the deliverable whose catalog outputs make each document, with the
      reason "<row key>: <story>" (several rows on one deliverable: join their reasons). They are not requirements:
      never add them to the register.
+   - **architecture answers that changed after the designs** (Elixa docs/elixa/INPUT-FLOW-AND-FACTS-DESIGN-2026-12-25.md, part
+     4): the same call's `fact_changes`, each `{id, before, after, option, reason, by, design_again, change_stories_for}`
+     (`before` null: the detail was not known, the story was designed on a stand-in). When the list is not empty:
+     `feature-designs` always (reason: "<id>: <before> to <after>; design again <design_again>; design the change stories of
+     <change_stories_for>"); and when `change_stories_for` is not empty anywhere, also the deliverable that owns those
+     stories, `acceptance-tests`, `delivery-plan` and `register`. A story in `change_stories_for` is built or being built:
+     never edit it, its design or its tests. Write one **change story** for it as prompts/stories-from-documents.md,
+     Increments, says (`changes` = its id, `supersedes` = the criteria the new answer makes wrong, if any), with only the work
+     the change needs, in a new sprint after the last one. A story touched by several answers gets one change story.
+     Every other story, design and test stays as it is. `option` is what the admin chose: `strengthen` puts one shared
+     foundation story before the change stories and keeps them small; `rebuild` and `demolish` write the change story as the
+     whole story built on the new answer.
    A redone deliverable is made again even when nothing it reads changed; this is the only way to fix a document's
    content when its inputs did not change.
 2. Pick the run key: today's date `YYYY-MM-DD`; if `<runs>/<that key>` already exists in this folder, try `-2`, `-3`, …
@@ -307,7 +319,8 @@ then approve the team: planning starts after that."
    (`document_fixes`: `{key, fixed, why}`; fixed only when every deliverable it was handed to was made, says it fixed
    it, and its review converged). Elixa closes a row only when the run reports it fixed and saved every document it
    names (answer `document_fixes_closed`); a row reported not fixed stays open with the reason as its note. Saving the
-   documents alone closes nothing. Name in the run's report each row from the workflow's `documentFixes`: fixed, or
+   documents alone closes nothing. `fact_changes` are done the same way, by plan step 1's rule; one that is new since the
+   plan is left for the next plan (Elixa asks for it by itself). Name in the run's report each row from the workflow's `documentFixes`: fixed, or
    not fixed and why.
 3. **Make the run, area by area** (Elixa docs/elixa/COWORK-SHAPE-PLANNER-BUILDER-DESIGN-2026-12-12.md section 3).
    You are the lead: you start each step of `SKILL_DIR/run.js`, and between steps you make every Elixa call and run

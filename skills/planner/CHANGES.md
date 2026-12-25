@@ -1,5 +1,13 @@
 # planner skill: changes
 
+## 2026-12-25: a story's design says which architecture answers and services it rests on
+- Why: when an answer changed, nobody could say which stories it touched, and nothing was planned.
+- `prompts/feature-design.md`: `- Services:` and `- Facts:` in "Where it goes", `factsContract` in index.json.
+- `scripts/design_check.py`: fails a design without the lines, or naming an answer or service that does not exist. Older designs
+  (no `factsContract`) are checked as before.
+- `SKILL.md`: the plan takes in Elixa's `fact_changes`: stories not built are designed again, built ones get a change story in a
+  later sprint. `start-run` tells Elixa when the answers were read, so one changed later is planned next time.
+
 ## 2026-12-25: answers for one environment or one service
 - Why: Elixa now holds where test runs apart from where production runs, and the details of each outside service.
 - `prompts/_shared.md`: how to read `scoped` in architecture.json. `prompts/architecture-prefill.md`: `environment` and `service` on a proposal.

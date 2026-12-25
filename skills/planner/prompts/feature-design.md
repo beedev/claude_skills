@@ -54,9 +54,14 @@ why in plain words. Parts are `###` headings with these names, in this order.
 **A plain story** (no complex kind, below): about 1,000 characters, never over 2,500. Four parts:
 1. **Where it goes**: the lines `- Parts: <part ids of architecture.json>`, `- Operations: <operationIds from
    docs/deliverables/api/, or a part's operation>`, `- Tables: <tables of schema.sql>`, `- Layers: <section 13 layer
-   ids>`, `- Rests on: <only the accepted ADRs that bind it, by id>`, then one line on the call order (screen →
+   ids>`, `- Rests on: <only the accepted ADRs that bind it, by id>`, `- Services: <the outside services it calls, by
+   their id in .elixa/architecture.json's services>`, `- Facts: <the architecture answers that would change this story if
+   they changed, by id: G2, K1@env:test, G6@service:payments>`, then one line on the call order (screen →
    operation → table) and the place in the code (module or folder by the architecture's structure; never invented
    file names). Only names that exist; a missing one is an open question.
+   Facts is what makes a later change cheap: Elixa plans again only the stories that name the changed answer. Name an answer
+   when the story would be built differently on another one, never the ones the whole code stands on (B1, H1, H2, F1: Elixa
+   counts every story there) and never G7 (an address or a secret's name is a setting). An answer that is still open is named too.
 2. **Touches existing code**: `none (new code only)`, or for each existing function, endpoint, table, event or
    setting the story changes: who uses it (each caller, by file and name), what each relies on (a field, a status
    code, an order, a value), and the unit test that keeps that promise. A use you found by searching, not through
@@ -119,7 +124,8 @@ gap the review will raise.
 
 ## index.json
 ```
-{"stories": [{"story": "DR-013", "file": "docs/deliverables/feature-designs/SD-EP-04-discovery.md",
+{"factsContract": 1,
+ "stories": [{"story": "DR-013", "file": "docs/deliverables/feature-designs/SD-EP-04-discovery.md",
               "epic": "EP-04", "feature": "FD-02"}],
  "designs": [{"id": "FD-02", "title": "...", "kinds": ["ai", "background"], "stories": ["DR-013"],
               "file": "docs/deliverables/feature-designs/FD-02-smart-search.md", "supplied": false}],
@@ -133,6 +139,8 @@ the person who walks it, with the stories it passes through and its steps (a per
 It is the one definition of "the app works": the blind tester writes one smoke test per key flow in
 `tests/acceptance/regression/`, run at every sprint end and at each increment's start. Keep the ids stable; change a
 flow only when the requirements change it.
+`factsContract` says that every story design has its Services and Facts lines, so Elixa may plan from them. An older index
+without it: add both lines to every story's design in this pass, then add it.
 Paths are relative to the planning folder. `stories` has one entry for every story of the register (`feature` is the
 FD- id, or null). `notComplex` lists every story that looks complex at first sight but is not, with why. When no
 feature is complex, `designs` is `[]`: the builder reads an empty list as a decision, and a missing file as no
@@ -144,7 +152,7 @@ marked "Resolved <date>: <why>", and leaves `stories`.
 
 ## Verify before you return
 1. `cd {{ROOT}} && python3 {{SCRIPTS}}/design_check.py`: fix every FAIL line (a story with no design or a missing
-   part, an id that does not exist, a superseded decision rested on, a binding accepted decision not cited, a part,
+   part, an id that does not exist, an architecture answer or service that does not exist, a superseded decision rested on, a binding accepted decision not cited, a part,
    operation, table or layer that does not exist). Read each WARN and fix it or say why it stands.
 2. `cd {{ROOT}} && python3 {{SCRIPTS}}/diagram_check.py docs/deliverables/feature-designs/` when a design has a
    diagram.
