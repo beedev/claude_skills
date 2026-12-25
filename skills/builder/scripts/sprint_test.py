@@ -301,7 +301,7 @@ def main(argv: list) -> int:
         if kind == "services":
             # the outside services' real calls, where a key is set; only when the project has an enabler
             if service_check.enablers(profile):
-                results.append(run("services", f"{sys.executable} {HERE / 'service_check.py'} real", sdir, n, env,
+                results.append(run("services", f"{sys.executable} {HERE / 'service_check.py'} {'stubs ' if profile.get('serviceRule') else ''}real", sdir, n, env,
                                    timeout))
             continue
         if kind == "screens":

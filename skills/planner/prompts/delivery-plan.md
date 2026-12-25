@@ -17,7 +17,7 @@ Read _shared.md. Output: docs/deliverables/delivery-plan.md (epic ids EP-…, sp
    Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md section 4). List every service the app does not own that the
    architecture, the decision log or a feature design names, once, in a top-level
    `"services": [{"name": "OpenAI", "kind": "enabler", "why": "card reading and smart search (ADR-005, N2)",
-   "keys": ["AI_API_KEY"]}]`. A service that is in .elixa/architecture.json's `services` keeps that name exactly. Sort each by what it does to the app, never by what kind of product it is:
+   "keys": ["AI_API_KEY"]}]`. A service that is in .elixa/architecture.json's `services` keeps that name exactly, and every service in `deployment.services` is in your list. Sort each by what it does to the app, never by what kind of product it is:
    - a **gate** blocks access to the app while it is missing or wrong (an enterprise sign-in such as HFNAuth,
      Keycloak or Okta; single sign-on; a VPN or an IP allow-list; an API gateway in front of the app). The story that
      connects it gets `"connects": "<name>"`: the script builds it last, in its own sprint, and the stories that need

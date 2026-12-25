@@ -71,7 +71,7 @@ make, so it is fixed in the skills repository for everyone.
    rowModel: "sonnet", sprintTest: {start, architecture, acceptance, regression, unit, lastFailedFile, envFile}, criticalFlows: [..],
    screens: [{name, check: "layout"|"pixels"|"tokens", prototypeScreen, prototypeRole, prototypeRoute, app, storageState,
    viewport}], screensNotBuilt?: [{screen, why}], signIn?: [{state, url, steps}], designTokens?, tokenRoles?,
-   refreshData?, layers: [], layersSource?, quality: {coverage, static, images?}, accessibility?}`; commands and
+   refreshData?, serviceRule: 1, layers: [], layersSource?, quality: {coverage, static, images?}, accessibility?}`; commands and
    layers are filled in sprint zero. **Every screen the prototype has is mapped, by script**: `python3
    SKILL_DIR/scripts/screen_map.py draft` writes one "layout" entry per prototype screen (its persona, address and
    device size); fill in each "app" address and storageState, and put a screen the app will not build in
@@ -212,7 +212,27 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    with its kind, its first story and its wave; you never re-sort them. For each, write a builder.json `services`
    entry `{name, kind, keyEnv: [env names], home: [globs of the seam's folders], markers: [the provider's host, its
    SDK's import: what a second client would contain], status: "seam"}`, and:
-   - **an enabler**: only the seam now: the interface (in the AI gateway when it is an AI or search service), its
+   - **an enabler, when builder.json has `"serviceRule": 1`** (Elixa docs/elixa/CONNECTORS-AND-STUBS-DESIGN-2026-12-25.md): its **connector**
+     now, whole, and its **stand-in**, made by another session, so that one guess is never on both sides.
+     1. Give the entry `"id"`, the service's id in `<planning>/.elixa/architecture.json` `deployment.services` (every service there gets an
+        entry), and write the connector from its page, `<planning>/docs/deliverables/service-integration.md`: every call the page
+        names, its sign-in, a time-out, the plain unavailable answer. Its address, key name and time-out are settings in `.env.example`.
+        What the page leaves OPEN you choose, and say so in the running memory. Never an `if` for testing: only the address differs.
+     2. `python3 SKILL_DIR/scripts/run_session.py stubs SPRINT`. It cannot read the app's code. Then add one container per service to the
+        test stack (`build: ./stubs`, `command: ["<id>.json"]`, a port on this computer), the connector's address set to it and its key to
+        `standin-key`, and set the entry's `"stub": {"url": "http://localhost:<port>"}`. Never in the production settings or image.
+     3. `"stubCheck"`: the connector's own test, every call it can make, against the stand-in; the service calling us back too
+        (`POST <url>/_stub/call`). It must fail when an answer is not what the page says.
+     4. builder.json `"productionCheck"`: starts the app in its production profile with one service address set to a stand-in, and exits 0
+        only when the app refuses to start **for that reason**. The app asks each configured address for `/_stub/health` at start in that
+        profile: an answer with `"stub"` stops it; no answer at all does not (an optional service that is down stops only its own feature).
+     5. `python3 SKILL_DIR/scripts/service_check.py stubs` passes before the foundation ends. **When the two sides disagree the page decides.**
+        The connector is wrong: fix it. The stand-in is wrong: write what the page says against what it does in `.elixa/stub-questions.md` and
+        run step 2 again; `stubs/` is closed to you. The page does not say: that is a question for the service's owner
+        (`codeloom_notify`), and until the answer comes the stand-in's guess holds.
+     A service not reached over HTTP (a file drop, a queue, another team's database): `"stub": {"none": "<why>"}` and that product's own local
+     container. An AI service: the stand-in gives fixed answers; how good the real model is stays with `@needs-real-ai`.
+   - **an enabler in an older project** (no `serviceRule`): only the seam now: the interface (in the AI gateway when it is an AI or search service), its
      settings in `.env.example` with empty values, and a stand-in for the tests. The stand-in is test-only: with the
      key empty and the production profile, the feature is **off** with a plain unavailable answer (the FD-05
      `503 WEB_SEARCH_UNAVAILABLE` pattern), never a silent stand-in answer. The app starts and every other feature

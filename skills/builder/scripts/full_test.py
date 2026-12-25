@@ -179,7 +179,7 @@ def main(argv: list) -> int:
     if not blocker and any(isinstance(v, dict) and v.get("kind") == "enabler" for v in profile.get("services") or []):
         # the outside services, last: each enabler's real call where its key is set, and the stack with every
         # enabler key empty (design section 4.2: an enabler never becomes a gate); not a test suite, not counted
-        services = run("services", f"{sys.executable} {Path(__file__).resolve().parent / 'service_check.py'} all",
+        services = run("services", f"{sys.executable} {Path(__file__).resolve().parent / 'service_check.py'} {'all' if profile.get('serviceRule') else 'real degraded'}",
                        sdir, n, env, timeout)
         services["passed"], services["failed"], services["errors"] = None, 0, 0
         results.append(services)

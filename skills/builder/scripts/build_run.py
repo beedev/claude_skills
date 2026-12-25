@@ -574,12 +574,15 @@ def land_and_check(code: Path, st: dict, key: str, files: list) -> str:
     status = land(code, st, key, files)
     if status != MERGED or not v.get("wires"):
         return status
-    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "service_check.py"), "degraded"], cwd=code,
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "service_check.py"), "degraded",
+                        *(["stubs"] if profile(code).get("serviceRule") else [])], cwd=code,
                        capture_output=True, text=True, timeout=3600)
     if r.returncode == 0:
         journal(code, f"{key}: wires {', '.join(v['wires'])}; the app stays up with the key empty")
         return MERGED
-    why = "with the key of " + ", ".join(v["wires"]) + " empty the app does not stay up: " + \
+    rule = "stubs" if "degraded: ok" in r.stdout else ""
+    why = (f"{', '.join(v['wires'])} against its stand-in: " if rule else
+           "with the key of " + ", ".join(v["wires"]) + " empty the app does not stay up: ") + \
           " | ".join(l.strip() for l in r.stdout.splitlines() if l.strip().startswith("-"))[:500]
     git(code, "reset", "--hard", before)
     st["merges"] = [m for m in st["merges"] if m["key"] != key]

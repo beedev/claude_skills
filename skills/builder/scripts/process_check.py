@@ -711,6 +711,8 @@ def main(argv: list) -> int:
         check("9r", "acceptance tests off only when retired",
               retired_problems(code, board if not fetch_error else {}))
         sys.path.insert(0, str(HERE))
+        import stubs  # noqa: E402
+        check("svc", "every outside service: a connector, and a stand-in made apart from it", stubs.problems(code, profile))
         import layer_check  # noqa: E402
         check("20", "cross-cutting layers: code, test, rule", layer_check.problems(code, profile, done_rows))
         guards = sorted((code / ".elixa" / "rows").glob("*.guard-failed"))

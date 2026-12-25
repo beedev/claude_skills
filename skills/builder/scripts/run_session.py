@@ -18,6 +18,8 @@ version is the tag builder-slice-mode-final.)
                                                     requirements, never the code (prompts/blind-review.md)
     python3 run_session.py lead <KEY> <S-n>         the lead judges one flagged merge of a whole build (build_run.py;
                                                     prompts/lead-merge.md); it writes .elixa/build/decisions/<KEY>.json
+    python3 run_session.py stubs <S-n>              write the stand-ins of the outside services (prompts/stub-writer.md); it may
+                                                    not read the code; its files are recorded in .elixa/stubs.json
     python3 run_session.py adopt <S-n>              full auto: the blind tester keeps or undoes each test commit
                                                     nobody accounts for (the end check's item 9t), instead of a
                                                     person recording it (prompts/blind-adopt.md; Bharath 2026-12-13)
@@ -113,6 +115,7 @@ def lean_args(code: Path) -> tuple:
              "--mcp-config", fh.name], Path(fh.name))
 
 
+STUBS = ("stubs/**", ".elixa/stubs.json")              # only `run_session.py stubs` writes these ("serviceRule" projects)
 PROTECTED = ("tests/acceptance/**", ".elixa/sprints/*/expected.json", ".elixa/sprints/*/blind.json")
 
 
@@ -120,7 +123,11 @@ def protected_denies(code: Path) -> list:
     """Edit denies, anchored at the code folder by absolute path, for what only the blind tester writes. Elixa's
     launcher gives the orchestrator the same list (codeloom/core/skills/launcher.py BUILDER_PROTECTED)."""
     root = str(code.resolve()).rstrip("/")
-    return [f"Edit(/{root}/{p})" for p in PROTECTED]
+    try:
+        rule = json.loads((code / ".elixa" / "builder.json").read_text()).get("serviceRule")
+    except (OSError, ValueError):
+        rule = None
+    return [f"Edit(/{root}/{p})" for p in PROTECTED + (STUBS if rule else ())]
 
 
 def _git(code: Path, *args: str) -> str:
@@ -270,6 +277,8 @@ def now_note(mode: str, key: str, place: str = "") -> str:
     """The step as Elixa's Now line shows it: "building RQ-038 (3 of 5)", "writing the blind tests"."""
     if mode == "blind":
         return "writing the blind tests"
+    if mode == "stubs":
+        return "writing the stand-ins of the outside services"
     if mode == "tidy":
         return "the blind tester tidies its tests"
     if mode == "review":
@@ -525,9 +534,9 @@ def main(argv: list) -> int:
     # (Bharath 2026-12-06: "The tester fixes its own", after Study Anchors SL-01 stopped on Ruff findings there)
     # review: the blind tester judges a test the builder says is wrong, from the requirement (Bharath 2026-12-06:
     # "Tester reviews its own", after Study Anchors SL-04 carried two rows on a test helper that edits nothing)
-    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"]) else 3
-    fixed_len = ("blind", "slice", "tidy", "review", "adopt", "slicefix")
-    if not argv or argv[0] not in ("row", "fix", "blind", "tidy", "review", "adopt", "lead") or \
+    base = 2 if argv[:1] in (["blind"], ["slice"], ["tidy"], ["review"], ["adopt"], ["stubs"]) else 3
+    fixed_len = ("blind", "slice", "tidy", "review", "adopt", "slicefix", "stubs")
+    if not argv or argv[0] not in ("row", "fix", "blind", "tidy", "review", "adopt", "lead", "stubs") or \
             len(argv) not in (base, base + (argv[0] not in fixed_len)):
         print(__doc__)
         return 2
@@ -543,11 +552,11 @@ def main(argv: list) -> int:
         print(f"WARNING {argv[1]}: {warn}")
     if stop_asked(code, warn or now_note(mode, argv[1].upper(), str(len(rows)) if mode in ("slice", "slicefix")
                                          else argv[3] if len(argv) > 3 else "")):
-        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review', 'adopt') else argv[1].upper()}: not started; a person asked "
+        print(f"{mode} {argv[1] if mode in ('blind', 'slice', 'tidy', 'review', 'adopt', 'stubs') else argv[1].upper()}: not started; a person asked "
               "this run to stop in Elixa")
         return 3
     profile = json.loads((code / ".elixa" / "builder.json").read_text())
-    key, sprint = ((None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt", "slicefix")
+    key, sprint = ((None, argv[1]) if mode in ("blind", "slice", "tidy", "review", "adopt", "slicefix", "stubs")
                    else (argv[1].upper(), argv[2]))
     to_review = []
     if mode == "review":
@@ -565,10 +574,22 @@ def main(argv: list) -> int:
         (code / ".elixa" / "sprints" / sprint).mkdir(parents=True, exist_ok=True)
         (code / ".elixa" / "sprints" / sprint / "unrecorded-tests.json").write_text(json.dumps(unrecorded, indent=1) + "\n")
     prompt_file = SKILL / "prompts" / {"blind": "blind-tester.md", "tidy": "blind-tidy.md", "review": "blind-review.md",
-                                       "adopt": "blind-adopt.md",
+                                       "adopt": "blind-adopt.md", "stubs": "stub-writer.md",
                                        "slice": "build-slice.md", "slicefix": "build-slice-fix.md",
                                        "lead": "lead-merge.md"}.get(mode, "build-row.md")
     prompt = prompt_file.read_text()
+    todo = []
+    if mode == "stubs":
+        import stubs
+        todo = [sid for sid, e in stubs.entries(profile).items() if stubs.needs_stub(e)
+                and (stubs.file_problems(code, sid) or stubs.page_changed(code, profile, sid) or (code / ".elixa/stub-questions.md").is_file())]
+        if not todo:
+            print(f"stubs {sprint}: every service has its stand-in, and no page changed")
+            return 0
+        stubs.set_aside(code, todo)
+        stubs.install(code)
+        its_pages = stubs.pages(profile)
+        prompt = prompt.replace("{SERVICES}", ", ".join(todo))
     listed = ", ".join(f"{r['key']} ({str(r.get('title') or '')[:60]})" for r in rows)
     for k, v in {"{KEY}": key or "", "{SPRINT}": sprint, "{PROJECT_ID}": profile.get("elixaProjectId", ""),
                  "{MODE}": mode, "{PLANNING}": profile.get("planningRoot", ""), "{SKILL_DIR}": str(SKILL),
@@ -592,6 +613,12 @@ def main(argv: list) -> int:
         root = str(code.resolve()).rstrip("/")
         deny += [f"Edit(/{root}/{f})" for f in increment.out_of_scope_files(code)]
         settings["permissions"] = {"deny": deny}
+    elif mode == "stubs":
+        # the app's code is closed to it, and so is every file but the descriptions (the two sides are made apart)
+        dirs = profile.get("sourceDirs") or []
+        settings["permissions"] = {"deny": [f"{t}(./{d}/**)" for d in dirs for t in ("Read", "Grep", "Glob", "Edit")]
+                                   + [p for p in protected_denies(code) if "/stubs/**" not in p]
+                                   + [f"Edit(/{str(code.resolve()).rstrip('/')}/stubs/{f.name})" for f in stubs.KIT.iterdir()]}
     elif mode == "lead":
         # the lead judges and writes its decision; it changes no code and no test
         settings["permissions"] = {"deny": protected_denies(code)}
@@ -631,10 +658,26 @@ def main(argv: list) -> int:
     log = code / ".elixa" / "sprints" / sprint / "sessions" / f"{mode}-{who}-{datetime.now():%H%M%S}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     head_before, started_at = _git(code, "rev-parse", "HEAD"), datetime.now()
-    prefix = "blind tests" if tester else sprint if mode in ("slice", "slicefix") else key
+    prefix = "blind tests" if tester else "stand-ins" if mode == "stubs" else sprint if mode in ("slice", "slicefix") else key
     rc = run_streamed(cmd, code, log, Activity(code, prefix, rows=[r["key"] for r in rows]))
     Path(fh.name).unlink(missing_ok=True)
     mcp_file.unlink(missing_ok=True)
+    if mode == "stubs":
+        stubs.install(code)                     # the program is the builder's, whatever the session did to it
+        here = [f for f in (code / "stubs" / f"{sid}.json" for sid in todo) if f.is_file()]
+        if rc == 0:
+            stubs.record(code, its_pages, here, str(log.relative_to(code)))
+            (code / ".elixa/stub-questions.md").unlink(missing_ok=True)
+            subprocess.run(["git", "add", "stubs", ".elixa/stubs.json"], cwd=code, capture_output=True)
+            subprocess.run(["git", "commit", "-qm", f"{sprint}: the stand-ins' record", "--", "stubs", ".elixa/stubs.json"], cwd=code, capture_output=True)
+        else:
+            print(f"stubs {sprint}: the session did not end well, so nothing it wrote counts; run it again")
+        for sid in todo if rc == 0 else ():
+            r = stubs.recorded(code, sid)
+            print(f"stubs {sid}: " + (f"{r['answers']} answers, {r['guesses']} guessed" if r else "NOT WRITTEN"))
+            for p in stubs.file_problems(code, sid):
+                print(f"  - {p}")
+        rc = rc or int(any(stubs.file_problems(code, sid) for sid in todo))
     if tester:
         made = record_blind(code, sprint, head_before, started_at, log, reviewed=to_review if mode == "review" else None)
         print(f"{mode} {sprint}: {len(made)} commit(s) recorded in .elixa/sprints/{sprint}/blind.json")

@@ -13,7 +13,10 @@ provider behind the foundation's seam (builder.json `services`: its `home` folde
 your own elsewhere: a line naming one of its `markers` outside `home` flags the merge. Then, in builder.json's entry
 for it, set `"degradedCheck"` (a command that exits 0 when, with the key empty, the feature gives its plain
 unavailable answer, never a 500) and `"realCheck"` (a command that makes one real call through the seam and exits 0
-when it answers), and set `"status"` to `"wired"`. Run `python3 {SKILL_DIR}/scripts/service_check.py real`: with its
+when it answers), and set `"status"` to `"wired"`. When the entry has an `"id"`, the
+connector is already there and tested against its stand-in: use it, change it only where the story needs it to, and never touch
+`stubs/`; your `"degradedCheck"` must also pass when the service is slow, down, refuses access or answers badly (the conductor
+checks all four after your merge). Run `python3 {SKILL_DIR}/scripts/service_check.py real`: with its
 key empty (`wires.json` "empty") it records "wired-not-proven-no-key", which is right; never put a key anywhere, and
 never make the feature answer from the stand-in when the key is empty. Every later story that uses the service calls
 the seam.

@@ -38,6 +38,10 @@ write every expected result from the requirements BEFORE anything is run.
    flow's test when this sprint's rows make its journey possible for the first time; change one only when the
    index's definition of the flow changed. Nothing else goes there: earlier rows are not tested again (Elixa
    LEAN-BUILD-DESIGN-2026-12-08 section 2.4).
+   **Outside services** run as stand-ins (`stubs/<id>.json` says what each answers and which value brings a refusal; you may read
+   it). Their addresses are in builder.json `services` `stub.url`. To test what a person sees when one is down, `POST <url>/_stub/mode`
+   `{"mode": "down"}` (slow, refuse, bad) and `POST <url>/_stub/reset` after, in a test that never runs beside others; read a message
+   to a person with `GET <url>/_stub/inbox`.
    **What the test stack cannot give.** The test stack runs the app as builder.json and the running memory describe it
    (often a demo mode, and a stand-in for an outside AI service that answers from a fixed script). A criterion that
    holds only in production mode (the design says the demo mode skips it), or that judges a real AI model's answer

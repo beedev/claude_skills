@@ -5,7 +5,9 @@ was proven (Bharath 14 Dec 2026; Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-
     python3 service_check.py degraded      the stack with every enabler's key empty: it starts, the stack smoke
                                            passes, and each enabler's feature gives its plain "unavailable" answer
     python3 service_check.py real          each enabler's real-call check, where its key is set
-    python3 service_check.py all           both (the full test runs this; the conductor runs `degraded` at the merge
+    python3 service_check.py stubs         each connector against its stand-in: working, slow, down, access refused, a bad answer;
+                                           and that production refuses to start on a stand-in
+    python3 service_check.py all           all three (the first word may be several: `stubs real`) (the full test runs this; the conductor runs `degraded` at the merge
                                            of every story that wires an enabler)
 
 Why. A gate (an enterprise sign-in) blocks access to the app and is connected last; an enabler (an AI model, web
@@ -13,6 +15,12 @@ search, payments) makes one feature work and is wired by the first story that us
 without a web search key, web search has quietly become a gate. So this starts the stack with the enablers' keys
 empty and checks that the app is still up and the feature says it is unavailable (the FD-05 503 pattern), never a
 500 and never a silent answer from the test stand-in.
+
+`stubs` (Elixa docs/elixa/CONNECTORS-AND-STUBS-DESIGN-2026-12-25.md) reads, in a service's entry: "id" (its id in Elixa),
+"stub": {"url": "http://localhost:8091"} (where the check reaches the stand-in; {"none": "<why>"} when it is not reached over HTTP),
+"stubCheck" (the connector's own test: every call it can make, against the stand-in; the foundation writes it) and "degradedCheck"
+(the story that wires the service; the other four behaviours run once its status is "wired"); and builder.json
+"productionCheck" (exits 0 when the app, in its production profile with a stand-in's address, refuses to start). The states go to Elixa.
 
 Reads `.elixa/builder.json`:
   "services": [{"name": "OpenAI", "kind": "enabler", "keyEnv": ["AI_API_KEY"],
@@ -44,8 +52,12 @@ import os
 import re
 import subprocess
 import sys
+import urllib.request
 from datetime import datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stubs as stubs_mod  # noqa: E402
 
 OUT = Path(".elixa/build/services.json")
 STANDIN = ("standin-key",)        # what a project's make-env writes for a key nobody has given yet
@@ -162,6 +174,7 @@ def degraded(code: Path, prof: dict) -> dict:
 
 
 def real(code: Path, prof: dict, before: dict) -> list:
+    """Each enabler's real call. A call that reached the stand-in proves nothing, whatever key is set."""
     rows = []
     env_file = env_file_of(prof)
     for s in enablers(prof):
@@ -176,14 +189,131 @@ def real(code: Path, prof: dict, before: dict) -> list:
                        why=f"not proven: no key ({', '.join(unset)} empty or a stand-in in "
                            f"{env_file or 'the process environment'})")
         else:
+            url = (s.get("stub") or {}).get("url")
+            stand_in = lambda: len(ask(url, "calls")["calls"])  # noqa: E731
+            try:
+                before_ = stand_in() if url else 0
+            except (OSError, ValueError, KeyError):
+                url = None                                  # no stand-in runs: whoever answers is not it
             rc, tail = sh(s["realCheck"], code, dict(os.environ), 300)
             row.update(status="proven" if rc == 0 else "real call failed", why="" if rc == 0 else tail)
+            if url and stand_in() != before_:
+                row.update(status="wired-not-proven-stand-in", why="not proven: the app still has the stand-in's address")
         rows.append(row)
     return rows
 
 
+def ask(url: str, path: str, body=None) -> dict:
+    """The stand-in's own addresses; it runs on this computer, never behind a proxy."""
+    req = urllib.request.Request(url.rstrip("/") + "/_stub/" + path, None if body is None else json.dumps(body).encode(),
+                                 {"Content-Type": "application/json"}, method="GET" if body is None else "POST")
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10) as a:
+        return json.loads(a.read())
+
+
+def one_stub(code: Path, s: dict) -> list:
+    """One connector against its stand-in, in its five behaviours: what went wrong, [] when nothing did."""
+    url, out = (s.get("stub") or {}).get("url"), []
+    if not url:
+        return ["builder.json names no stub.url"]
+    wired = s.get("status", "seam") != "seam"          # until its first story, only the connector's own test can run
+    if not s.get("stubCheck") or (wired and not s.get("degradedCheck")):
+        return [f"builder.json names no {'stubCheck' if not s.get('stubCheck') else 'degradedCheck'}"]
+    try:
+        if ask(url, "health").get("stub") != s["id"]:
+            return [f"{url} is not this service's stand-in"]
+        ask(url, "reset", {})
+        rc, tail = sh(s["stubCheck"], code, dict(os.environ), 300)
+        calls = [c for c in ask(url, "calls")["calls"] if "path" in c]
+        if rc != 0:
+            why = "; ".join(f"{c['method']} {c['path']}: {c['why']}" for c in calls if c.get("why"))
+            out.append(f"the connector does not work against its stand-in. {'The stand-in refused: ' + why if why else tail}")
+        elif not calls:
+            out.append("stubCheck passed but the stand-in was never asked: the connector does not use the address it was given")
+        for mode in ("slow", "down", "refuse", "bad") if wired else ():
+            ask(url, "reset", {})
+            ask(url, "mode", {"mode": mode})
+            rc, tail = sh(s["degradedCheck"], code, dict(os.environ), 300)
+            if rc != 0:
+                said = {"slow": "is slow", "down": "is down", "refuse": "refuses access", "bad": "answers badly"}[mode]
+                out.append(f"when the service {said}, the feature does not give its plain unavailable answer: {tail}")
+            elif not [c for c in ask(url, "calls")["calls"] if "path" in c] and mode != "slow":
+                out.append(f"degradedCheck passed in mode {mode} but the stand-in was never asked")
+    except (OSError, ValueError, KeyError) as e:
+        out.append(f"the stand-in at {url} does not answer: {e}")
+    finally:
+        try:
+            ask(url, "reset", {})
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def against_stubs(code: Path, prof: dict) -> tuple:
+    """({id: {ok, problems, at}}, production: {ok, why}) for the services that have a stand-in."""
+    todo = {sid: s for sid, s in stubs_mod.entries(prof).items() if stubs_mod.needs_stub(s)}
+    ran = {}
+    for sid, s in todo.items():
+        bad = stubs_mod.file_problems(code, sid) or one_stub(code, s)
+        ran[sid] = {"sha": stubs_mod.file_sha(code, sid), "ok": not bad, "problems": bad, "at": now(), "behaviours": 5 if s.get("status", "seam") != "seam" else 1}
+    if not todo:
+        return ran, {"ok": True, "why": "no stand-ins", "at": now()}
+    if not prof.get("productionCheck"):
+        return ran, {"ok": False, "why": "builder.json has no productionCheck", "at": now()}
+    rc, tail = sh(prof["productionCheck"], code, dict(os.environ), 600)
+    return ran, {"ok": rc == 0, "why": "" if rc == 0 else f"the app started, or failed for another reason: {tail}", "at": now()}
+
+
+def states(code: Path, prof: dict, rec: dict) -> list:
+    """Each service's state for Elixa: assumed | tested-with-stub | tested-with-real | failed. A person sets the other two there."""
+    rows, out = {r["name"]: r for r in rec.get("services") or []}, []
+    for sid, s in stubs_mod.entries(prof).items():
+        real_, stub = rows.get(s["name"]) or {}, (rec.get("stubs") or {}).get(sid) or {}
+        changed = stubs_mod.page_changed(code, prof, sid)
+        if real_.get("status") == "real call failed":
+            state, why = "failed", real_.get("why")
+        elif stub and not stub["ok"]:
+            state, why = "failed", "; ".join(stub["problems"])
+        elif real_.get("status") == "proven":
+            state, why = "tested-with-real", ""
+        elif stub and not changed and stub.get("sha") == stubs_mod.file_sha(code, sid):
+            state, why = "tested-with-stub", ""
+        else:
+            state = "assumed"
+            why = ("its page changed after the stand-in was written" if changed else (s.get("stub") or {}).get("none") or "nothing has run yet")
+        out.append({"id": sid, "name": s["name"], "state": state, "why": str(why or "")[:600],
+                    # which page the stand-in was made from: Elixa compares it with the answers it holds now
+                    "page": (stubs_mod.recorded(code, sid) or {}).get("page")})
+    return out
+
+
+def send_states(code: Path, prof: dict, rec: dict) -> None:
+    """The states to Elixa, as the next services-N of the build, when they differ from the last."""
+    now_ = {"kind": "services", "states": states(code, prof, rec), "production": rec.get("production")}
+    if not now_["states"]:
+        return
+    folder = code / ".elixa" / "sprints" / "BUILD"
+    old = sorted(folder.glob("services-*.json"), key=lambda f: int(re.sub(r"\D", "", f.stem) or 0))
+    last = json.loads(old[-1].read_text()) if old else {}
+    strip = lambda d: (d.get("states"), (d.get("production") or {}).get("ok"))  # noqa: E731
+    from elixa_send import send_check
+    unsent = folder / "services-unsent"                 # the newest record did not reach Elixa: the same file is sent again
+    if strip(last) == strip(now_):
+        if unsent.exists() and send_check(code, "BUILD", old[-1].stem, last):
+            unsent.unlink()
+        return
+    n = int(re.sub(r"\D", "", old[-1].stem)) + 1 if old else 1
+    folder.mkdir(parents=True, exist_ok=True)
+    data = {**now_, "sprint": "BUILD", "at": now()}
+    (folder / f"services-{n}.json").write_text(json.dumps(data, indent=1) + "\n")
+    if send_check(code, "BUILD", f"services-{n}", data):
+        unsent.unlink(missing_ok=True)
+    else:
+        unsent.write_text("")
+
+
 def main(argv: list) -> int:
-    if len(argv) != 1 or argv[0] not in ("degraded", "real", "all"):
+    if not argv or not set(argv) <= {"degraded", "real", "stubs", "all"}:
         print(__doc__)
         return 2
     code = Path.cwd()
@@ -199,7 +329,21 @@ def main(argv: list) -> int:
         rec = {}
     before = {r["name"]: r for r in rec.get("services") or []}
     ok = True
-    if argv[0] in ("real", "all"):
+    # first, because it starts the stack again: what follows must meet the code as it is now, not what was running
+    if {"degraded", "all"} & set(argv):
+        d = degraded(code, prof)
+        rec["degraded"] = {**d, "at": now()}
+        ok = ok and d["ok"]
+        print("degraded: " + ("ok" if d["ok"] else "FAIL") + (f" ({d['skipped']})" if d.get("skipped") else "")
+              + "".join(f"\n  - {p}" for p in d.get("problems") or []))
+    if {"stubs", "all"} & set(argv):
+        rec["stubs"], rec["production"] = against_stubs(code, prof)
+        ok = ok and all(r["ok"] for r in rec["stubs"].values()) and rec["production"]["ok"]
+        for sid, r in rec["stubs"].items():
+            print(f"{sid} against its stand-in: " + ("ok" if r["ok"] else "FAIL") + "".join(f"\n  - {p}" for p in r["problems"]))
+        if rec["stubs"]:
+            print("production refuses a stand-in: " + ("ok" if rec["production"]["ok"] else f"FAIL\n  - production starts on a stand-in: {rec['production']['why']}"))
+    if {"real", "all"} & set(argv):
         rows = real(code, prof, before)
         gates = [{"name": s["name"], "kind": "gate", "status": "connected last", "at": now()}
                  for s in prof.get("services") or [] if isinstance(s, dict) and s.get("kind") == "gate"]
@@ -207,14 +351,10 @@ def main(argv: list) -> int:
         ok = ok and all(r["status"] != "real call failed" for r in rows)
         for r in rows:
             print(f"{r['name']}: {r['status']}" + (f" ({r['why']})" if r.get("why") else ""))
-    if argv[0] in ("degraded", "all"):
-        d = degraded(code, prof)
-        rec["degraded"] = {**d, "at": now()}
-        ok = ok and d["ok"]
-        print("degraded: " + ("ok" if d["ok"] else "FAIL") + (f" ({d['skipped']})" if d.get("skipped") else "")
-              + "".join(f"\n  - {p}" for p in d.get("problems") or []))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rec, indent=1) + "\n")
+    if prof.get("serviceRule") and {"stubs", "all"} & set(argv):
+        send_states(code, prof, rec)
     return 0 if ok else 1
 
 

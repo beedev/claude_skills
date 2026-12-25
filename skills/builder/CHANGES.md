@@ -1,5 +1,12 @@
 # builder skill: changes
 
+## 2026-12-25: a connector and a stand-in for every outside service, made apart from each other
+- Why: the session that wrote a call to a service also wrote its fake, so both could be wrong together and every test passed.
+- New `kit/stubs/` (one stand-in program for every service; a description file says what it answers), `scripts/stubs.py`, `prompts/stub-writer.md`,
+  `run_session.py stubs`, `service_check.py stubs`. The foundation writes the connectors, another session the descriptions.
+- The end check has "svc": every service has both, they ran together, and production refuses to start on a stand-in. The states go to Elixa.
+- Only projects with builder.json `"serviceRule": 1` (new from /builder init). Older ones go on as they were.
+
 ## 2026-12-25: a build typed by hand waits for the facts Elixa never assumes
 - Why: Elixa held a build from its screen while nobody had said where the system runs, but not one typed in a terminal.
 - `elixa_run.py start` exits 3 when Elixa answers "checkpoint": say its words and stop. Every other error still lets the run go on.
