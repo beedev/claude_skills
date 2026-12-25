@@ -6,6 +6,8 @@ import os
 import re
 import subprocess
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -40,6 +42,8 @@ class Run:
         self.command, self.env = command, environment
         self.steps: List[Dict[str, Any]] = []
         self.version: Optional[str] = None
+        self.serving: Optional[str] = None                     # the version seen running, never the one only asked for
+        self.proposed = False                                  # True: this wrote a change for a person to approve, and changed nothing that runs
 
     def step(self, name: str, fn: Callable[[], Optional[str]]) -> Optional[str]:
         t0 = time.time()
@@ -54,13 +58,45 @@ class Run:
         return detail
 
     def result(self, ok: bool, summary: str) -> Dict[str, Any]:
-        r = {"command": self.command, "environment": self.env, "version": self.version, "ok": ok, "summary": summary,
+        r = {"command": self.command, "environment": self.env, "version": self.version, "serving": self.serving, "proposed": self.proposed, "ok": ok, "summary": summary,
              "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "steps": self.steps,
              "by": os.environ.get("RELEASE_BY", ""), "run": os.environ.get("RELEASE_RUN_URL", "")}
         d = HERE / "results"
         d.mkdir(exist_ok=True)
         (d / f"{self.command}{'-' + self.env if self.env else ''}.json").write_text(json.dumps(r, indent=2), encoding="utf-8")
         return r
+
+
+def open_facts(v: Any, at: str = "") -> List[str]:
+    """OPEN means nobody has said it, wherever it stands, also where the setting may be left out."""
+    out: List[str] = []
+    for k, x in v.items() if isinstance(v, dict) else enumerate(v) if isinstance(v, list) else ():
+        here = f"{at}.{k}" if at else str(k)
+        if isinstance(x, str) and x.strip().upper() == "OPEN":
+            out.append(f"{here}: nobody has said it")
+        out += open_facts(x, here)
+    return out
+
+
+def stand_ins(values: Dict[str, str]) -> str:
+    """Raise Refused when an address in these settings is answered by one of our stand-ins; else say what was asked."""
+    asked, silent = 0, 0
+    for name, v in sorted(values.items()):
+        m = re.match(r"https?://[^/\s]+", str(v))
+        if not m:
+            continue
+        try:
+            with urllib.request.urlopen(m.group(0) + "/_stub/health", timeout=5) as a:
+                if a.headers.get("X-Elixa-Stub"):
+                    raise Refused(f"{name} is the address of a stand-in, not of the real service: {m.group(0)}")
+            asked += 1
+        except urllib.error.HTTPError as e:                        # the real service does not know this page
+            if e.headers.get("X-Elixa-Stub"):
+                raise Refused(f"{name} is the address of a stand-in, not of the real service: {m.group(0)}")
+            asked += 1
+        except (OSError, ValueError):
+            silent += 1
+    return f"{asked} addresses asked, none is a stand-in" + (f"; {silent} cannot be reached from here, so not known" if silent else "")
 
 
 def trivy(*args: str, folder: Optional[Path] = None) -> str:

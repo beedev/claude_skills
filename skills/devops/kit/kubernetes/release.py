@@ -42,7 +42,7 @@ REPO = HERE.parent
 sys.path.insert(0, str(HERE))
 import migrations  # noqa: E402
 import templating  # noqa: E402
-from common import Failed, Refused, Run, accepted, commit, scan_findings, sh, trivy  # noqa: E402
+from common import Failed, Refused, Run, accepted, commit, open_facts, scan_findings, sh, stand_ins, trivy  # noqa: E402
 
 ENVIRONMENTS = ("test", "production")
 LIMIT = int(os.environ.get("RELEASE_VERIFY_SECONDS", "600"))        # how long the platform may take to bring a version in
@@ -69,14 +69,7 @@ def load_settings() -> Dict[str, Any]:
                 bad.append(f"{label}{k}: nobody has said it")
             elif not isinstance(v, kind) or isinstance(v, bool) != (kind is bool):
                 bad.append(f"{label}{k} is not {kind.__name__}")
-    def sweep(v: Any, at: str) -> None:
-        """OPEN means nobody has said it, wherever it stands, also where the setting may be left out."""
-        for k, x in v.items() if isinstance(v, dict) else enumerate(v) if isinstance(v, list) else ():
-            here = f"{at}.{k}" if at else str(k)
-            if isinstance(x, str) and x.strip().upper() == "OPEN":
-                bad.append(f"{here}: nobody has said it")
-            sweep(x, here)
-    sweep(s, "")
+    bad += open_facts(s)
     need(s, {"name": str, "registry": str, "parts": list, "platform": dict, "stand_in": dict, "environments": dict}, "")
     if not re.fullmatch(NAME, str(s.get("name"))) or len(str(s.get("name"))) > 30:
         bad.append("name must be 2 to 30 small letters, digits or dashes, starting with a letter")
@@ -252,6 +245,7 @@ class Platform:
 
 def propose(r: Run, p: Platform, what: str, branch: str, title: str, body: List[str], push: bool) -> str:
     """The staged change as a patch, and as a branch in the platform's repository when asked."""
+    r.proposed = True
     diff = p.git("diff", "--cached")
     if not diff.strip():
         return "nothing to change: the platform's repository already asks for this"
@@ -443,6 +437,9 @@ def prepare(r: Release, push: bool) -> str:
         rec = planned(r, p)
         if r.env == "production":
             r.step("test runs it", lambda: serving(r, "test", p.record("test")))
+            e = r.s["environments"]["production"]
+            r.step("no stand-in for an outside service", lambda: stand_ins({k: v for x in r.s["parts"] for k, v in {
+                **(x.get("environment") or {}), **(e.get("environment") or {}), **(e["parts"][x["id"]].get("environment") or {})}.items()}))
         before = p.record(r.env)
         put(r, p, rec)
         return propose(r, p, f"prepare-{r.env}", f"release/{r.s['name']}-{r.env}-{rec['version']}", f"{r.s['name']} {rec['version']} to {r.env}",
@@ -518,7 +515,7 @@ def runs(r: Release, env: str, rec: Dict[str, Any]) -> List[str]:
                         why = f" ({w['reason']}: {(w.get('message') or '').strip()[:200]})"
             wrong.append(f"{part}: {st.get('availableReplicas', 0)} of {want} copies ready, {st.get('updatedReplicas', 0)} of the new version{why}")
     if wrong:
-        for j in cluster(r, env, "get", "jobs", "-l", "", )["items"]:
+        for j in cluster(r, env, "get", "jobs")["items"]:
             if j["metadata"]["name"] == f"{r.s['name']}-migrate-{rec['version']}" and any(c["type"] == "Failed" and c["status"] == "True" for c in (j.get("status") or {}).get("conditions") or []):
                 raise Failed(f"the database change of {rec['version']} failed; the version before keeps serving")
     return wrong
@@ -557,6 +554,8 @@ def serving(r: Release, env: str, rec: Optional[Dict[str, Any]]) -> str:
                 break
         time.sleep(POLL)
     said = "" if r.s["environments"][env].get("address_check") is False else "; " + answers(r, env)
+    if env == r.env:                                                # production is prepared after a look at test
+        r.serving = rec["version"]
     return f"{rec['version']} serves in {env}: every copy runs the released image{said}"
 
 
@@ -578,6 +577,7 @@ def status(r: Release) -> str:
     if not r.s["environments"][r.env].get("kube_context"):
         return line + "; what runs is not known: no access to read the cluster"
     wrong = runs(r, r.env, past[0])
+    r.serving = None if wrong else r.version
     return line + ("; not all of it runs: " + "; ".join(wrong) if wrong else "; it runs")
 
 
@@ -611,10 +611,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                    "destroy": lambda: destroy(r, a.push)}[a.command]()
         res, code = r.result(True, summary), 0
     except Refused as e:
-        res, code = r.result(False, f"Refused: {e}") if r else {"summary": f"Refused: {e}"}, 2
+        res, code = (r or Run(a.command, a.environment)).result(False, f"Refused: {e}"), 2
     except Exception as e:
         text = str(e) if isinstance(e, (Failed, ValueError)) else f"{type(e).__name__}: {e}"
-        res, code = r.result(False, f"Failed: {text}") if r else {"summary": f"Failed: {text}"}, 1
+        res, code = (r or Run(a.command, a.environment)).result(False, f"Failed: {text}"), 1
     print(("DONE  " if code == 0 else "") + res["summary"])
     return code
 

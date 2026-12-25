@@ -42,7 +42,7 @@ REPO = HERE.parent
 INFRA = HERE / "infra"
 sys.path.insert(0, str(HERE))
 import migrations  # noqa: E402
-from common import Failed, Refused, Run, accepted, commit, scan_findings, sh, trivy  # noqa: E402
+from common import Failed, Refused, Run, accepted, commit, open_facts, scan_findings, sh, stand_ins, trivy  # noqa: E402
 
 ENVIRONMENTS = ("test", "production")
 KEEP = ("aws_db_instance", "aws_s3_bucket", "aws_secretsmanager_secret", "aws_vpc")     # production never loses these
@@ -74,6 +74,7 @@ def load_settings() -> Dict[str, Any]:
 
     need(s, {"name": str, "region": str, "repository_subject": str, "backend": dict, "migrations": str,
              "stand_in": dict, "environments": dict}, "")
+    bad += open_facts(s)
     b, envs = s.get("backend") or {}, s.get("environments") or {}
     need(b, {"dockerfile": str, "context": str, "port": int, "health": str, "architecture": str, "migrate": list,
              "environment": dict, "database_password_variable": str, "key_flow": dict, "tests": str}, "backend.")
@@ -497,6 +498,8 @@ def deploy(r: Release) -> str:
             sh(["git", "diff", "--quiet", built["commit"], "--", "release/settings.json", "release/infra"])
         except Failed:
             raise Refused(f"the settings here are not the ones version {r.version} was tested with. Check out {built['commit'][:12]} first")
+    if r.env == "production":
+        r.step("no stand-in for an outside service", lambda: stand_ins({**r.s["backend"]["environment"], **(r.e.get("environment") or {})}))
     r.step("infrastructure", lambda: infrastructure(r))
     print(f"  {r.e['domain']} must point at {r.out('load_balancer')}", flush=True)
     empty_secrets(r)
@@ -536,6 +539,7 @@ def deploy(r: Release) -> str:
               "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": os.environ.get("RELEASE_BY", ""),
               "before": {k: v for k, v in prev.items() if k != "before"} if prev else None})
     r.put(f"records/{r.env}/passed/{r.version}.json", {"version": r.version, "definition": new, "images": built["images"], "one_way": built["one_way"]})
+    r.serving = r.version
     return f"{r.version} serves in {r.env}" + (" already; nothing to change" if same else "")
 
 
@@ -553,6 +557,7 @@ def go_back(r: Release, old: Optional[str], copies: int, knows: List[str]) -> st
     note = f"\nBUT the database was changed in a way it may not live with ({', '.join(new)}). A person must check the app now." if new else ""
     try:
         r.step("put the previous version back", lambda: (switch(r, old, copies), serving(r, old))[1])
+        r.serving = (r.get(f"records/{r.env}/current.json") or {}).get("version")
         return "The previous version was put back and serves." + note
     except Exception as e:
         return f"PUTTING THE PREVIOUS VERSION BACK ALSO FAILED. A person must look now: {e}"
@@ -579,6 +584,7 @@ def rollback(r: Release, anyway: bool) -> str:
     r.step("put the earlier version back", lambda: (switch(r, to["definition"], r.e["copies"]), serving(r, to["definition"]))[1])
     r.put(f"records/{r.env}/current.json", {**to, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
           "by": os.environ.get("RELEASE_BY", ""), "before": to.get("before")})
+    r.serving = r.version
     return f"{r.version} serves in {r.env} again"
 
 
@@ -589,6 +595,9 @@ def status(r: Release) -> str:
     svc = service(r)
     real = r.aws("ecs").describe_task_definition(taskDefinition=svc["taskDefinition"])["taskDefinition"]["containerDefinitions"][0]
     r.version = (real.get("dockerLabels") or {}).get("elixa.version", "unknown")
+    # while two versions run, or the new one has no copy yet, nobody can say that this one serves
+    d = svc.get("deployments") or []
+    r.serving = r.version if len(d) == 1 and d[0].get("runningCount") and r.version != "unknown" else None
     note = "" if r.version == cur["version"] else f"; BUT the record says {cur['version']}, so someone changed it outside a release"
     return f"{r.version} in {r.env}, {svc['runningCount']} of {svc['desiredCount']} copies, since {cur['at']}{note}"
 
@@ -644,16 +653,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             return words
 
         def verify() -> str:
-            return r.step("verify", lambda: serving(r, service(r)["taskDefinition"])) or ""
+            now = service(r)["taskDefinition"]
+            said = r.step("verify", lambda: serving(r, now)) or ""
+            labels = r.aws("ecs").describe_task_definition(taskDefinition=now)["taskDefinition"]["containerDefinitions"][0].get("dockerLabels") or {}
+            r.version = r.serving = labels.get("elixa.version")
+            return said
 
         summary = {"check": lambda: check(r, a.base), "build": lambda: build(r), "preview": look, "deploy": lambda: deploy(r),
                    "verify": verify, "rollback": lambda: rollback(r, a.anyway), "status": lambda: status(r), "destroy": lambda: destroy(r)}[a.command]()
         res, code = r.result(True, summary), 0
     except Refused as e:
-        res, code = r.result(False, f"Refused: {e}") if r else {"summary": f"Refused: {e}"}, 2
+        res, code = (r or Run(a.command, a.environment)).result(False, f"Refused: {e}"), 2
     except Exception as e:                                                     # AWS's own errors land here too
         text = str(e) if isinstance(e, (Failed, ValueError)) else f"{type(e).__name__}: {e}"
-        res, code = r.result(False, f"Failed: {text}") if r else {"summary": f"Failed: {text}"}, 1
+        res, code = (r or Run(a.command, a.environment)).result(False, f"Failed: {text}"), 1
     if r and r.env and a.command in ("deploy", "rollback", "destroy"):
         try:                                                                   # the history of the environment
             r.put(f"records/{r.env}/log/{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{a.command}.json", res)

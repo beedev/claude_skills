@@ -97,7 +97,7 @@ def test_from_a_build_to_the_pull_request_and_back(tmp_path, registry):
     code, out = w.run("rollback", "test")
     assert code == 2 and "cannot read the database any more: V2__drop.sql" in out
     code, out = w.run("rollback", "test", "--anyway", "--push")
-    assert code == 0, out
+    assert code == 0 and w.result("rollback-test")["proposed"] and not w.result("rollback-test")["serving"], out
     c = w.merge(w.result("rollback-test"))
     assert image in w.asked("apps/sample/test/api.yaml") and not (c / "apps/sample/test/migrate.yaml").exists()
     rec = json.loads(w.asked("apps/sample/test/release.json"))

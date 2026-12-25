@@ -1,0 +1,54 @@
+{
+  "name": "sample",
+  "region": "ap-south-1",
+  "repository_subject": "example@1/sample@2",
+  "migrations": "app/migrations",
+  "stand_in": { "variable": "AUTH_MODE", "value": "standin" },
+  "backend": {
+    "context": "app",
+    "dockerfile": "app/Dockerfile",
+    "tests": "python3 -m py_compile app/app.py",
+    "port": 8080,
+    "health": "/health",
+    "start_seconds": 30,
+    "architecture": "X86_64",
+    "migrate": ["python", "/app/migrate.py"],
+    "database_password_variable": "DB_PASSWORD",
+    "secrets": ["MAIL_KEY"],
+    "environment": {
+      "DB_HOST": "{db_host}",
+      "DB_PORT": "{db_port}",
+      "DB_NAME": "{db_name}",
+      "DB_USER": "{db_user}",
+      "FILES": "{files_bucket}"
+    },
+    "key_flow": { "context": "keyflow", "dockerfile": "keyflow/Dockerfile", "environment": {} }
+  },
+  "environments": {
+    "test": {
+      "domain": "sample-test.example.com",
+      "certificate_arn": "arn:aws:acm:ap-south-1:000000000000:certificate/put-yours-here",
+      "allowed_cidrs": ["203.0.113.0/24"],
+      "cpu": 256,
+      "memory": 512,
+      "copies": 1,
+      "monthly_limit_usd": 100,
+      "alert_emails": ["alerts@example.com"],
+      "environment": { "PROFILE": "test", "AUTH_MODE": "standin" },
+      "database": { "version": "16", "size": "db.t4g.micro", "storage_gb": 20, "backup_days": 7 }
+    },
+    "production": {
+      "domain": "sample.example.com",
+      "certificate_arn": "arn:aws:acm:ap-south-1:000000000000:certificate/put-yours-here",
+      "allowed_cidrs": ["0.0.0.0/0"],
+      "cidr": "10.61.0.0/16",
+      "cpu": 512,
+      "memory": 1024,
+      "copies": 2,
+      "monthly_limit_usd": 300,
+      "alert_emails": ["alerts@example.com"],
+      "environment": { "PROFILE": "production", "AUTH_MODE": "keycloak" },
+      "database": { "version": "16", "size": "db.t4g.small", "storage_gb": 50, "backup_days": 30, "standby": true }
+    }
+  }
+}

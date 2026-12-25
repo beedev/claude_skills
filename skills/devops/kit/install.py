@@ -11,7 +11,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 SHARED = ("common.py", "migrations.py", "accepted-risks.yaml")
-SKIP = shutil.ignore_patterns("__pycache__", ".terraform", ".terraform-*", "results", "settings.json")
+SKIP = shutil.ignore_patterns("__pycache__", ".terraform", ".terraform-*", "results", "settings.json", "settings.example.json")
 
 
 def install(kind: str, app: Path) -> Path:

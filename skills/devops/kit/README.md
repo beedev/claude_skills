@@ -15,7 +15,7 @@ the copies of the new version. If they differ, or a key flow fails in test, the 
 ## Set up once (a person with admin rights)
 
 1. `python3 install.py aws <the app's folder>`, and copy `ci/github-release.yml` to `.github/workflows/release.yml`.
-2. Write `release/settings.json`. `tests/sample/settings.json` is a complete example.
+2. Write `release/settings.json`. `release/settings.example.json` is a complete example.
    - `repository_subject` is how GitHub names the repository when it signs in to AWS. Repositories made after
      15 July 2026 use `OWNER@OWNER-ID/REPO@REPO-ID`; older ones use `OWNER/REPO`.
    - `backup_days` can be at most 1 on AWS's free plan.
