@@ -20,11 +20,15 @@ Placeholders such as {{DATE}}, {{SNAPSHOT}}, {{PREV}} and {{REPORTS}} are filled
 
 **Architecture answers: what binds, what is silent** (Bharath, 2026-11-17; Elixa's .elixa/architecture.json). Only
 questions that change the architecture are in `answers`. An answer with `binding: true` (a person answered it, or it
-is `mandatory`) binds every stage; a mandatory answer still on its default is an ASSUMPTION, named once (in the
+is `mandatory`) binds every stage; a mandatory answer that is assumed or still on its default is an ASSUMPTION, named once (in the
 architecture's assumptions list), never repeated in every output. An answer with `binding: false` is an optional
 default: use it silently, as the value it holds. It is NEVER a risk, a review issue, a client question, a blocker or a
 reason to wait, and it is listed only once, in the architecture document's "Defaults in use" appendix. A
-`contradictions` entry is a question for a person. `engineering` (how the code is written: base package, migrations,
+`contradictions` entry is a question for a person.
+**An answer with `status: "open"` has no value: nobody has said it, and Elixa never assumes it** (where the system runs,
+the release steps, who approves production; 2026-12-25). Choose nothing for it: name no cloud, platform or cloud product
+in its place, design so that any would fit, and write "not decided yet" where the document needs it. It is not a risk, a
+review issue or a blocker for planning: Elixa asks the person, and the build waits (`build_waits_for`). `engineering` (how the code is written: base package, migrations,
 test frameworks, conventions) is for the builder and the code, not the architecture; `nfr` (browsers, accessibility,
 session timeout, security level, the AI quality bar) is a quality target the NFR baseline carries.
 

@@ -1,5 +1,10 @@
 # planner skill: changes
 
+## 2026-12-25: an answer nobody has given is never filled in
+- Why: Elixa's default hosting (Azure) went into plans although nobody chose it. Elixa now sends `status: "open"` with no value.
+- `prompts/_shared.md`: for an open answer name no cloud, platform or cloud product; write "not decided yet". The build waits, planning does not.
+- `prompts/review-targets.md`: a platform chosen where the answer is open is a blocker; an assumed mandatory answer must be in the assumptions list.
+
 ## 2026-12-14: the delivery plan says what can be built at the same time; outside services last
 - Why: the builder moves to the Cowork shape (Elixa docs/elixa/COWORK-BUILDER-DESIGN-2026-12-14.md): helpers build
   stories at once, each as soon as what it needs is built. Bharath: the dependencies are the delivery plan's job,
