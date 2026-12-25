@@ -41,6 +41,11 @@ elif mode == "causes":
         {"id": "C1", "kind": "app", "row": "RQ-1", "tests": a, "cause": "the sign-in button answers nothing", "do": "bring it back"},
         {"id": "C2", "kind": "test", "row": "RQ-4", "tests": b, "cause": "wrong word", "requirement": "says Close"}] + ([{"id": "C3", "kind": "setup", "row": "RQ-5",
         "tests": [i for i in ids if i.startswith("RQ-5")], "cause": "no test user is given", "do": "give the run a test user"}] if how == "setup" else [])}))
+elif mode == "review":
+    t = here / "tests/acceptance/BUILD/RQ-4.spec.ts"; ids = [i for c in json.loads((S / "causes.json").read_text())["causes"] if c["kind"] == "test" for i in c["tests"]]
+    if how not in ("tester blocked", "test is right"): t.write_text(t.read_text() + "\n// put right")
+    (S / "verdicts.json").write_text(json.dumps({"verdicts": [{"test": i, "verdict": "kept" if how == "test is right" else "blocked" if how == "tester blocked" else "fixed",
+        "why": "change Shut to Close"} for i in ids]})); commit("reviewed")
 elif mode == "fix":
     brief = Path(".elixa/build/previous-try.md").read_text(); log("BRIEF " + args[0] + (" retry" if "did not go in" in brief else ""))
     n = (here / "src/shared.txt").read_text()
@@ -140,8 +145,45 @@ def test_a_cause_in_the_test_setup_is_handed_to_the_session_that_runs_the_test(t
     write_tests(code)
     full_run(code, 1, ("RQ-1", "RQ-5"))
     rc, out = run(code, "crew.py", "fix", how="setup")
-    assert rc == 1 and "yours to do before the next test" in out and "Do: give the run a test user" in out, out
+    assert rc == 1 and "Yours to do before the next test" in out and "Do: give the run a test user" in out, out
     assert "fix RQ-5 BUILD" not in (code / "calls.txt").read_text()
+
+
+def test_no_test_starts_while_a_cause_has_no_result(tmp_path):
+    """The CRM, 15 Dec: a correction the tester had worked out was "not applied (blocked)", and the next round ran without it."""
+    code = folder(tmp_path)
+    write_tests(code)
+    full_run(code, 1, ("RQ-1", "RQ-4"))
+    rc, out = run(code, "crew.py", "fix", how="tester blocked")
+    assert rc == 1 and "did not go in: change Shut to Close" in out, out
+    B = SCRIPTS.parents[1] / "builder" / "scripts"
+    for args in (["BUILD"], ["start", "BUILD"]):
+        rc, out = run(code, B / "full_test.py", *args)
+        assert rc == 7 and "1-C2" in out and not (code / ".elixa/sprints/BUILD/full-run-2.json").exists(), out
+    assert run(code, B / "fix_list.py", "leave", "1-C2", "no")[0] == 2            # a reason is a sentence
+    assert run(code, B / "fix_list.py", "done", "1-C2", "put the tester's change in")[0] == 0
+    assert run(code, B / "full_test.py", "BUILD")[0] != 7
+    states = {i["id"]: i["state"] for i in json.loads((code / ".elixa/sprints/BUILD/fix-list.json").read_text())["items"]}
+    assert states == {"1-C1": "changed", "1-C2": "changed"}
+
+
+def test_a_test_the_tester_keeps_becomes_work_on_the_app(tmp_path):
+    code = folder(tmp_path)
+    write_tests(code)
+    full_run(code, 1, ("RQ-4",))
+    rc, out = run(code, "crew.py", "fix", how="test is right")
+    assert rc == 0 and "fix RQ-4 BUILD" in (code / "calls.txt").read_text(), out
+
+
+def test_a_failing_key_journey_is_never_dropped(tmp_path):
+    code = folder(tmp_path)
+    write_tests(code)
+    full_run(code, 1, ("RQ-1",))
+    e = code / ".elixa/sprints/BUILD/evidence/full-run-1-BUILD.log"
+    (code / "tests/acceptance/BUILD/flows.spec.ts").write_text("test('KF-1 order a tea')")
+    e.write_text(e.read_text() + "  ✘  9 acceptance/BUILD/flows.spec.ts:1:1 › KF-1 order a tea (1.0s)\n")
+    rc, out = run(code, "crew.py", "fix")
+    assert rc == 1 and "KF-1" in (code / ".elixa/sprints/BUILD/fix-list.json").read_text() and "No test is started" in out, out
 
 
 def test_two_fixes_that_clash_are_not_both_forced_in(tmp_path):

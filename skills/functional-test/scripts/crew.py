@@ -38,6 +38,7 @@ import detach  # noqa: E402
 import increment  # noqa: E402
 import proof  # noqa: E402
 import reports  # noqa: E402
+import fix_list  # noqa: E402 - every cause, who acts, and what came of it
 import run_session  # noqa: E402
 
 GROUP = 12              # requirements one tester holds (builder.json "testerRows" changes it)
@@ -251,8 +252,8 @@ def fix(code: Path, sprint: str, sdir: Path) -> dict:
     causes = [c for c in load(sdir / "causes.json", {}).get("causes") or [] if c.get("kind") in ("app", "test", "setup")]
     named = {t for c in causes for t in c.get("tests") or []}
     for f in fails:                         # a failure the lead passed over is still somebody's: its own story's
-        if f["id"] not in named and f["row"]:
-            causes.append({"id": f"X-{f['row']}", "kind": "app", "row": f["row"], "tests": [f["id"]], "cause": f["error"][:200], "do": "find the cause"})
+        if f["id"] not in named:            # (a key journey has no story: it stays open in the fix list until someone answers for it)
+            causes.append({"id": f"X-{f['row'] or len(causes) + 1}", "kind": "app", "row": f["row"], "tests": [f["id"]], "cause": reports.plain_error(f["error"]), "do": "find the cause"})
     setup = [c for c in causes if c["kind"] == "setup"]     # nobody's story and no test: the session that runs the test does it
     left = []
     wrong = [c for c in causes if c["kind"] == "test"]
@@ -260,7 +261,22 @@ def fix(code: Path, sprint: str, sdir: Path) -> dict:
         with open(sdir / "questioned-tests.md", "a") as fh:
             for c in wrong:
                 fh.write(f"\n## {c.get('row')}: {', '.join(c['tests'])}\n\n{c.get('cause')}\n\nThe requirement: {c.get('requirement')}\n")
+        (sdir / "verdicts.json").unlink(missing_ok=True)
+        before = git(code, "rev-parse", "HEAD").stdout.strip()
         alone(code, sdir, "review", sprint)
+        said = [v for v in load(sdir / "verdicts.json", {}).get("verdicts") or [] if isinstance(v, dict)]
+        moved = {Path(f).name for f in git(code, "diff", "--name-only", before, "HEAD").stdout.splitlines()}
+        for c in wrong:
+            mine = [v for v in said if v.get("test") in c["tests"]]
+            why = "; ".join(str(v.get("why") or "") for v in mine)[:300]
+            if any(v.get("verdict") == "kept" for v in mine):
+                # the requirement stands behind the test, so it is the app that must change: its story's worker gets it in this cycle
+                c.update(kind="app", tester=why, do=f"The tester judged this test against the requirement and it is right: {why}. Make the app meet it.")
+            elif {t.split("::")[0] for t in c["tests"]} <= moved:
+                c.update(state="changed", note=why or "the tester put the test right")
+            else:
+                c.update(state="open", note=("the tester's correction did not go in: " + why) if mine else "the tester gave no verdict")
+        wrong = [c for c in wrong if c["kind"] == "test"]
     todo = {}
     for c in causes:
         if c["kind"] == "app" and c.get("row") in known:
@@ -294,7 +310,13 @@ def fix(code: Path, sprint: str, sdir: Path) -> dict:
     crew(list(todo), n, start, done)
     merged = [m["key"] for m in st["merges"]]
     left += [f"{k}: {v.get('why') or 'not merged'}" for k, v in st["stories"].items() if k not in merged]
-    return {"ok": not left and not setup, "causes": causes, "setup": setup, "fixed": merged, "left": left, "summary": f"{len(fails)} failures, {len(causes)} causes; "
+    for c in causes:
+        if c["kind"] == "app" and c.get("row") in st["stories"]:
+            c.update({"state": "changed", "note": "fixed in the code"} if c["row"] in merged else {"state": "left", "note": st["stories"][c["row"]].get("why") or "the fix was not merged"})
+        c.setdefault("state", "open")
+    fix_list.add(sdir, causes)
+    hold = fix_list.holding(sdir)
+    return {"ok": not left and not hold, "hold": fix_list.refusal(sdir), "causes": causes, "setup": setup, "fixed": merged, "left": left, "summary": f"{len(fails)} failures, {len(causes)} causes; "
             f"{len(merged)} of {len(todo)} fixes are in" + (f", {len(wrong)} sent to the tester to judge" if wrong else "") + (f", {len(setup)} in the test setup" if setup else "") + (f"; left: {'; '.join(left)}" if left else "")}
 
 
@@ -326,9 +348,8 @@ def main(argv: list) -> int:
     rec = {"what": argv[0], "at": datetime.now().isoformat(timespec="seconds"), "minutes": round((time.time() - t0) / 60, 1), **rec}
     (sdir / f"crew-{argv[0]}-{n}.json").write_text(json.dumps(rec, indent=1) + "\n")
     print(f"crew {argv[0]}: {rec['summary']} ({rec['minutes']} min)")
-    if rec.get("setup"):
-        print("\nThe test setup, yours to do before the next test (SKILL.md step 4: settings and stand-ins only, no app code, no test):"
-              + "".join(f"\n- {c['id']}: {c.get('cause')}\n  Do: {c.get('do')}" for c in rec["setup"]))
+    if rec.get("hold"):
+        print("\nYours to do before the next test (SKILL.md step 4: settings and stand-ins only, no app code, no test made easier).\n" + rec["hold"])
     return 0 if rec["ok"] else 1
 
 

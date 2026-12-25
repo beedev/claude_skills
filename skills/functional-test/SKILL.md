@@ -36,7 +36,9 @@ With 12 requirements or fewer one tester writes them all, with no lead.
      not given, an address, a stand-in that does not run), do it now, or the cycle is spent on nothing. Only the test stack's settings: the
      commands and the running note in `.elixa/builder.json`, the project's test settings file (not in git; make its values up, never print
      them) and stand-ins. Never app code, never a test, never a check made easier. A real key or account is a person's to give: say so and
-     go on. Then step 3 again, whatever the crew left out.
+     go on. **No test starts while a cause has no result:** the crew prints what still holds it. Settle each with
+     `python3 B/fix_list.py done ID "what you did"` or `leave ID "why not"` (a sentence a person understands). A test correction the tester
+     worked out and could not put in: put in exactly that change, nothing else, then `done`. Then step 3 again.
    - Exit 0 or 6: go on.
 5. `python3 SKILL_DIR/../reports/scripts/reports.py functional --pdf`.
 6. **The likely cause of each gap** goes in your notification, not in the report: the report holds only what was measured. Read the

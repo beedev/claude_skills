@@ -14,6 +14,8 @@ answered once failed 17 tests, and fixing them test by test would have been 17 w
      both, name two causes: the app part for the worker, the setup part for the session that runs the test.
 4. Write `.elixa/sprints/{SPRINT}/causes.json`: {"causes": [{"id": "C1", "kind": "app|test|setup", "row": "<KEY>", "tests": ["<id from
    failures.json>", ..], "cause": "one plain sentence a person understands", "where": ["file:line", ..], "do": "what the worker changes, and
-   what it must not break", "requirement": "the quoted words, for kind test"}]}. Every failing test is in exactly one cause.
+   what it must not break", "requirement": "the quoted words, for kind test",
+   "size": "small|large", "sure": "shown|likely"}]}. `sure` is "shown" only when you can name the line that does it. A failing key journey has no
+   story of its own: give it to the cause, and the story, where it stops. Every failing test is in exactly one cause.
 
 End with one line per cause.

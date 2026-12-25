@@ -268,6 +268,11 @@ def main(argv: list) -> int:
               f"(codeloom_board_update carry_over, with the evidence of round-{limit}.json); a blocker means the "
               f"sprint is not approved.")
         return 3
+    import fix_list
+    held = fix_list.refusal(sdir)
+    if held:
+        print(held)
+        return UNREVIEWED
     if stop_asked(code, f"sprint test, round {n}"):
         print(f"Round {n} not run: a person asked this run to stop in Elixa. Finish as stopped.")
         return 4

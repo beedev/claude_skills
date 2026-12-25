@@ -21,7 +21,10 @@ never against what was built.
    step 3) and change nothing else; the rounds report it as not run.
    Never weaken a test to make the build pass, never skip or delete one, and never decide from the build's behaviour.
 3. Run the tests you changed once to prove they run.
-4. Commit: `git add tests/acceptance .elixa/sprints` and `git commit -m "{SPRINT}: questioned tests reviewed (blind)"`,
+4. Write `.elixa/sprints/{SPRINT}/verdicts.json`: {"verdicts": [{"test": "<file name>::<title>, as in questioned-tests.md", "verdict":
+   "fixed|kept|blocked", "why": "one plain sentence, with the requirement's words"}]}, one for every questioned test. "blocked": the test is
+   wrong and something stopped you from changing it; `why` then holds the exact change. A verdict without its change is found and holds the next test.
+5. Commit: `git add tests/acceptance .elixa/sprints` and `git commit -m "{SPRINT}: questioned tests reviewed (blind)"`,
    inside this session: the script that started you records the commit in `.elixa/sprints/{SPRINT}/blind.json`. Do not
    write blind.json yourself.
 

@@ -31,7 +31,8 @@ Run from the code folder. What runs, in order, each with its exit code, seconds 
 tests are laid out otherwise. Nothing is rebuilt and no test is changed.
 Writes `.elixa/sprints/<SPRINT>/full-run-N.json` (N counts every full run of the project) and
 `evidence/full-run-N-<suite>.log`, then sends it (elixa_send.py, name full-run-N). Exit 0 every suite passed,
-1 a failure, 2 a usage error.
+1 a failure, 2 a usage error,
+7 a cause of the last failures has no result yet (fix_list.py): nothing is run.
 """
 from __future__ import annotations
 
@@ -49,6 +50,7 @@ sys.path.insert(0, str(HERE))
 from elixa_send import send_check  # noqa: E402
 import detach  # noqa: E402
 import sprint_test  # noqa: E402 - the retired tests, one rule for both scripts
+import fix_list  # noqa: E402 - no test starts while a cause of the last failures has no result
 import proof  # noqa: E402 - the proof the tests keep, and the images they ran against
 import increment  # noqa: E402 - an increment's rows left parked by an earlier build
 import service_check  # noqa: E402 - whether the real-AI tests can run
@@ -130,8 +132,17 @@ def retired_newest(code: Path) -> list:
     return sprint_test.retired(boards[-1].parent) if boards else []
 
 
+def hold(argv: list) -> str:
+    key = (argv[0] if argv else latest_sprint(Path.cwd())) or PROJECT_KEY
+    return fix_list.refusal(Path.cwd() / ".elixa" / "sprints" / key)
+
+
 def main(argv: list) -> int:
     if argv and argv[0] == "start":
+        held = "" if "--only" in argv else hold(argv[1:])
+        if held:
+            print(held)
+            return 7
         return detach.start(Path(__file__).resolve(), "full-test", argv[1:])
     if argv and argv[0] == "wait":
         return detach.wait(Path(__file__).resolve(), "full-test", argv[1:], "sprints/*/full-run-*.json")
@@ -146,6 +157,10 @@ def main(argv: list) -> int:
     if len(argv) > 1:
         print(__doc__)
         return 2
+    held = "" if only else hold(argv)
+    if held:
+        print(held)
+        return 7
     code = Path.cwd()
     try:
         profile = json.loads((code / ".elixa" / "builder.json").read_text())
