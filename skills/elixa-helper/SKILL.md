@@ -128,7 +128,7 @@ are six invariants. Everything outside them is allowed, done openly.
    may decide for me": what, until when). Never from a name you type. Elixa enforces this: without an active
    delegation, `codeloom_board_update` with a `decision` or `approve_sprint` is refused (`needs_a_person`); with one,
    it is recorded as "Elixa helper, delegated by <person>". On a refusal, tell the person what waits for their
-   decision and where (the Build tab); never look for another way to record it.
+   decision and where (the Sprints tab); never look for another way to record it.
 5. **Nothing changes under a running build, and nothing leaves the machine without the person.** While a build runs
    (the status's line says "running"), you read and explain; edits wait until it ends or the person pauses it. A
    push, a deploy for a customer, anything sent outside, and any write that cannot be undone (a Boomi push, for

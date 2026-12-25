@@ -91,7 +91,7 @@ make, so it is fixed in the skills repository for everyone.
 ## The run reports itself (Elixa 5c item 20, 2026-11-28)
 
 Every command that does work (plan, run, review, report, redo, prefill, respond) is shown on Elixa's Jobs page and
-Planner tab however it was started, also by hand on a laptop while Elixa runs on a server. First:
+Build page however it was started, also by hand on a laptop while Elixa runs on a server. First:
 `cd <project folder> && python3 SKILL_DIR/scripts/elixa_run.py start planner "<the command as given>"`; last:
 `cd <project folder> && python3 SKILL_DIR/scripts/elixa_run.py finish <done|failed|stopped> "<two or three sentences>"`
 (the same status as `codeloom_planner_finish`, when there is one). A run Elixa launched has ELIXA_RUN_ID set and the
@@ -99,7 +99,7 @@ script reports to that record. It sends heartbeats by itself. **Stop:** a person
 run as its own stop request, so the workflow stops before the next deliverable as it always has; finish as
 `stopped`. The script never fails the run: if Elixa is unreachable it prints one line and the run goes on.
 
-**Say each step** (Elixa 5c item 25): Elixa's Planner tab shows the run's "Now: ..." line. Inside the workflow, each
+**Say each step** (Elixa 5c item 25): Elixa's Build page shows the run's "Now: ..." line. Inside the workflow, each
 deliverable's own events (`codeloom_planner_event` started, review, fix) become that line by themselves ("making
 the data model (3 of 12)", "reviewing the data model, round 2"); send nothing more per deliverable. Outside it, at
 each step change, send `cd <project folder> && python3 SKILL_DIR/scripts/elixa_run.py check "<the step, short>"`:
@@ -446,7 +446,7 @@ Read `SKILL_DIR/reference/respond.md` and follow it (moved out of this file so o
 ## /planner status
 
 `codeloom_planner_list_runs` (`project_id` = `elixaProjectId` from `.elixa/planner.json`) for the project's runs, then
-`codeloom_planner_get_run` for the newest: status, approval, open questions, undecided issues, and what the Planner tab
+`codeloom_planner_get_run` for the newest: status, approval, open questions, undecided issues, and what the Build page
 will show as "needs you". Never guess a run id from local files: Elixa's list is the source.
 
 ## /planner review <target>

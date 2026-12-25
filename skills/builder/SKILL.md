@@ -20,16 +20,16 @@ decision needs a person). This file is the order of work. A new rule replaces a 
 **The board** is Elixa's: one row per requirement (`codeloom_board_get`, `codeloom_board_update`), with WHEN/THEN
 criteria, exact refs and the prototype screen; `codeloom_builder_story_pack` gives a row its full context. There is
 one version of each requirement. `sprint_test.py` and `process_check.py` send each round and process check to
-Elixa's Build tab themselves (`scripts/elixa_send.py`); never send them by hand. **Talking to people** goes through Elixa notifications (`codeloom_notify`, source
+Elixa's Sprints tab themselves (`scripts/elixa_send.py`); never send them by hand. **Talking to people** goes through Elixa notifications (`codeloom_notify`, source
 "builder", `resume_skill` "builder", the code folder absolute, and `source_ref` the sprint it is about, e.g. SL-10):
 kind **ask** for questions (all at once, with your recommendation), **action** for the approval, **report** at the
 end. An ask or action with no sprint (and no `done_when`) is refused: name the sprint the answer is for, even when
 the question comes between sprints, so it closes when that sprint is approved. In the terminal, one line and the link.
 **The run reports itself** (Elixa 5c item 20): `RUN = python3 SKILL_DIR/../planner/scripts/elixa_run.py`, from the code
-folder. It shows the run on Elixa's Jobs page and Build tab however it was started ("started by hand on <machine>"),
+folder. It shows the run on Elixa's Jobs page and Sprints tab however it was started ("started by hand on <machine>"),
 keeps it alive with heartbeats, and carries a person's Stop. It never fails the build: if Elixa is unreachable it
 prints one line and the build goes on. **Say each step** (Elixa 5c item 25): at every step change send
-`RUN check "<the step, short>"`; the note is the Build tab's "Now: ..." line. The scripts send their own
+`RUN check "<the step, short>"`; the note is the Sprints tab's "Now: ..." line. The scripts send their own
 (`run_session.py`: "writing the blind tests", "building RQ-038 (3 of 5)", "fixing RQ-038 (1 of 2)", then while the session runs a note at most once a minute on what it does, e.g. "RQ-038:
 editing src/App.tsx", "blind tests: running the S-2 tests (6 min)"; `sprint_test.py`: "sprint test, round 1"); you send the others named in the steps below. **Stop** in Elixa always
 means "finish this step, then stop": any `RUN check` (or a script) exiting 3 (sprint_test.py: 4) means start nothing
@@ -313,7 +313,7 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    test of the sprint into **one ask
    notification** to the person: per test the row, `path::name`, what it expects, what the requirement or contract
    says, and your recommendation. A person who changes a test (or adopts a commit that did) records it in Elixa's
-   Build tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
+   Sprints tab, signed in: commit, sprint, rows, why. `process_check.py end` accepts a commit that changed the tests
    only when blind.json or such a record names it; a commit message such as "(person)" or "(blind)" proves nothing
    and is not read.
 4. **One full test**, once every story is merged or parked (sprint_test.py refuses with exit 6 and runs no round
@@ -369,7 +369,7 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
      without it), and three `choices`: {label "Approve the build", reply "Approve the build", recommended when the
      last full-test round and the process check passed}, {label "Send back for fixes", reply "Send back: "},
      {label "Reject", reply "Reject: "}. The body gives the board counts, the full-test result, the process check,
-     the end review, carried rows and the screen images. Elixa's Build tab shows these choices as its buttons; the
+     the end review, carried rows and the screen images. Elixa's Sprints tab shows these choices as its buttons; the
      person's reply starts `/builder respond` (below).
    - `po-decides` or `auto-approve`: only when the process check passed, the last round has no failure and no
      blocker, and nothing was skipped or assumed; record decisions with by_name "PO agent (scripted results)". In
@@ -420,7 +420,7 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
      Elixa, start the run from Elixa, or set a delegation on How Elixa runs; never retry under another name.
    - Then start the approved version on this computer: `python3 SKILL_DIR/scripts/deploy_local.py SPRINT` from the
      code folder. It runs builder.json `deploy` (its own compose project and ports, beside the test stack, with data
-     no test round resets), waits for it to answer and sends `deploy-N` to Elixa (the Build tab shows "Approved
+     no test round resets), waits for it to answer and sends `deploy-N` to Elixa (the Sprints tab shows "Approved
      version running" and its address). A failure is reported to the person with its last lines; it does not undo
      the approval.
    - Do not tell the person a scope check is due: the code is compared with the plan once, in the end review
@@ -442,12 +442,12 @@ every built row: does any code actually do this? First done by hand on the CRM A
 `SPRINT` = the latest sprint with rows done (`codeloom_board_get`, no sprint).
 
 0. `RUN start builder "/builder check scope …"` as given.
-1. **The code project.** Started from the Build tab, Elixa has just read the code folder into the linked code
+1. **The code project.** Started from the Sprints tab, Elixa has just read the code folder into the linked code
    project (made and linked when there was none) and started its deep analysis; the command names it
    (`code <id>`): write it to builder.json `codeProjectId`. Started by hand, use builder.json `codeProjectId`.
    `codeloom_get_project_intel` on it gives `last_synced_at` (when the code was last read). When there is no code
    project, or the code folder's last commit (`git log -1 --format=%cI`) is newer than `last_synced_at`, the check
-   would read old code: send one **ask** notification ("press Check the code against the plan on the Build tab"),
+   would read old code: send one **ask** notification ("press Check the code against the plan on the Sprints tab"),
    `RUN finish failed "<why>"` and stop.
 2. **Wait for the analysis.** Every 60 s, `codeloom_get_project_intel`: wait while `analysis_job.status` is pending
    or running, at most 90 minutes (then say so and go on with what is there, marking it in the report). A job that
@@ -476,7 +476,7 @@ every built row: does any code actually do this? First done by hand on the CRM A
 6. **Send the record**, then the report. Write `.elixa/sprints/SPRINT/scope-check-N.json`: {kind "scope", sprint,
    at, ok (no partly, missing or harmful unplanned), summary (one sentence), report (its path), counts
    {implemented, partly, missing, not_checked, unplanned}, carried: []}, then
-   `python3 SKILL_DIR/scripts/elixa_send.py SPRINT scope-check-N`. It shows in the Build tab's Checks list. Then one
+   `python3 SKILL_DIR/scripts/elixa_send.py SPRINT scope-check-N`. It shows in the Sprints tab's Checks list. Then one
    **report** notification with the verdict, the counts and the gaps, and `RUN finish done "<the verdict>"`.
 
 ## /builder check quality
@@ -522,7 +522,7 @@ running). Never run it as one command, in the foreground or the background: a fu
 cannot hold one command that long (the CRM App, 2026-12-03: killed twice at the tool's limit, no record). It resets the test data (builder.json `refreshData`), checks the stack is up, runs every
 sprint's acceptance tests and the regression, writes `.elixa/sprints/<latest sprint>/full-run-N.json` (a project
 built without sprints: `.elixa/sprints/CHECK/`, shown in Elixa as the project's own checks) and sends it
-to Elixa (the Build tab's Checks list). The stack must be up: when the start check fails, start it the project's
+to Elixa (the Sprints tab's Checks list). The stack must be up: when the start check fails, start it the project's
 way (the running memory) once and run again; never change a test or the code to make it pass. Then one **report**
 notification (passed and failed per suite, the failing tests by name from the logs) and `RUN finish done
 "<summary>"`, or `RUN finish failed "<summary>"` when it did not pass. A failure found here is a question for the
@@ -600,7 +600,7 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    {ui, requirement, nfr, test, data, environment, accepted}, items: [{n, type, what, where, evidence, fault, fix}]},
    report_md (the
    report's full text)}, then `python3 SKILL_DIR/scripts/elixa_send.py SPRINT final-N`. The send refuses a record without the `defects` list, with counts matching its items, or a
-   report without its Open defects section ("final-N not sent: …"): add what it names and send again. The Build tab shows it whole,
+   report without its Open defects section ("final-N not sent: …"): add what it names and send again. The Sprints tab shows it whole,
    with "Make the next increment from these findings".
 8. One **report** notification: the verdict line per section and the report's path, and `RUN finish done
    "<verdict>"`. A finding never makes the end review fail.

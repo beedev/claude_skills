@@ -434,7 +434,7 @@ def test_change_problems(code: Path) -> list:
         if not any(len(r) >= 7 and h.lower().startswith(r) for r in recorded):
             out.append(f"commit {h[:7]} {subject} changed the acceptance tests, and neither the blind tester's record "
                        "(.elixa/sprints/*/blind.json) nor a person's record in Elixa names it (only the blind tester "
-                       "or a person may; a person who made or adopted it records it, signed in, in the Build tab)")
+                       "or a person may; a person who made or adopted it records it, signed in, on the Sprints tab)")
     return out
 
 

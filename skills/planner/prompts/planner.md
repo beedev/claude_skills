@@ -134,5 +134,5 @@ Last run: {{STATE}} and the newest folder in {{RUNS}}/ before {{RUN_ID}} (its pl
    4. what is reused;
    5. what is blocked or skipped, and why;
    6. questions;
-   7. how to approve: a person presses Approve on this run in Elixa (project → Planner tab), then runs `/planner run` in this folder.
+   7. how to approve: a person presses Approve on this run in Elixa (project → Build page), then runs `/planner run` in this folder.
 Return the plan (the deliverables array with id, decision, after, prompt, review), the summary and the questions.
