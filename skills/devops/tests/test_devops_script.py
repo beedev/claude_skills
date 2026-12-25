@@ -242,3 +242,30 @@ def test_amazon_says_which_version_serves_only_when_it_alone_runs(tmp_path, monk
     assert result("status-production")["serving"] == "new"
     m.main(["verify", "production"])
     assert (result("verify-production")["serving"], result("verify-production")["version"]) == ("new", "new")
+
+
+def test_each_part_gets_its_own_writer(w):
+    """The backend on Kubernetes and the web app on the cloud's web hosting: two writers, two folders, one command."""
+    for e in w.d["environments"]:
+        e["answers"][0] = line("K1", "cloud: AWS")
+        e["answers"].append(line("K19", "the cloud's web hosting"))
+    code, out = w.go("facts")
+    assert code == 0 and "writer: kubernetes, settings in release/" in out and "writer: amplify, settings in release/web/" in out, out
+    s = json.loads((w.app / "release/web/settings.json").read_text())
+    assert s["environments"]["test"]["allowed_cidrs"] == "OPEN" and s["web"]["headers"]["X-Frame-Options"] == "DENY"
+    s["state_bucket"] = "made-up"
+    (w.app / "release/web/settings.json").write_text(json.dumps(s))
+    assert "web app: state_bucket: no source" in w.go("settings")[1]
+    s["state_bucket"] = "OPEN"
+    (w.app / "release/web/settings.json").write_text(json.dumps(s))
+    code, out = w.go("build")
+    assert code == 0 and (w.app / "release/web/infra/main.tf").is_file() and (w.app / "release/release.py").is_file(), out
+    assert "release/web/results/" in (w.app / ".gitignore").read_text()
+    # another cloud: no writer yet, and that is said before anything is written; and one environment that differs
+    for e in w.d["environments"]:
+        e["answers"][0] = line("K1", "cloud: Azure")
+    assert "web hosting of cloud: Azure" in w.go("facts")[1]
+    w.d["environments"][0]["answers"][-1] = line("K19", "with the backend")
+    for e in w.d["environments"]:
+        e["answers"][0] = line("K1", "cloud: AWS")
+    assert "another way in test than in production" in w.go("facts")[1]

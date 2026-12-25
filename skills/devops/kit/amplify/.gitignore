@@ -1,0 +1,4 @@
+infra/.terraform*/
+results/
+__pycache__/
+tmp*/

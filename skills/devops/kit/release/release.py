@@ -42,7 +42,7 @@ REPO = HERE.parent
 INFRA = HERE / "infra"
 sys.path.insert(0, str(HERE))
 import migrations  # noqa: E402
-from common import Failed, Refused, Run, accepted, commit, open_facts, scan_findings, sh, stand_ins, trivy  # noqa: E402
+from common import Failed, Refused, Run, accepted, commit, open_facts, scan_findings, secret_name, secret_values, sh, stand_ins, trivy  # noqa: E402
 
 ENVIRONMENTS = ("test", "production")
 KEEP = ("aws_db_instance", "aws_s3_bucket", "aws_secretsmanager_secret", "aws_vpc")     # production never loses these
@@ -74,8 +74,11 @@ def load_settings() -> Dict[str, Any]:
 
     need(s, {"name": str, "region": str, "repository_subject": str, "backend": dict, "migrations": str,
              "stand_in": dict, "environments": dict}, "")
-    bad += open_facts(s)
+    bad += open_facts(s) + secret_values(s)
     b, envs = s.get("backend") or {}, s.get("environments") or {}
+    for at, x in {"backend": b, **{f"environments.{e}": envs.get(e) for e in ENVIRONMENTS}}.items():
+        bad += [f"{at}.environment.{k} looks like a secret. Put its name in backend.secrets; the value lives in AWS's secret store"
+                for k in ((x or {}).get("environment") or {}) if secret_name(k)]
     need(b, {"dockerfile": str, "context": str, "port": int, "health": str, "architecture": str, "migrate": list,
              "environment": dict, "database_password_variable": str, "key_flow": dict, "tests": str}, "backend.")
     need(b.get("key_flow") or {}, {"dockerfile": str, "context": str}, "backend.key_flow.")

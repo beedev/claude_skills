@@ -144,8 +144,38 @@ def run(d: Path):
 
         rel("prepare", "production", "--push"), approve("prepare-production")
         assert rel("verify", "production")["serving"] == first
+        live = first
         ready = kc("-n", "sample", "get", "deploy", "sample-api", "-o", "jsonpath={.status.availableReplicas}")
         assert app("production")["profile"] == "production" and ready == "2", ready
+
+        # the same version with other settings: more copies, then an autoscaler. The running copies never become fewer
+        size = w.s["environments"]["test"]["parts"]["api"]
+        copies = lambda: int(kc("-n", "sample-test", "get", "deploy", "sample-api", "-o", "jsonpath={.status.availableReplicas}") or 0)      # noqa: E731
+        size.update(copies=3, memory="160Mi"), w.save()
+        rel("prepare", "test", "--version", first, "--push"), approve("prepare-test")
+        assert rel("verify", "test")["serving"] == first and copies() == 3
+        size.update(max_copies=5), w.save()
+        rel("prepare", "test", "--version", first, "--push"), approve("prepare-test")
+        few, end = 3, time.time() + 40
+        while time.time() < end:
+            few = min(few, copies())
+            time.sleep(0.5)
+        assert few == 3 and kc("-n", "sample-test", "get", "hpa", "-o", "name"), few
+        say("an autoscaler was switched on, and never fewer than", few, "copies served")
+        size.pop("max_copies"), size.update(copies=1), w.save()
+
+        # the database is away while a version comes in: Argo CD tries again by itself
+        w.commit()
+        rel("build"), rel("prepare", "test", "--push")
+        sh("docker", "stop", "-t", "1", DB)
+        approve("prepare-test")
+        end = time.time() + 60
+        while time.time() < end and '"Failed"' not in kc("-n", "sample-test", "get", "job", "sample-migrate", "-o", "json", ok=False):
+            time.sleep(1)
+        sh("docker", "start", DB)
+        second = rel("verify", "test", wait="150")["serving"]
+        assert second != first
+        first = second
 
         release(lambda: broken("start"), want=1, wait="30")                      # it cannot start: the old one keeps serving
         assert app()["notes"] == ["kept"]
@@ -166,7 +196,7 @@ def run(d: Path):
             left = kc("-n", "sample-test", "get", "deploy,job,svc,ingress,pods", "-o", "name")
             time.sleep(2)
         assert not left, left
-        assert rel("status", "test")["serving"] is None and rel("status", "production")["serving"] == first
+        assert rel("status", "test")["serving"] is None and rel("status", "production")["serving"] == live
         say("PASSED: released, broken, back, repaired and removed; production was never touched by any of it")
     finally:
         daemon.terminate()

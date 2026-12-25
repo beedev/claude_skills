@@ -26,7 +26,19 @@ spec:
     retry:
       limit: 5
       refresh: true
-    [[ if argo.create_namespace ]]
+    [[ if sync_options ]]
     syncOptions:
-      - CreateNamespace=true
+      [[ each o in sync_options ]]
+      - [[ o ]]
+      [[ end ]]
     [[ end ]]
+  [[ if scaled ]]
+  ignoreDifferences:
+    [[ each p in scaled ]]
+    - group: apps
+      kind: Deployment
+      name: [[ name ]]-[[ p.id ]]
+      jsonPointers:
+        - /spec/replicas
+    [[ end ]]
+  [[ end ]]

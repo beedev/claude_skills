@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent
+REPO = HERE.parents[1] if HERE.name == "web" else HERE.parent         # release/, or release/web/ for a web app hosted on its own
 TRIVY = "aquasec/trivy:0.76.2"
 
 
@@ -40,6 +40,7 @@ class Run:
 
     def __init__(self, command: str, environment: Optional[str]):
         self.command, self.env = command, environment
+        self.part: Optional[str] = None                        # "web": the web app, released apart from the backend
         self.steps: List[Dict[str, Any]] = []
         self.version: Optional[str] = None
         self.serving: Optional[str] = None                     # the version seen running, never the one only asked for
@@ -58,7 +59,7 @@ class Run:
         return detail
 
     def result(self, ok: bool, summary: str) -> Dict[str, Any]:
-        r = {"command": self.command, "environment": self.env, "version": self.version, "serving": self.serving, "proposed": self.proposed, "ok": ok, "summary": summary,
+        r = {"command": self.command, **({"part": self.part} if self.part else {}), "environment": self.env, "version": self.version, "serving": self.serving, "proposed": self.proposed, "ok": ok, "summary": summary,
              "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "steps": self.steps,
              "by": os.environ.get("RELEASE_BY", ""), "run": os.environ.get("RELEASE_RUN_URL", "")}
         d = HERE / "results"
@@ -75,6 +76,24 @@ def open_facts(v: Any, at: str = "") -> List[str]:
         if isinstance(x, str) and x.strip().upper() == "OPEN":
             out.append(f"{here}: nobody has said it")
         out += open_facts(x, here)
+    return out
+
+
+def secret_name(k: str) -> bool:
+    """Whether a setting of this name holds a secret itself, not the name or place of one."""
+    return bool(re.search(r"(?i)(password|passwd|passphrase|(^|_)pass(_|$)|pwd|secret|token|credential|(api|private|signing|access|encryption)_?key)", k)
+                and not re.search(r"(?i)(name|path|url|file|ttl|seconds|_id)$", k))
+
+
+def secret_values(v: Any, at: str = "") -> List[str]:
+    """Where a password or a private key is written into the settings themselves. The value is never repeated."""
+    if isinstance(v, str):
+        # $(NAME) and ${NAME} are filled in where the app runs
+        return [f"{at} holds a password or a private key. It belongs in the secret store, and here only its name"] \
+            if re.search(r"://[^/\s:@]*:(?!\$[({])[^/\s@]+@|-----BEGIN [A-Z ]*PRIVATE KEY", v) else []
+    out: List[str] = []
+    for k, x in v.items() if isinstance(v, dict) else enumerate(v) if isinstance(v, list) else ():
+        out += secret_values(x, f"{at}.{k}" if at else str(k))
     return out
 
 

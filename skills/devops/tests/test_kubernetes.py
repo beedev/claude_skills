@@ -73,7 +73,7 @@ def test_from_a_build_to_the_pull_request_and_back(tmp_path, registry):
     image = d["Deployment"]["spec"]["template"]["spec"]["containers"][0]["image"]
     assert image.startswith(f"{registry}/sample-api@sha256:") and "PodDisruptionBudget" not in d
     job = docs(w.asked("apps/sample/test/migrate.yaml"))["Job"]
-    assert job["metadata"]["name"] == f"sample-migrate-{v1}" and job["spec"]["template"]["spec"]["containers"][0]["image"] == image
+    assert job["metadata"]["name"] == "sample-migrate" and job["metadata"]["labels"]["app.kubernetes.io/version"] == v1 and job["spec"]["template"]["spec"]["containers"][0]["image"] == image
     secret = docs(w.asked("apps/sample/test/secrets.yaml"))["ExternalSecret"]
     waves = [int(x["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"]) for x in (secret, job)]
     assert waves == [-2, -1]                                            # the secret, the database change, then everything else
@@ -101,7 +101,7 @@ def test_from_a_build_to_the_pull_request_and_back(tmp_path, registry):
     c = w.merge(w.result("rollback-test"))
     assert image in w.asked("apps/sample/test/api.yaml") and not (c / "apps/sample/test/migrate.yaml").exists()
     rec = json.loads(w.asked("apps/sample/test/release.json"))
-    assert rec["version"] == v1 and rec["one_way"] == ["V2__drop.sql"]
+    assert rec["version"] == v1 and rec["one_way"] == [] and rec["database"] == ["V2__drop.sql"] and rec["left"] == [v2]
     assert "not known: no access to read the cluster" in w.run("status", "test")[1]
 
     # somebody's own file is never written over; removing takes away exactly ours
@@ -173,7 +173,7 @@ def test_every_fact_taken_away_is_asked_for_by_name(w, monkeypatch):
     assert asked > 60
     path.write_text(json.dumps(k8s.EXAMPLE))
     text = "\n".join(release.files(release.load_settings(), "production", "v1", images).values())
-    assert "OPEN" not in text and "sample.example.com" in text and "HorizontalPodAutoscaler" in text and "replicas:" not in text.replace("minReplicas", "").replace("maxReplicas", "")
+    assert "OPEN" not in text and "sample.example.com" in text and "HorizontalPodAutoscaler" in text and "RespectIgnoreDifferences=true" in text
 
 
 def test_what_it_refuses(w):

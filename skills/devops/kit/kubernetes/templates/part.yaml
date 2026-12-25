@@ -6,10 +6,11 @@ metadata:
   labels:
     app.kubernetes.io/name: [[ name ]]-[[ part.id ]]
     app.kubernetes.io/version: [[ version ]]
+  annotations:
+    elixa.release/mark: [[ part.mark ]]
 spec:
-  [[ if not part.max_copies ]]
+  # with an autoscaler this counts only at the start: application.yaml leaves the number to it
   replicas: [[ part.copies ]]
-  [[ end ]]
   revisionHistoryLimit: 5
   progressDeadlineSeconds: 600
   strategy:

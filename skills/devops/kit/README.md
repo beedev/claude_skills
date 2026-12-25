@@ -1,13 +1,13 @@
 # The release kits
 
 `release/` is for a customer with only an AWS account; it is described here. `kubernetes/` is for a customer who already has Kubernetes with Argo
-CD: see its README. Both answer to the same commands. `install.py` puts one of them into an app's repository.
+CD: see its README. `amplify/` releases only the web app, when it is hosted apart from the backend, and goes to `release/web/` beside either of them.
+All answer to the same commands. `install.py` puts one of them into an app's repository.
 
 # Put a backend on AWS, and prove that it serves
 
 What it makes, for each of two environments (`test`, `production`): a private network, a PostgreSQL database, the app
-in containers behind an HTTPS load balancer, a private bucket for files, secrets, logs and a cost alarm. The frontend
-(Amplify) is not in the kit yet.
+in containers behind an HTTPS load balancer, a private bucket for files, secrets, logs and a cost alarm.
 
 It never trusts ECS's own "successful". `verify` asks the load balancer which copies are healthy and compares them with
 the copies of the new version. If they differ, or a key flow fails in test, the version that served before is put back.

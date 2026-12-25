@@ -1,6 +1,6 @@
 ---
 name: devops
-description: Writes and checks the release files of an app Elixa built (or any app with an Elixa code folder), for the place where this customer's apps run - Kubernetes kept by Argo CD, or Amazon's container service - from the answers on Elixa's Architecture page and from the code. It never releases, never pushes and never makes up a fact; what nobody said stays OPEN. Use for "/devops design" (choose the writer, write release/settings.json with a source for every value), "/devops build" (the release files and the pipeline file), "/devops check" (tests, database changes, known weaknesses, what a release would change) or "/devops status" (which version runs where), in the code folder. Started from Elixa's "Start a job" menu, by the Elixa helper, or by hand.
+description: Writes and checks the release files of an app Elixa built (or any app with an Elixa code folder), for the place where this customer's apps run - Kubernetes kept by Argo CD, or Amazon's container service, and the web app apart from it on Amazon's web hosting when the customer wants that - from the answers on Elixa's Architecture page and from the code. It never releases, never pushes and never makes up a fact; what nobody said stays OPEN. Use for "/devops design" (choose the writer, write release/settings.json with a source for every value), "/devops build" (the release files and the pipeline file), "/devops check" (tests, database changes, known weaknesses, what a release would change) or "/devops status" (which version runs where), in the code folder. Started from Elixa's "Start a job" menu, by the Elixa helper, or by hand.
 ---
 
 # /devops: from a built app to files a customer can release with
@@ -15,7 +15,9 @@ must not go on: say that reason to the person, and stop. Do not work around it.
 
 ## design
 
-1. Run `facts`. It chooses the writer, prints what people said, and makes `release/settings.json` with every fact `"OPEN"`.
+1. Run `facts`. It chooses the writer, prints what people said, and makes `release/settings.json` with every fact `"OPEN"`. A web app hosted apart
+   from the backend (K19) has a writer and settings of its own, in `release/web/`: do steps 2 to 5 for both. In it, `domain` may be left out of an
+   environment that uses Amazon's own address, and `allowed_cidrs` out of production when everyone may open it.
 2. Fill `release/settings.json`. Two sources only:
    - **an answer** from the list it printed: where it runs, addresses, sizes, the secret store, the registry;
    - **the code**: the port, the health page, the image file, the database change command, the user the image runs as, the names of the settings and

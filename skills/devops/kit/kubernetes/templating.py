@@ -96,7 +96,7 @@ def _write(nodes: List[Any], facts: Dict[str, Any], out: List[str]) -> None:
                 raise Open(n[1])
             before = "".join(out)[-200:].rsplit("\n", 1)[-1]
             after = nodes[i + 1] if i + 1 < len(nodes) else ""
-            alone = re.search(r"(:|^\s*-|- \w[\w.-]*:)\s*$", before) and isinstance(after, str) and re.match(r"[ \t]*(\n|$)", after)
+            alone = re.search(r"(:|^\s*-)\s+$", before) and isinstance(after, str) and re.match(r"[ \t]*(\n|$)", after)
             if alone:
                 out.append(json.dumps(v, ensure_ascii=False))            # JSON is YAML: no value can break out of its place
             elif isinstance(v, (dict, list)) or not PLAIN.fullmatch(str(v)):

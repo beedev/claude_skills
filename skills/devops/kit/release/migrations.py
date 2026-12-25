@@ -192,8 +192,8 @@ def liquibase_findings(text: str) -> List[str]:
     return found
 
 
-def read(path: Path) -> Dict[str, object]:
-    """Return {file, findings, allowed}: allowed is the person's reason, or None."""
+def read(path: Path, folder: Path) -> Dict[str, object]:
+    """Return {file: its place in the folder, findings, allowed}: allowed is the person's reason, or None."""
     text = path.read_text(encoding="utf-8", errors="replace")
     kind = path.suffix.lower()
     try:
@@ -208,7 +208,7 @@ def read(path: Path) -> Dict[str, object]:
     except (SyntaxError, ValueError) as e:
         found = [f"could not be read: {e}"]
     allow = ALLOW.search(text)
-    return {"file": path.name, "findings": found, "allowed": allow[1].strip() if allow and found else None}
+    return {"file": path.relative_to(folder).as_posix(), "findings": found, "allowed": allow[1].strip() if allow and found else None}
 
 
 def files(folder: Path) -> List[Path]:
@@ -222,7 +222,7 @@ def check(folder: Path, base: Optional[str] = None) -> List[Dict[str, object]]:
     if not folder.is_dir():
         raise ValueError(f"no migrations folder at {folder}")
     if not base:
-        return [r for r in map(read, files(folder)) if r["findings"]]
+        return [r for r in (read(p, folder) for p in files(folder)) if r["findings"]]
     git = lambda *a: subprocess.run(["git", "-C", str(folder), *a], capture_output=True, text=True)      # noqa: E731
     diff = git("diff", "--name-status", "--no-renames", "--relative", f"{base}...HEAD", "--", ".")
     if diff.returncode:
@@ -234,11 +234,11 @@ def check(folder: Path, base: Optional[str] = None) -> List[Dict[str, object]]:
         if p.name.lower() in NOT_MIGRATIONS:
             continue
         if state == "A":
-            r = read(p)
+            r = read(p, folder)
         else:
             text = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
             allow = ALLOW.search(text)
-            r = {"file": p.name, "allowed": allow[1].strip() if allow else None, "findings":
+            r = {"file": name, "allowed": allow[1].strip() if allow else None, "findings":
                  ["was deleted after it was released" if state == "D" else "was changed after it was released: add a new file instead"]}
         if r["findings"]:
             out.append(r)

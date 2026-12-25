@@ -1,0 +1,26 @@
+{
+  "name": "sample",
+  "region": "eu-west-1",
+  "state_bucket": "customer-release-records",
+  "stand_in": { "variable": "VITE_AUTH_MODE", "value": "standin" },
+  "web": {
+    "folder": "web",
+    "install": "npm ci",
+    "tests": "npm test",
+    "build": "npm run build",
+    "output": "dist",
+    "fallback": "/index.html",
+    "headers": { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" },
+    "environment": { "VITE_PRODUCT": "sample" }
+  },
+  "environments": {
+    "test": {
+      "allowed_cidrs": ["203.0.113.7/32"],
+      "environment": { "VITE_API_URL": "https://sample-test.example.com/api", "VITE_AUTH_MODE": "standin" }
+    },
+    "production": {
+      "domain": { "name": "example.com", "prefix": "sample" },
+      "environment": { "VITE_API_URL": "https://sample.example.com/api", "VITE_AUTH_MODE": "oidc" }
+    }
+  }
+}

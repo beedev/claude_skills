@@ -1,10 +1,15 @@
-# The database change of this version. Argo CD waits for it: when it fails, the new version does not start.
+# The database change of this version. Argo CD waits for it: when it fails, the new version does not start. It is made anew for every try
+# (a hook), so a database that was away for a moment, or another setting for the same version, does not stop the release.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: [[ name ]]-migrate-[[ version ]]
+  name: [[ name ]]-migrate
   namespace: [[ namespace ]]
+  labels:
+    app.kubernetes.io/version: [[ version ]]
   annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "-1"
 spec:
   backoffLimit: 1
