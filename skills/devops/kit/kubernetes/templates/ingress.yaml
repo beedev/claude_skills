@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: [[ name ]]
+  namespace: [[ namespace ]]
+  annotations:
+    [[ if ingress.annotations ]]
+    [[ each a in ingress.annotations ]]
+    [[ a.name ]]: [[ a.value ]]
+    [[ end ]]
+    [[ end ]]
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  ingressClassName: [[ ingress.class ]]
+  [[ if ingress.tls_secret ]]
+  tls:
+    - secretName: [[ ingress.tls_secret ]]
+      hosts:
+        - [[ host ]]
+  [[ end ]]
+  rules:
+    - host: [[ host ]]
+      http:
+        paths:
+          [[ each p in paths ]]
+          - path: [[ p.path ]]
+            pathType: Prefix
+            backend:
+              service:
+                name: [[ name ]]-[[ p.part ]]
+                port:
+                  name: http
+          [[ end ]]

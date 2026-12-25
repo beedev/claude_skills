@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: [[ name ]]-[[ environment ]]
+  namespace: [[ argo.namespace ]]
+  [[ if removable ]]
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  [[ end ]]
+spec:
+  project: [[ argo.project ]]
+  source:
+    repoURL: [[ repository ]]
+    targetRevision: [[ branch ]]
+    path: [[ folder ]]
+    directory:
+      exclude: release.json
+  destination:
+    server: [[ argo.server ]]
+    namespace: [[ namespace ]]
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    [[ if argo.create_namespace ]]
+    syncOptions:
+      - CreateNamespace=true
+    [[ end ]]

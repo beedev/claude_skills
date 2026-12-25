@@ -4,6 +4,7 @@ Needs Docker (Trivy) and Terraform. About a minute.
 """
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,10 @@ def repo(tmp_path):
 
     def check(base):
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("AWS_")}, "AWS_SECRET_ACCESS_KEY": "must-not-reach-the-tests"}
+        # Terraform's AWS plugin is several hundred MB: fetched once for this computer, not once for every check
+        cache = pathlib.Path.home() / ".cache/elixa-tests/terraform"
+        cache.mkdir(parents=True, exist_ok=True)
+        env["TF_PLUGIN_CACHE_DIR"] = str(cache)
         r = subprocess.run([sys.executable, "release/release.py", "check", "--base", base], cwd=d, env=env, capture_output=True, text=True)
         print(r.stdout + r.stderr)
         return r.returncode, r.stdout + r.stderr

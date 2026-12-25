@@ -1,4 +1,9 @@
-# The release kit: put a backend on AWS, and prove that it serves
+# The release kits
+
+`release/` is for a customer with only an AWS account; it is described here. `kubernetes/` is for a customer who already has Kubernetes with Argo
+CD: see its README. Both answer to the same commands. `install.py` puts one of them into an app's repository.
+
+# Put a backend on AWS, and prove that it serves
 
 What it makes, for each of two environments (`test`, `production`): a private network, a PostgreSQL database, the app
 in containers behind an HTTPS load balancer, a private bucket for files, secrets, logs and a cost alarm. The frontend
@@ -9,7 +14,7 @@ the copies of the new version. If they differ, or a key flow fails in test, the 
 
 ## Set up once (a person with admin rights)
 
-1. Copy `release/` into the root of the app's repository, and `ci/github-release.yml` to `.github/workflows/release.yml`.
+1. `python3 install.py aws <the app's folder>`, and copy `ci/github-release.yml` to `.github/workflows/release.yml`.
 2. Write `release/settings.json`. `tests/sample/settings.json` is a complete example.
    - `repository_subject` is how GitHub names the repository when it signs in to AWS. Repositories made after
      15 July 2026 use `OWNER@OWNER-ID/REPO@REPO-ID`; older ones use `OWNER/REPO`.

@@ -1,0 +1,11 @@
+{
+  "about": "The kit's own file shapes: plain Kubernetes files and one Argo CD application. A customer with a pattern of their own gets another folder like this one (settings.json platform.templates).",
+  "approved_by": "the kit",
+  "files": [
+    { "template": "secrets.yaml", "to": "{folder}/secrets.yaml", "if": "external_secrets" },
+    { "template": "migrate.yaml", "to": "{folder}/migrate.yaml", "if": "migrate" },
+    { "template": "part.yaml", "to": "{folder}/{part}.yaml", "each": "parts" },
+    { "template": "ingress.yaml", "to": "{folder}/ingress.yaml" },
+    { "template": "application.yaml", "to": "{application}" }
+  ]
+}

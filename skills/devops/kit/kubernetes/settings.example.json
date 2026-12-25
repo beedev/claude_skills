@@ -1,0 +1,50 @@
+{
+  "name": "sample",
+  "registry": "registry.example.com/apps",
+  "architecture": "X86_64",
+  "migrations": "app/migrations",
+  "stand_in": { "variable": "AUTH_MODE", "value": "standin" },
+  "parts": [
+    {
+      "id": "api",
+      "context": "app",
+      "dockerfile": "app/Dockerfile",
+      "tests": "python3 -m py_compile app/app.py",
+      "port": 8080,
+      "health": "/health",
+      "start_seconds": 30,
+      "paths": ["/"],
+      "run_as": 10001,
+      "migrate": ["python", "/app/migrate.py"],
+      "secrets": ["DB_PASSWORD"],
+      "environment": { "DB_PORT": "5432", "DB_NAME": "sample", "DB_USER": "sample" }
+    }
+  ],
+  "platform": {
+    "repository": "https://git.example.com/platform/apps.git",
+    "branch": "main",
+    "folder": "apps/{name}/{environment}",
+    "application": "argocd/{name}-{environment}.yaml",
+    "argo": { "namespace": "argocd", "project": "default", "server": "https://kubernetes.default.svc", "create_namespace": true }
+  },
+  "environments": {
+    "test": {
+      "host": "sample-test.example.com",
+      "namespace": "sample-test",
+      "kube_context": "test-readonly",
+      "ingress": { "class": "nginx", "tls_secret": "sample-test-tls" },
+      "secrets": { "how": "external-secrets", "name": "sample", "store": "platform", "store_kind": "ClusterSecretStore", "key": "sample/test" },
+      "environment": { "PROFILE": "test", "AUTH_MODE": "standin", "DB_HOST": "db.test.example.com" },
+      "parts": { "api": { "copies": 1, "cpu": "100m", "memory": "256Mi" } }
+    },
+    "production": {
+      "host": "sample.example.com",
+      "namespace": "sample",
+      "kube_context": "production-readonly",
+      "ingress": { "class": "nginx", "tls_secret": "sample-tls" },
+      "secrets": { "how": "external-secrets", "name": "sample", "store": "platform", "store_kind": "ClusterSecretStore", "key": "sample/production" },
+      "environment": { "PROFILE": "production", "AUTH_MODE": "keycloak", "DB_HOST": "db.example.com" },
+      "parts": { "api": { "copies": 2, "max_copies": 6, "cpu": "250m", "memory": "512Mi" } }
+    }
+  }
+}

@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: [[ name ]]-[[ part.id ]]
+  namespace: [[ namespace ]]
+  labels:
+    app.kubernetes.io/name: [[ name ]]-[[ part.id ]]
+    app.kubernetes.io/version: [[ version ]]
+spec:
+  [[ if not part.max_copies ]]
+  replicas: [[ part.copies ]]
+  [[ end ]]
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: [[ name ]]-[[ part.id ]]
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: [[ name ]]-[[ part.id ]]
+        app.kubernetes.io/version: [[ version ]]
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: [[ part.run_as ]]
+        fsGroup: [[ part.run_as ]]
+        seccompProfile:
+          type: RuntimeDefault
+      [[ if pull_secret ]]
+      imagePullSecrets:
+        - name: [[ pull_secret ]]
+      [[ end ]]
+      containers:
+        - name: [[ part.id ]]
+          image: [[ part.image ]]
+          ports:
+            - name: http
+              containerPort: [[ part.port ]]
+          env:
+            [[ each e in part.environment ]]
+            - name: [[ e.name ]]
+              value: [[ e.value ]]
+            [[ end ]]
+            [[ each s in part.secrets ]]
+            - name: [[ s ]]
+              valueFrom:
+                secretKeyRef:
+                  name: [[ secret_name ]]
+                  key: [[ s ]]
+            [[ end ]]
+          startupProbe:
+            httpGet:
+              path: [[ part.health ]]
+              port: http
+            periodSeconds: 2
+            failureThreshold: [[ part.start_tries ]]
+          readinessProbe:
+            httpGet:
+              path: [[ part.health ]]
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: [[ part.cpu ]]
+              memory: [[ part.memory ]]
+            limits:
+              memory: [[ part.memory ]]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            [[ each d in part.writable ]]
+            - name: tmp
+              mountPath: [[ d.path ]]
+              subPath: [[ d.name ]]
+            [[ end ]]
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: [[ name ]]-[[ part.id ]]
+  namespace: [[ namespace ]]
+spec:
+  selector:
+    app.kubernetes.io/name: [[ name ]]-[[ part.id ]]
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+[[ if part.many ]]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: [[ name ]]-[[ part.id ]]
+  namespace: [[ namespace ]]
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: [[ name ]]-[[ part.id ]]
+[[ end ]]
+[[ if part.max_copies ]]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: [[ name ]]-[[ part.id ]]
+  namespace: [[ namespace ]]
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: [[ name ]]-[[ part.id ]]
+  minReplicas: [[ part.copies ]]
+  maxReplicas: [[ part.max_copies ]]
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+[[ end ]]
