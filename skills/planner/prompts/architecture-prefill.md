@@ -1,6 +1,6 @@
 # /planner prefill: propose architecture answers from the project's documents
 
-The Architecture page in Elixa (the questionnaire) is the ONLY source of architecture constraints. Documents do not feed
+The Solution page in Elixa (the questionnaire) is the ONLY source of architecture constraints. Documents do not feed
 the planner directly: you read them and PROPOSE answers. A person accepts, edits or rejects each one in Elixa; nothing
 you send becomes an answer by itself.
 
@@ -43,6 +43,6 @@ at most 25; not descriptions or wishes.
 `codeloom_planner_propose_architecture` with `project_id`, `run_key` = `prefill-YYYY-MM-DD-HHMM` (now, local time) and
 `proposals` = every item. Then tell the person, in plain words: how many were proposed, how many conflict with their
 answers, how many the documents leave open, how many other constraints, what was skipped and why, and that they
-decide each on the Architecture page. When you tell them through an Elixa notification (kind action), give it
+decide each on the Solution page. When you tell them through an Elixa notification (kind action), give it
 done_when `{"check": "no_architecture_proposals"}` so it closes once every proposal is decided. Do not write any
 file in the project.

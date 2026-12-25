@@ -1,6 +1,6 @@
 ---
 name: devops
-description: Writes and checks the release files of an app Elixa built (or any app with an Elixa code folder), for the place where this customer's apps run - Kubernetes kept by Argo CD, or Amazon's container service, and the web app apart from it on Amazon's web hosting when the customer wants that - from the answers on Elixa's Architecture page and from the code. It never releases, never pushes and never makes up a fact; what nobody said stays OPEN. Use for "/devops design" (choose the writer, write release/settings.json with a source for every value), "/devops build" (the release files and the pipeline file), "/devops check" (tests, database changes, known weaknesses, what a release would change) or "/devops status" (which version runs where), in the code folder. Started from Elixa's "Start a job" menu, by the Elixa helper, or by hand.
+description: Writes and checks the release files of an app Elixa built (or any app with an Elixa code folder), for the place where this customer's apps run - Kubernetes kept by Argo CD, or Amazon's container service, and the web app apart from it on Amazon's web hosting when the customer wants that - from the answers on Elixa's Solution page and from the code. It never releases, never pushes and never makes up a fact; what nobody said stays OPEN. Use for "/devops design" (choose the writer, write release/settings.json with a source for every value), "/devops build" (the release files and the pipeline file), "/devops check" (tests, database changes, known weaknesses, what a release would change) or "/devops status" (which version runs where), in the code folder. Started from Elixa's "Start a job" menu, by the Elixa helper, or by hand.
 ---
 
 # /devops: from a built app to files a customer can release with
@@ -34,7 +34,7 @@ must not go on: say that reason to the person, and stop. Do not work around it.
 4. What neither says stays `"OPEN"`. A likely value is worse than an open one: it reaches production looking like a fact.
    A setting that is a secret goes in `secrets` by **name**. Never write its value.
 5. Run `settings`. Show the person the lines it says no script can judge. Fix what it reports, by finding the true source or by writing `"OPEN"`, until it passes.
-6. Tell the person: the writer, what is open and which question on the Architecture page answers it.
+6. Tell the person: the writer, what is open and which question on the Solution page answers it.
 
 ## build
 

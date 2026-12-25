@@ -1,6 +1,6 @@
 ---
 name: standards
-description: Drafts an Elixa standards pack from a customer's standards documents (coding standards, architecture guidelines, a platform or deployment guide, a design system or component kit, PDFs, Word, Markdown, settings files), for a person to approve on Elixa's Setup › Standards tab. Every rule quotes the sentence it came from; every rule a script can test gets a check script that scans the whole code; the answers the documents decide, also where the customer's apps run, become locked architecture answers; the services their apps share become a list projects pick from; what the customer says they do not use becomes the not-taken list. Launched by Elixa as "/standards draft" in a planning folder, after Elixa copied the documents to inputs/standards-draft/sources/.
+description: Drafts an Elixa standards pack from a customer's standards documents (coding standards, architecture guidelines, a platform or deployment guide, a design system or component kit, PDFs, Word, Markdown, settings files), for a person to approve on Elixa's Setup › Documents › Standards tab. Every rule quotes the sentence it came from; every rule a script can test gets a check script that scans the whole code; the answers the documents decide, also where the customer's apps run, become locked architecture answers; the services their apps share become a list projects pick from; what the customer says they do not use becomes the not-taken list. Launched by Elixa as "/standards draft" in a planning folder, after Elixa copied the documents to inputs/standards-draft/sources/.
 ---
 
 # /standards draft: from the customer's documents to a pack
@@ -68,7 +68,7 @@ command per call: no `cd`, no `&&`, no variable in front of the command. The cur
    and run it again until it passes.
 5. **Hand over.** One Elixa notification (codeloom_notify, kind report, skill standards): the number of rules (checked
    by script and judged by a person), the answers it would lock (where their apps run apart from the rest), the shared services, the not-taken items, whether it replaces the design,
-   and anything in the documents you could not turn into a rule. The person approves on Setup › Standards.
+   and anything in the documents you could not turn into a rule. The person approves on Setup › Documents › Standards.
 
 Never write into `inputs/standards/` (the project's standards in force): only Elixa changes it, when the person
 approves the draft.

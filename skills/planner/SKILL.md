@@ -173,7 +173,7 @@ only what those decisions ask.
    `[".elixa/architecture.json"]` and nothing else, so the "Architecture constraints" input is the questionnaire
    (its answers, their notes, and the accepted `other_constraints`). A constraints document given anywhere (the
    command, `prefill_sources`) is NOT a constraint by itself: it is what `/planner prefill` reads. If
-   `undecided_proposals` > 0, say in the plan summary that that many proposals wait on the Architecture page.
+   `undecided_proposals` > 0, say in the plan summary that that many proposals wait on the Solution page.
    The same command writes **the decision log** (docs/planner/DECISION-LOG-DESIGN.md in Elixa): `.elixa/decisions.json`
    (what the stages and the builder read: every ADR with its status) and `docs/deliverables/decision-log.md` (for
    people). Elixa holds the log; a run never writes an ADR file. Accepted records bind the design; a decision a stage
@@ -448,7 +448,7 @@ Read `SKILL_DIR/reference/redo.md` and follow it (moved out of this file so othe
 ## /planner prefill [documents]
 
 Read the project's architecture documents and PROPOSE answers for the architecture questionnaire in Elixa; a person
-accepts each one on the Architecture page ("Prefill from documents" there starts this). Follow
+accepts each one on the Solution page ("Prefill from documents" there starts this). Follow
 `prompts/architecture-prefill.md`. No workflow and no files: read, propose through
 `codeloom_planner_propose_architecture`, report.
 

@@ -16,7 +16,7 @@ using the same connection settings, so it works for a local Elixa (stdio) and a 
     elixa_upload.py start-run --run-key <runKey> [--request <request.json>]   (registers the run; catalog read from disk)
     elixa_upload.py architecture   (writes .elixa/architecture.json, docs/deliverables/architecture-decisions.md,
                                     .elixa/decisions.json and docs/deliverables/decision-log.md
-                                    from Elixa's Architecture page, exactly)
+                                    from Elixa's Solution page, exactly)
 
 Paths are relative to the project folder (the current directory, or PLANNER_ROOT). A folder means
 every text document inside it. With --catalog the paths are the deliverable's `outputs` in the skill's

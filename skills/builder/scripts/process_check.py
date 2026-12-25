@@ -633,7 +633,7 @@ def main(argv: list) -> int:
         # given is open (an Elixa from before this rule sends no list)
         try:
             left = (read_tool(code, "codeloom_planner_get_architecture", {}) or {}).get("build_waits_for") or []
-            waits = [f"nobody has answered yet: {x.get('text')} ({x.get('id')}); answer it on Elixa's Architecture tab" for x in left]
+            waits = [f"nobody has answered yet: {x.get('text')} ({x.get('id')}); answer it on Elixa's Solution page" for x in left]
         except RuntimeError as e:
             waits = [f"Elixa could not be asked what the build waits for ({e})"]
         check("facts", "what Elixa never assumes is known", waits, person=True)
