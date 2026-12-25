@@ -35,6 +35,8 @@ session timeout, security level, the AI quality bar) is a quality target the NFR
 **`scoped` in architecture.json holds the answers of one environment or one service** (`K1@env:test`). For that one it replaces
 the same question in `answers`, which describes production and every environment `scoped` does not name. Write a difference
 where the design names the environment. An open service row does not stop anything: the build uses a stand-in.
+`docs/deliverables/service-integration.md` (one page per outside service) and `deployment-plan.md` are written by Elixa from these
+answers. Point to them; never copy, edit or rewrite them. What they say is OPEN stays open in every other document.
 
 **Input precedence (supplied beats default).** What the workspace holds by default was built from the prototype and the customer Excel: our requirement stories (XR/NR), our data model ({{DATA_MODEL}}) and the architecture document in effect (inputs.json's `architecture` ref: a supplied document, or architecture-generated/ once a person approved it; a new project may have none yet). When the team SUPPLIES its own requirement stories, data model or architecture constraints, the supplied one supersedes the default for that area. The resolved inputs for this run are in {{RUNS}}/{{DATE}}/inputs.json: read it first and use exactly those sources.
 - Start every output you write with one line: "Inputs used: requirements = …, data model = …, architecture = default | constraints AC-01…AC-nn".

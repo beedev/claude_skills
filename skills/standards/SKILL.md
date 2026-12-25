@@ -43,9 +43,10 @@ command per call: no `cd`, no `&&`, no variable in front of the command. The cur
        A7 (regions). A platform guide, a pipeline or a values file decides them as much as a coding standard decides H1. When
        test and production differ, one answer each, `"K1@env:test"`, only for questions with `per_environment` true.
      - `services`: the shared services the customer's apps may use (payments, messages, sign-in, search):
-       `[{"name", "owner", "test_version": true | false, "exchange", "when_down", "address": {"test": "...", "production": "..."},
+       `[{"name", "owner", "test_version": true | false, "exchange", "sign_in", "access", "when_down", "address": {"test": "...", "production": "..."},
        "source": {"file", "quote"}}]`. `exchange`: what is sent, what comes back, and how (in the same call, later as an event, as
-       a file). Leave out what the documents do not say. An address may name its secret, never the secret's value; `***` in a
+       a file). `sign_in`: how each side proves who it is, and
+       for whom it acts. `access`: how a project gets access and who grants it, only when the documents say it. Leave out what the documents do not say. An address may name its secret, never the secret's value; `***` in a
        source is a value Elixa hid. A system one application alone talks to is not a shared service.
      - `not_taken`: `[{"what", "why"}]`, what the customer says they do not use or have dropped.
    - `constraints.md`: the rules in plain English by area, each with its source.

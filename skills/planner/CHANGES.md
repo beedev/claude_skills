@@ -1,5 +1,10 @@
 # planner skill: changes
 
+## 2026-12-25: Service integration and Deployment plan come with the architecture answers
+- Why: the owner of a service and the customer's platform team need a page each. Elixa writes both from the answers; no model does.
+- `scripts/elixa_upload.py architecture` writes them to `docs/deliverables/`; `--all` uploads them, only when this Elixa has them.
+- `scripts/design_check.py`: a story may rest on G8 and G9 of a service. Prompts: `feature-design`, `_shared`, `delivery-plan`, `architecture-prefill`.
+
 ## 2026-12-25: a story's design says which architecture answers and services it rests on
 - Why: when an answer changed, nobody could say which stories it touched, and nothing was planned.
 - `prompts/feature-design.md`: `- Services:` and `- Facts:` in "Where it goes", `factsContract` in index.json.

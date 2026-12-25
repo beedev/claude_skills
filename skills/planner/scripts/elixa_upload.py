@@ -364,6 +364,9 @@ def start_run(client: Client, root: Path, run_key: str, request_file: Optional[s
     return {"ok": True, **ans, "deliverables_in_catalog": len(catalog.get("deliverables") or [])}
 
 
+PLANNING_DOCS = ("service-integration", "deployment-plan")
+
+
 def write_architecture(client: Client, root: Path) -> Dict[str, Any]:
     """The architecture questionnaire as the planner reads it (.elixa/architecture.json) and as people read it
     (docs/deliverables/architecture-decisions.md), both written exactly as Elixa sends them: an agent that wrote the
@@ -384,6 +387,12 @@ def write_architecture(client: Client, root: Path) -> Dict[str, Any]:
     out = {"ok": True, "written": [str(j.relative_to(root)), str(m.relative_to(root))],
            "foundation_locked": data.get("foundation_locked"), "undecided_proposals": data.get("undecided_proposals"),
            "answers": len(data.get("answers") or [])}
+    # the two planning documents, written by Elixa from the same answers (an Elixa before 25 Dec 2026 does not have them)
+    for name in PLANNING_DOCS if data.get("deployment") else ():
+        got = client.call("codeloom_planner_get_architecture", {"project_id": pid, "format": name})
+        if isinstance(got.get("markdown"), str):
+            (m.parent / f"{name}.md").write_text(got["markdown"])
+            out["written"].append(f"docs/deliverables/{name}.md")
     # the decision log (Elixa holds it; docs/planner/DECISION-LOG-DESIGN.md): the stages and the builder read
     # .elixa/decisions.json, people read docs/deliverables/decision-log.md; both exactly as Elixa sends them
     log = client.call("codeloom_get_decision_log", {"project_id": pid})
@@ -424,6 +433,17 @@ def upload_all(client: Client, root: Path, run_id: str, run_key: Optional[str]) 
     if (root / "docs" / "deliverables" / "decision-log.md").is_file():
         rep = upload_outputs(client, root, run_id, "decision-log", ["docs/deliverables/decision-log.md"])
         total["sent"] += len(rep["sent"])
+    # only what this Elixa wrote: its answers file says whether it has the two documents (an older Elixa does not)
+    try:
+        has_docs = bool(json.loads((root / ".elixa" / "architecture.json").read_text()).get("deployment"))
+    except (OSError, ValueError):
+        has_docs = False
+    for name in PLANNING_DOCS if has_docs else ():
+        if (root / "docs" / "deliverables" / f"{name}.md").is_file():
+            rep = upload_outputs(client, root, run_id, name, [f"docs/deliverables/{name}.md"])
+            total["sent"] += len(rep["sent"])
+            for k in ("missing", "mismatch", "refused"):
+                total[k] += [f"{name}: {x if isinstance(x, str) else x.get('path')}" for x in rep[k]]
     # the data model is an input, not a deliverable, yet chat must read it (Elixa's chat set, Tier A): send it too
     paths = json.loads(prof.read_text()).get("paths", {}) if prof.is_file() else {}
     model = paths.get("dataModel")

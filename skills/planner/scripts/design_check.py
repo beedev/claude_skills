@@ -56,6 +56,9 @@ STORY = r"\b[A-Z]{2,3}-\d{3}\b"
 NONE = {"", "none", "-", "n/a", "nothing"}
 
 
+SERVICE_ONLY = {"G6", "G7", "G8", "G9"}
+
+
 def ids(text: str, prefix: str) -> Set[str]:
     return set(re.findall(rf"\b{prefix}-\d{{1,4}}\b", text))
 
@@ -235,14 +238,14 @@ def main() -> None:
     if isinstance(given, dict):
         services = {str(s.get("id")).lower() for s in given.get("services") or []}
         envs = {str(e.get("id")).lower() for e in given.get("environments") or []}
-        # G6 and G7 are asked only for a service, so they are in `scoped` alone
-        answers = {str(x.get("id")).split("@")[0] for k in ("answers", "scoped", "engineering", "nfr") for x in given.get(k) or []} | {"G6", "G7"}
+        # G6 to G9 are asked only for a service, so they are in `scoped` alone
+        answers = {str(x.get("id")).split("@")[0] for k in ("answers", "scoped", "engineering", "nfr") for x in given.get(k) or []} | SERVICE_ONLY
 
         def exists(fact: str) -> bool:
             qid, _, rest = fact.partition("@")
             sc = dict(p.split(":", 1) for p in rest.split(",") if ":" in p)
             return qid in answers and sc.get("env", "") in envs | {""} and sc.get("service", "") in services | {""} \
-                and not (qid in ("G6", "G7") and "service" not in sc)
+                and not (qid in SERVICE_ONLY and "service" not in sc)
     elif idx.get("factsContract"):
         warns.append(f"{a.answers} not found: architecture answers and services are not checked")
 

@@ -22,7 +22,7 @@ For each question, ONLY when a source states it:
   `docs/architecture/solution.md section 4.1`), `quote` (the one sentence it rests on, copied, at most
   300 characters). No quote, no proposal.
 - `environment` ("test"): only when the source says it for one stage a release goes through, one item per stage. `service`
-  ("Payments"): for G4, G6 (what we exchange) and G7 (address and the NAME of its secret, never the value). Elixa files each
+  ("Payments"): for G4, G6 (what we exchange), G7 (address and the NAME of its secret, never the value), G8 (how each side proves who it is) and G9 (who owns it, where our access stands). Elixa files each
   under its own row. K2 and G1 are short lists: "test, production"; "Payments: we send the amount; Orders ERP: a file every night".
 - **Production target.** The answer describes production. Where the source says the POC (or a first phase) differs, put
   that in `note` ("POC: none"; "POC: one environment").

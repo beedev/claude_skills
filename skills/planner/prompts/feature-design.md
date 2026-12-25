@@ -61,7 +61,7 @@ why in plain words. Parts are `###` headings with these names, in this order.
    file names). Only names that exist; a missing one is an open question.
    Facts is what makes a later change cheap: Elixa plans again only the stories that name the changed answer. Name an answer
    when the story would be built differently on another one, never the ones the whole code stands on (B1, H1, H2, F1: Elixa
-   counts every story there) and never G7 (an address or a secret's name is a setting). An answer that is still open is named too.
+   counts every story there) and never G7, G9, K17 or K18 (an address, a secret's name and access are settings). An answer that is still open is named too.
 2. **Touches existing code**: `none (new code only)`, or for each existing function, endpoint, table, event or
    setting the story changes: who uses it (each caller, by file and name), what each relies on (a field, a status
    code, an order, a value), and the unit test that keeps that promise. A use you found by searching, not through
