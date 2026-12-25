@@ -625,7 +625,8 @@ launch is a person's request, and Elixa's reading of the code (Sync, the analysi
    `docs/quality-report.md` and `docs/reports/`.
 7. **Send the record:** `.elixa/sprints/SPRINT/final-N.json` (N counts the project's end reviews): {kind "final",
    sprint, at, ok (every section ok), summary (one sentence), report "docs/final-report.md", sections: {tests,
-   compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence), counts}}, defects: {counts:
+   compare, requirements, vulnerabilities, coverage: each {ok, summary (one sentence, in words a customer knows: a story that was built and still
+   fails a check is "built, not passing", never "parked" or "failed on the board"), counts (compare: implemented, partly, missing, over every built row)}}, defects: {counts:
    {ui, requirement, nfr, test, data, environment, accepted}, items: [{n, type, what, where, evidence, fault, fix}]},
    report_md (the
    report's full text)}, then `python3 SKILL_DIR/scripts/elixa_send.py SPRINT final-N`. The send refuses a record without the `defects` list, with counts matching its items, or a

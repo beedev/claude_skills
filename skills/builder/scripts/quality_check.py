@@ -17,7 +17,8 @@ checks) when there is none. What runs comes from builder.json `quality`, filled 
 
     "quality": {"coverage": [{"part": "backend", "command": "./gradlew test jacocoTestReport",
                               "report": "build/reports/jacoco/test/jacocoTestReport.xml"}],
-                "static":   [{"name": "PMD and SpotBugs", "command": "./gradlew pmdMain spotbugsMain"}],
+                "static":   [{"name": "PMD and SpotBugs", "command": "./gradlew pmdMain spotbugsMain", "security": true}],
+                            # "security": true only when the tool has security rules on (e.g. SpotBugs with Find Security Bugs)
                 "images":   ["crm-backend:latest"],
                 "mavenCache": "crm-m2"}      # Maven projects: the cache the build fills (a volume or a folder)
 
@@ -30,7 +31,7 @@ never decides ok; a part whose number could not be read is listed ("not measured
 the sprint until it is measured (coverage is wired, not optional).
 
 scan: Trivy (aquasec/trivy, pinned TRIVY) in Docker, so nothing is installed and the scan is the same on a Mac, WSL
-and a runner: `fs --scanners vuln,secret` over the code folder and `image --scanners vuln` for each image (the
+and a runner: `fs --scanners vuln,secret,misconfig` (misconfig: the app's own Dockerfiles and setup files) over the code folder and `image --scanners vuln` for each image (the
 `images` list, else `docker compose config --images` when the folder has a compose file). Each finding is sorted:
 "upgrade" (critical or high with a fixed version: the builder upgrades), "no fix" (critical or high without one:
 recorded with its id and package), "report" (medium and below). Secrets are listed by file, line and rule, never their
@@ -231,7 +232,7 @@ def slice_check(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     static = []
     for s in q.get("static") or []:
         exit_code, text, secs = run(s["command"], code)
-        static.append({"name": s.get("name") or s["command"], "command": s["command"], "exit": exit_code,
+        static.append({"name": s.get("name") or s["command"], "security": bool(s.get("security")), "command": s["command"], "exit": exit_code,
                        "seconds": secs, "status": "pass" if exit_code == 0 else "fail",
                        **({"tail": tail(text)} if exit_code else {})})
     problems = []
@@ -280,7 +281,7 @@ def parse_trivy(text: str, target: str) -> Dict[str, Any]:
     text: Trivy's JSON output. target: what was scanned (the repository or an image name), for the record.
     """
     data = json.loads(text)
-    vulns, secrets = [], []
+    vulns, secrets, setup = [], [], []
     for res in data.get("Results") or []:
         where = res.get("Target")
         for v in res.get("Vulnerabilities") or []:
@@ -294,7 +295,11 @@ def parse_trivy(text: str, target: str) -> Dict[str, Any]:
             # the value is never kept, not even Trivy's masked match: file, line and rule are enough to move it
             secrets.append({"file": where, "line": s.get("StartLine"), "rule": s.get("RuleID"),
                             "title": s.get("Title"), "severity": s.get("Severity")})
-    return {"target": target, "scanned": True, "vulnerabilities": vulns, "secrets": secrets}
+        for m in res.get("Misconfigurations") or []:
+            if str(m.get("Status") or "FAIL").upper() == "FAIL":
+                setup.append({"file": where, "line": (m.get("CauseMetadata") or {}).get("StartLine"), "rule": m.get("ID"), "title": m.get("Title"),
+                              "fix": (m.get("Resolution") or "")[:200], "severity": str(m.get("Severity") or "UNKNOWN").upper()})
+    return {"target": target, "scanned": True, "vulnerabilities": vulns, "secrets": secrets, "setup": setup}
 
 
 def compose_images(code: Path) -> List[str]:
@@ -389,7 +394,7 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     targets = []
     env_files = ignored_env_files(code)
     skips = [a for f in env_files for a in ("--skip-files", f"/src/{f}")]
-    exit_code, text, secs = docker_trivy(["fs", "--scanners", "vuln,secret", "--format", "json", "--quiet",
+    exit_code, text, secs = docker_trivy(["fs", "--scanners", "vuln,secret,misconfig", "--skip-check-update", "--format", "json", "--quiet",
                                           "--skip-dirs", "/src/.elixa", *skips, "/src"], folder=code,
                                          maven=maven_cache(code, profile))
     try:
@@ -420,6 +425,8 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
             targets.append({"target": i["name"], "scanned": False, "why": tail(text, 15) or f"exit {exit_code}", **extra})
     vulns = [v for t in targets for v in t.get("vulnerabilities") or []]
     secrets = [s for t in targets for s in t.get("secrets") or []]
+    setup = [s for t in targets for s in t.get("setup") or []]
+    serious_setup = [s for s in setup if s["severity"] in SERIOUS]
     upgrade = [v for v in vulns if v["action"] == "upgrade"]
     nofix = [v for v in vulns if v["action"] == "no fix"]
     unscanned = [t["target"] for t in targets if not t.get("scanned")]
@@ -428,16 +435,17 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
         by_sev[v["severity"]] = by_sev.get(v["severity"], 0) + 1
     problems = ([f"{len(upgrade)} critical or high vulnerabilities have a fixed version: upgrade"] if upgrade else []) \
         + ([f"{len(secrets)} secret(s) in the code: move them to configuration"] if secrets else []) \
+        + ([f"{len(serious_setup)} critical or high finding(s) in the app's own setup files: fix"] if serious_setup else []) \
         + [f"{t} could not be scanned" for t in unscanned]
     summary = (f"{len(vulns)} vulnerabilities ({', '.join(f'{n} {k.lower()}' for k, n in sorted(by_sev.items()))})"
                if vulns else "no vulnerabilities") + f"; {len(upgrade)} to upgrade, {len(nofix)} with no fix; " \
-        f"{len(secrets)} secret(s); {len(targets) - len(unscanned)} of {len(targets)} targets scanned"
+        f"{len(secrets)} secret(s); {len(setup)} setup finding(s); {len(targets) - len(unscanned)} of {len(targets)} targets scanned"
     return {"kind": "scan", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "tool": TRIVY,
             "commit": git_head(code), "images_from": ran or "settings",
             "ok": not problems, "summary": summary, "counts": by_sev, "findings": [
                 {**{k: v[k] for k in ("id", "package", "installed", "fixed", "severity", "where", "title")},
                  "target": t["target"]} for t in targets for v in t.get("vulnerabilities") or []], "upgrade": upgrade, "nofix": nofix,
-            "secrets": secrets, "targets": [{k: t.get(k) for k in ("target", "scanned", "why", "seconds", "id",
+            "secrets": secrets, "setup": setup, "targets": [{k: t.get(k) for k in ("target", "scanned", "why", "seconds", "id",
                                                                    "services", "built", "ran") if k in t or k != "ran"}
                                             for t in targets],
             "problems": problems}

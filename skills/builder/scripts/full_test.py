@@ -13,6 +13,9 @@ run, started by `/builder check tests` or the Build tab's "Run every test", and 
     python3 full_test.py wait [SECONDS]   waits up to SECONDS (default 540) for a started run; exit 3 while it still
                                       runs (call wait again), else the run's own exit code and its summary line
 
+    python3 full_test.py [start] SPRINT --only KEY,KEY   only the tests of these requirements, e.g. after a wrong test was put
+                                      right; the reports then replace only their results. Never a green full test.
+
 Why start/wait (CRM App, 2026-12-03): a full run of 17 sprint folders takes about 2.5 hours, and a claude -p
 session cannot hold one command that long (killed at 10 minutes, then at the 2-hour background limit, twice, with no
 record). A session starts the run, then calls wait until it ends; each call stays under the tool's limit.
@@ -132,6 +135,14 @@ def main(argv: list) -> int:
         return detach.start(Path(__file__).resolve(), "full-test", argv[1:])
     if argv and argv[0] == "wait":
         return detach.wait(Path(__file__).resolve(), "full-test", argv[1:], "sprints/*/full-run-*.json")
+    only = []
+    if "--only" in argv:
+        i = argv.index("--only")
+        only = [k for k in (argv[i + 1] if i + 1 < len(argv) else "").split(",") if re.fullmatch(r"[A-Z]{2,3}-\d+", k)]
+        argv = argv[:i] + argv[i + 2:]
+        if not only:
+            print("--only needs requirement keys, for example --only RQ-020,RQ-021")
+            return 2
     if len(argv) > 1:
         print(__doc__)
         return 2
@@ -164,6 +175,8 @@ def main(argv: list) -> int:
     parked = increment.parked_before(code)
     env["RETIRED_GREP"] = sprint_test.retired_grep(gone, real_ai, sorted(parked))
     env["RETIRED_TESTS"] = str(sdir / "retired.json")
+    if only:        # the same lever as for retired tests: skip every title (it starts with the file) that names none of the keys
+        env["RETIRED_GREP"] += f"|^(?!.*\\b({'|'.join(only)})\\b)"
     proof.install(code)
     commit, images = proof.head(code), []
     results, blocker = [], False
@@ -175,7 +188,7 @@ def main(argv: list) -> int:
         blocker = results[-1]["status"] != "pass"
         images = [] if blocker else proof.images(code, st["start"])
     if not blocker:
-        for i, (name, cmd, extra) in enumerate(suites(code, profile)):
+        for i, (name, cmd, extra) in enumerate(s for s in suites(code, profile) if not only or s[0] != "regression"):
             if i and profile.get("refreshData"):
                 # fresh data before every suite, as a sprint round has: one suite's data never fails the next one
                 results.append(run(f"refresh before {name}", profile["refreshData"], sdir, n, env, timeout))
@@ -185,7 +198,7 @@ def main(argv: list) -> int:
                     results.append(run(f"start before {name}", st["start"], sdir, n, env, timeout))
             results.append(run(name, cmd, sdir, n, {**env, **extra, "PROOF_DIR": proof.folder(sdir, f"full-run-{n}", name)},
                                timeout))
-    if not blocker and any(isinstance(v, dict) and v.get("kind") == "enabler" for v in profile.get("services") or []):
+    if not blocker and not only and any(isinstance(v, dict) and v.get("kind") == "enabler" for v in profile.get("services") or []):
         # the outside services, last: each enabler's real call where its key is set, and the stack with every
         # enabler key empty (design section 4.2: an enabler never becomes a gate); not a test suite, not counted
         services = run("services", f"{sys.executable} {Path(__file__).resolve().parent / 'service_check.py'} {'all' if profile.get('serviceRule') else 'real degraded'}",
@@ -197,7 +210,7 @@ def main(argv: list) -> int:
     unknown = [r["name"] for r in tested if r["failed"] == "unknown"]
     failed = sum((r["failed"] if isinstance(r["failed"], int) else 0) + (r["errors"] or 0) for r in tested)
     bad = [r["name"] for r in results if r["status"] != "pass"]
-    ok = not bad and bool(tested)
+    ok = not bad and bool(tested) and not only
     if blocker:
         summary = f"Stopped before the tests: {bad[0]} failed"
     elif not tested:
@@ -205,6 +218,8 @@ def main(argv: list) -> int:
     else:
         summary = (f"{passed} passed, {failed} failed" + (f" (and an unknown number in {', '.join(unknown)})" if unknown else "")
                    + f" in {len(tested)} suites" + (f"; not passing: {', '.join(bad)}" if bad else ""))
+    if only:
+        summary += f"; only the tests of {', '.join(only)}"
     if gone:
         summary += f"; {sprint_test.retired_line(gone)}"
     tagged = sprint_test.needs(code, real_ai)
@@ -214,13 +229,13 @@ def main(argv: list) -> int:
         summary += f"; {increment.parked_line(parked)}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,
             "commit": commit, "images": images, "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged,
-            "real_ai": real_ai, "parked_before": sorted(parked)}
+            **({"only": only} if only else {}), "real_ai": real_ai, "parked_before": sorted(parked)}
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))
     print(f"full-run-{n} ({sprint}): {summary}. Written to {path}")
     proof.show_results(code)
     send_check(code, sprint, f"full-run-{n}", data)
-    return 0 if ok else 1
+    return 0 if ok or (only and not bad) else 1
 
 
 if __name__ == "__main__":

@@ -156,3 +156,58 @@ def test_elixas_screen_gets_the_reports_own_count_after_every_test_with_the_pict
     round_(code, 4, [("✘", "RQ-3", 1)], scope="failed-only")
     report(code, "results")
     assert json.loads((code / ".elixa/results/results.json").read_text())["final"] is True
+
+
+def test_a_failed_requirement_shows_what_failed_first_and_never_a_token_or_raw_data(tmp_path):
+    code = folder(tmp_path)
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiYSJ9.c2lnbmF0dXJl"
+    prepared = [{"what": '{"token":"%s"}' % jwt, "expected": "yes", "seen": "true", "ok": True},
+                {"what": '{"id":"1","status":"ACTIVE"}', "expected": "201", "seen": "201", "ok": True}]
+    differs = [*prepared, {"what": "the total", "expected": "3", "seen": "3", "ok": True},
+               {"what": "found /Users/someone/x/y.sh", "expected": "contains 17601a80-7057-4077-aec6-b05431dd5abc", "seen": "[]", "ok": False},
+               {"what": 'ask "who": {"title":"Question refused","status":422}', "expected": "200", "seen": "422", "ok": False}]
+    round_(code, 1, ALL, proof=[("x", "RQ-2", 2, differs), ("x", "RQ-3", 1, prepared)])
+    d = code / ".elixa/sprints/BUILD/evidence/proof/round-1/acceptance"
+    for name, err in (("RQ-2-2", "Error: x\n\nExpected: 200\nReceived: 422"), ("RQ-3-1", "TypeError: Cannot read properties of undefined (reading 'a') " + jwt)):
+        rec = json.loads((d / name / "proof.json").read_text())
+        (d / name / "proof.json").write_text(json.dumps({**rec, "errors": [err]}))
+    report(code)
+    page = (code / "docs/reports/functional-test-report.html").read_text()
+    assert "eyJ" not in page and "&quot;status&quot;" not in page
+    two = page[page.index('id="RQ-2"'):page.index('id="RQ-3"')]
+    assert two.index("AC-2" if "AC-2" in two else "check 2") < two.index("check 1")
+    assert two.index("Differs") < two.index("<details>") < two.index("the total")
+    assert "the app answered &quot;Question refused&quot;" in two and "422 (not accepted)" in two and "2 steps that prepared the data" in two
+    assert "contains the record" in two and ">nothing<" in two and "found y.sh" in two and "someone" not in page
+    assert "What did not pass (2)" in page and "For 1 of them the test itself stopped" in page
+    report(code, "results")
+    kept = (code / ".elixa/results/results.json").read_text()
+    assert "eyJ" not in kept and "The test itself stopped" in kept
+
+
+def test_our_own_code_comes_first_and_packages_are_a_list(tmp_path):
+    code = folder(tmp_path)
+    s = code / ".elixa/sprints/BUILD"
+    head = sh(code, "rev-parse", "HEAD")
+    lib = {"id": "CVE-9", "package": "lib", "installed": "1", "fixed": "2", "severity": "CRITICAL", "title": "x", "target": "repository"}
+    base = {**lib, "id": "CVE-8", "package": "os", "fixed": "", "target": "db:1"}
+    scan = {"kind": "scan", "at": "2026-12-26T11:00:00", "commit": head, "images_from": "round-1", "counts": {"CRITICAL": 2}, "secrets": [], "setup": [], "findings": [lib, base],
+            "targets": [{"target": "repository", "scanned": True}, {"target": "db:1", "scanned": True, "services": ["db"], "built": False, "ran": head}]}
+    quality = {"kind": "quality", "at": "2026-12-26T11:00:00", "ok": True, "commit": head, "coverage": [], "static": [{"name": "Guard", "status": "pass", "security": True}]}
+    (s / "scan-1.json").write_text(json.dumps(scan))
+    (s / "quality-1.json").write_text(json.dumps(quality))
+    got = report(code, "vulnerability")[2]["reports"]["vulnerability"]
+    page = (code / "docs/reports/vulnerability-report.html").read_text()
+    assert got["summary"] == "our own code: no finding; packages: 1 to upgrade" and not got["ok"]
+    assert page.index("Our own code") < page.index("Upgrade these") < page.index("listed only") < page.index("CVE-8")
+    # a weakness nobody has repaired yet is listed, and does not make the app's result red
+    (s / "scan-1.json").write_text(json.dumps({**scan, "findings": [base]}))
+    assert report(code, "vulnerability")[2]["reports"]["vulnerability"]["ok"]
+    # never "no finding" for code that no security check looked at
+    (s / "quality-1.json").write_text(json.dumps({**quality, "static": [{"name": "Style", "status": "pass"}]}))
+    got = report(code, "vulnerability")[2]["reports"]["vulnerability"]
+    assert not got["ok"] and "not all of it checked" in got["summary"]
+    # a serious finding in our own setup files is ours
+    bad = {"file": "Dockerfile", "line": 1, "rule": "DS-1", "title": "runs as root", "fix": "add a user", "severity": "HIGH"}
+    (s / "scan-1.json").write_text(json.dumps({**scan, "setup": [bad]}))
+    assert "1 serious setup findings" in report(code, "vulnerability")[2]["reports"]["vulnerability"]["summary"]

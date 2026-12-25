@@ -23,6 +23,9 @@ const ROOT = process.env.PROOF_DIR ?? '';
 const LONGEST = 300;
 let now: State | undefined;     // a worker runs one test at a time
 
+const hide = (s: string): string => s.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]').replace(/(bearer\s+)[\w.~+/=-]+/gi, '$1[token]')
+  .replace(/("(?:[^"]*(?:password|secret|token|api_?key)[^"]*)"\s*:\s*)"[^"]*"/gi, '$1"[hidden]"');
+
 /** A value as short text, with sign-in tokens removed: the report goes to a customer. */
 function text(v: unknown): string {
   let s: string;
@@ -32,8 +35,7 @@ function text(v: unknown): string {
   else {
     try { s = JSON.stringify(v, (_k, x) => (x instanceof RegExp || typeof x === 'bigint' ? String(x) : typeof x?.asymmetricMatch === 'function' ? '(any fitting value)' : x)) ?? String(v); } catch { s = String(v); }
   }
-  s = s.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]').replace(/(bearer\s+)[\w.~+/=-]+/gi, '$1[token]')
-    .replace(/("(?:[^"]*(?:password|secret|token|api_?key)[^"]*)"\s*:\s*)"[^"]*"/gi, '$1"[hidden]"').replace(/\s+/g, ' ').trim();
+  s = hide(s).replace(/\s+/g, ' ').trim();
   return s.length > LONGEST ? `${s.slice(0, LONGEST)}…` : s;
 }
 
@@ -69,7 +71,7 @@ function expectedWords(how: string, args: unknown[], not: boolean): string {
 }
 
 function describe(actual: any, how: string, message: string): string {
-  if (message) return message;
+  if (message) return text(message);      // many tests put the whole server answer here: it can hold a sign-in token
   if (isLocator(actual)) return String(actual).replace(/^Locator@/, '');
   return isPage(actual) ? (how === 'toHaveURL' ? 'Address of the page' : 'The page') : '';
 }
@@ -170,7 +172,7 @@ export const test = baseTest.extend<{ proof: void }>({
     fs.writeFileSync(path.join(dir, 'proof.json'), JSON.stringify({
       file: path.relative(process.cwd(), info.file), title: info.title, titlePath: info.titlePath.slice(1), line: info.line,
       status: info.status, expectedStatus: info.expectedStatus, retry: info.retry, ms: Math.round(info.duration),
-      errors: info.errors.map((e) => clean(e.message).slice(0, 1500)), checks: s.checks, pictures: s.pictures,
+      errors: info.errors.map((e) => hide(clean(e.message)).slice(0, 1500)), checks: s.checks, pictures: s.pictures,
     }, null, 1));
   }, { auto: true }],
   page: async ({ page }, use) => {

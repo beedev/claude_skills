@@ -5,6 +5,7 @@ whole build's board was refused as too large. The scripts run for real in a code
 are stand-ins that print what Playwright prints. Run: python3 -m pytest tests/test_test_scripts.py"""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +60,18 @@ def test_the_app_is_healthy_again_after_a_reset_between_two_suites(tmp_path):
     r = run("full_test.py", ["SL-02"], code)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (code / "order.txt").read_text().split() == ["reset", "start", "tests"] * 2
+
+
+def test_only_named_requirements_can_run_again_and_it_is_never_a_green_full_test(tmp_path):
+    code = code_folder(tmp_path, {"sprintTest": {"start": "true", "regression": "echo flows >> order.txt",
+                                                 "acceptance": "printf '%s' \"$RETIRED_GREP\" > grep.txt; echo '  1 passed (1s)'"}}, folders=("BUILD",))
+    r = run("full_test.py", ["BUILD", "--only", "RQ-020,RQ-021"], code)
+    assert r.returncode == 0, r.stdout + r.stderr
+    skip = re.compile((code / "grep.txt").read_text())
+    assert skip.search("acceptance/BUILD/RQ-022.spec.ts AC-1 other") and not skip.search("acceptance/BUILD/RQ-021.spec.ts AC-1 this")
+    rec = json.loads((code / ".elixa/sprints/BUILD/full-run-1.json").read_text())
+    assert rec["only"] == ["RQ-020", "RQ-021"] and rec["ok"] is False and not (code / "order.txt").exists()
+    assert run("full_test.py", ["BUILD", "--only", "nothing"], code).returncode == 2
 
 
 def _state(code, stories):

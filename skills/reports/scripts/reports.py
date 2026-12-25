@@ -108,7 +108,7 @@ def runs(code: Path) -> List[dict]:
         suites = [(k, r) for k, r in suites if k in ("acceptance", "regression") and r.get("status") in ("pass", "fail")]
         if suites:
             out.append({"label": p.stem, "sprint": p.parent.name, "dir": p.parent, "at": str(d.get("at") or ""), "record": d,
-                        "full": not is_round or (d.get("scope") or "full") in FULL, "commit": d.get("commit"), "suites": suites})
+                        "full": not d.get("only") if not is_round else (d.get("scope") or "full") in FULL, "commit": d.get("commit"), "suites": suites})
     return sorted(out, key=lambda r: r["at"])
 
 
@@ -246,7 +246,7 @@ header{background:var(--card);border-bottom:1px solid var(--rule);padding:26px 0
 .tw{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--card);margin:.5rem 0 1rem}table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}th{font-size:.78rem;color:var(--muted);background:var(--bg);overflow-wrap:normal}tr:last-child td{border-bottom:0}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pill{display:inline-block;padding:1px 10px;border-radius:99px;font-size:.8rem;font-weight:600;white-space:nowrap;border:1px solid currentColor}.ok{color:var(--ok);background:var(--okb)}.part{color:var(--part);background:var(--partb)}.bad{color:var(--bad);background:var(--badb)}.no{color:var(--no);background:var(--nob)}
 article{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:16px 18px 10px;margin:1rem 0}.head{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;margin-bottom:.6rem}.key{color:var(--accent);margin-right:8px}.asked{border-top:1px solid var(--rule);padding:12px 0 2px}.asked>p{margin-bottom:.5rem}
-.test{display:flex;gap:10px;align-items:baseline;margin:.3rem 0;font-size:.92rem}.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin:.5rem 0 1rem}figure{margin:0;break-inside:avoid}figure img{display:block;width:100%;max-height:520px;object-fit:contain;object-position:top left;background:var(--bg);border:1px solid var(--rule);border-radius:4px}figcaption{color:var(--muted);font-size:.83rem;margin-top:3px}.shots figure:only-child{max-width:640px}
+.test{display:flex;gap:10px;align-items:baseline;margin:.3rem 0;font-size:.92rem}.why{color:var(--bad);margin:.2rem 0 .5rem}details{margin:.2rem 0 .8rem}summary{cursor:pointer;color:var(--muted);font-size:.88rem}.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin:.5rem 0 1rem}figure{margin:0;break-inside:avoid}figure img{display:block;width:100%;max-height:520px;object-fit:contain;object-position:top left;background:var(--bg);border:1px solid var(--rule);border-radius:4px}figcaption{color:var(--muted);font-size:.83rem;margin-top:3px}.shots figure:only-child{max-width:640px}
 .bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:.6rem 0;max-width:640px}.pick button{font:inherit;font-size:.86rem;border:1px solid var(--rule);background:var(--card);color:var(--ink);border-radius:4px;padding:4px 12px;margin:0 6px 6px 0;cursor:pointer}.pick button[aria-pressed=true]{background:var(--soft);border-color:var(--accent)}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{border-top:1px solid var(--rule);color:var(--muted);font-size:.86rem;padding:16px 0 30px;margin-top:30px}@media(max-width:640px){.head{flex-direction:column}h1{font-size:1.5rem}}@media print{.pick{display:none}body{background:#fff;font-size:12px}h2{break-after:avoid}.head{break-after:avoid}tr{break-inside:avoid}figure img{max-height:300px}article{border-color:#bbb}}"""
 
@@ -277,24 +277,78 @@ STATUS = {"passed": ("ok", "Passed"), "failed": ("bad", "Failed"), "not run": ("
 UUIDS = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22}")
 
 
+SECRETS = ((re.compile(r"eyJ[\w-]+(?:\.[\w-]*){0,2}"), "[token]"), (re.compile(r"(bearer\s+)[\w.~+/=-]+", re.I), r"\1[token]"),
+           (re.compile(r'("[^"]*(?:password|secret|token|api_?key)[^"]*"\s*:\s*)"[^"]*"?', re.I), r'\1"[hidden]"'),
+           (re.compile(r"(?:/Users|/home)/[^\s/]+(?:/[^\s\"',)]*)*/"), ""))        # a folder of this computer: only the file's name is kept
+DATA = re.compile(r'[{\[]\s*["{\[]')                      # where the raw answer of a server starts inside a text
+CODES = {"200": "accepted", "201": "created", "202": "accepted", "204": "done", "400": "not accepted", "401": "not signed in", "403": "refused",
+         "404": "not found", "409": "conflict", "412": "out of date", "422": "not accepted", "429": "too many requests", "500": "the app broke",
+         "502": "a service did not answer", "503": "not available"}
+OWN_FAULT = re.compile(r"^\s*(?:Error:\s*)?((?:Type|Reference|Syntax|Range)Error: .+)$", re.M)
+
+
+def hide(v: Any) -> str:
+    """Text without sign-in tokens and other secrets: the report goes to a customer (also for records of an older helper)."""
+    s = "" if v is None else str(v)
+    for pat, put in SECRETS:
+        s = pat.sub(put, s)
+    return s
+
+
+def said(what: Any) -> Tuple[str, bool]:
+    """(what a check looked at, in words; whether it has words at all). A raw server answer becomes its own message or nothing."""
+    s = re.sub(r"\s+", " ", hide(what)).strip()
+    m = DATA.search(s)
+    if m:
+        lead, body = s[:m.start()].strip(" :"), s[m.start():]
+        title = re.search(r'"(?:title|message|error)"\s*:\s*"([^"]+)', body)
+        s = ": ".join(x for x in (lead, f'the app answered "{title[1]}"' if title else "") if x)
+    s = re.sub(r"getByRole\('(\w+)', \{ name: ['/](.+?)['/]i?(?:, exact: \w+)? \}\)", r'\1 "\2"', s)
+    s = re.sub(r"getBy(?:Text|Label|Placeholder|TestId)\(['/](.+?)['/]i?(?:, \{.*?\})?\)", r'"\1"', s).replace(".first()", "")
+    s = re.sub(r"\\[bBdDsSwW][+*]?|\\(?=\W)|\^|\$$", "", s) if "\\" in s or "^" in s else s      # a pattern's own signs mean nothing to a reader
+    return s[:240], bool(s)
+
+
+def shown(v: Any) -> str:
+    """An expected or seen value for a reader: a status code with its meaning, a list as its size, raw data as such."""
+    s = re.sub(r"\s+", " ", hide(v)).strip()
+    s = s[1:-1] if len(s) > 2 and s[0] == s[-1] == '"' else s
+    ids = UUIDS.findall(s)
+    if len(ids) > 1:
+        return f"{len(ids)} records"
+    if len(ids) == 1 and len(s) < 60:
+        return UUIDS.sub("the record", s)
+    if s in ("[]", "{}", "null", "undefined", '""'):
+        return "nothing"
+    if s in CODES:
+        return f"{s} ({CODES[s]})"
+    return "a record" if re.match(r'\{\s*"', s) else {"true": "yes", "false": "no"}.get(s, s[:200])
+
+
 def plain_error(err: str) -> str:
     """Why a test failed, in one line, from its message: what was expected and seen, or where it stopped."""
-    err = re.sub(r"\x1b\[[\d;]*m", "", err or "")
+    err = hide(re.sub(r"\x1b\[[\d;]*m", "", err or ""))
+    own = OWN_FAULT.search(err)
+    if own:
+        return f"The test itself stopped before it could check this ({own[1].strip()[:160]}). Look at the test first: this says nothing sure about the app."
     want, got = (re.search(rf"^\s*{w}[^:\n]*:\s+(.+)$", err, re.M) for w in ("Expected", "Received"))
+    if re.search(r"browserType\.launch: Executable doesn't exist", err):
+        return "Stopped: the test computer does not have this browser. It says nothing about the app."
     if want and got:
         if len(UUIDS.findall(got[1])) > 1:
             return f"The expected record was not among the {len(UUIDS.findall(got[1]))} returned"
-        return f"Expected {want[1].strip()[:160]}, saw {got[1].strip()[:160]}"
+        return f"Expected {shown(want[1])[:160]}, saw {shown(got[1])[:160]}"
     wait = re.search(r"waiting for (.+)", err)
     if wait:
-        return f"Stopped: the app did not show {wait[1].strip()[:160]}"
+        return f"Stopped: the app did not show {said(wait[1])[0][:160]}"
     lines = [l.strip() for l in err.splitlines() if l.strip()]
     return re.sub(r"^Error:\s*", "", next((l for l in lines if l.startswith("Error:")), lines[0] if lines else "No message was kept"))[:240]
 
 
-def value(c: dict) -> str:
-    ids = UUIDS.findall(c.get("seen") or "")
-    return f"{len(ids)} records" if len(ids) > 1 else e(c.get("seen"))
+def check_table(checks: List[dict]) -> str:
+    return table(["What was checked", "Expected", "Seen", "Result"],
+                 [[e(said(c.get("what"))[0] or "The answer of the app"), e(shown(c.get("expected"))), e(shown(c.get("seen"))),
+                   pill("ok", "Agrees") if c["ok"] else pill("bad", "Differs")] for c in checks])
 
 
 def test_html(t: dict, asked: str, age: Age) -> str:
@@ -304,12 +358,25 @@ def test_html(t: dict, asked: str, age: Age) -> str:
     if t.get("run") and age.older(t["commit"]):
         side += ' <span class="note">(tested before the last change to the app)</span>'
     s = f'<div class="test">{pill(cls, word)}<span>{e(name)}{side}</span></div>'
-    if t["status"] == "failed":
-        s += f'<p class="note">{e(plain_error(t.get("error") or ""))}</p>'
     if t.get("checks"):
-        s += table(["What was checked", "Expected", "Seen", "Result"],
-                   [[e(c.get("what") or "Value"), e(c["expected"]), value(c), pill("ok", "Agrees") if c["ok"] else pill("bad", "Differs")] for c in t["checks"]])
-    elif t.get("checks") is None and t["status"] in ("passed", "failed"):
+        # what differs comes first and open; what agreed is evidence, folded; steps without words only prepared the data and are counted
+        bad = [c for c in t["checks"] if not c["ok"]]
+        good = [c for c in t["checks"] if c["ok"]]
+        told = [c for c in good if said(c.get("what"))[1]]
+        steps = len(good) - len(told)
+        if t["status"] == "failed":
+            s += f'<p class="why">{e(plain_error(t.get("error") or ""))}</p>' + (check_table(bad) if bad else "")
+        elif bad:
+            s += check_table(bad)
+        prep = f"{steps} step{'s' * (steps != 1)} that prepared the data went as expected" if steps else ""
+        if t["status"] == "failed" and told:
+            s += f'<details><summary>What agreed before it: {len(told)} check{"s" * (len(told) != 1)}</summary>{check_table(told)}</details>'
+        elif told:
+            s += check_table(told)
+        s += f'<p class="note">{prep}.</p>' if prep else ""
+    elif t["status"] == "failed":
+        s += f'<p class="why">{e(plain_error(t.get("error") or ""))}</p>'
+    if t.get("checks") is None and t["status"] in ("passed", "failed"):
         s += '<p class="note">Values not recorded for this test.</p>'
     if t.get("pictures"):
         shots = ""
@@ -347,6 +414,17 @@ def stand_ins(profile: dict, record: dict) -> List[str]:
     return sorted(set(out))
 
 
+def services_table(code: Path, profile: dict) -> str:
+    """The outside services the app uses, and whether the newest test used the real one."""
+    all_runs = runs(code)
+    fake = stand_ins(profile, all_runs[-1]["record"] if all_runs else {})
+    sv = profile.get("services") or []
+    items = [{**v, "name": v.get("name") or k} for k, v in sv.items() if isinstance(v, dict)] if isinstance(sv, dict) else [v for v in sv if isinstance(v, dict)]
+    ai_off = "the AI model" in fake
+    return table(["Service", "In the newest test"], [[e(v["name"]), pill("no", "A stand-in") if v["name"] in fake or (ai_off and v.get("kind") == "enabler")
+                                                     else pill("ok", "The real service")] for v in items if v.get("name")]) if items and all_runs else ""
+
+
 def functional(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict]:
     j, age = judge(code), Age(code, profile)
     reqs, tests = j["requirements"], j["tests"]
@@ -374,17 +452,28 @@ def functional(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict
     b += table(["Part of the app", "#Requirements"] + ["#" + RESULT[k][1] for k in cols],
                [[f'<a href="#{link[a]}">{e(a)}</a>', len(l)] + [sum(r["result"] == k for r in l) for k in cols] for a, l in areas.items()])
     b += (f"<p>Behind these are {ran['passed'] + ran['failed']} tests that ran: {ran['passed']} passed and {ran['failed']} failed.</p>")
+    failing = [(r, [t for c in r["checks"] for t in c["tests"] if t["status"] == "failed"]) for r in reqs if r["result"] in ("not met", "partly")]
+    if failing:
+        failing.sort(key=lambda x: (x[0]["result"] != "not met", x[0]["key"]))
+        own = sum(all(OWN_FAULT.search(t.get("error") or "") for t in ts) for _, ts in failing)
+        b += f"<h2>What did not pass ({len(failing)})</h2>"
+        b += f'<p class="warn">For {own} of them the test itself stopped, so they say nothing sure about the app.</p>' if own else ""
+        b += table(["Requirement", "Result", "Failed checks", "The first reason"],
+                   [[f'<a href="#{e(r["key"])}">{e(r["key"])}</a> {e(r["title"])}', pill(*RESULT[r["result"]][:2]), f'{len(ts)} of {sum(t["status"] in ("passed", "failed") for c in r["checks"] for t in c["tests"])}',
+                     e(plain_error(ts[0].get("error") or ""))] for r, ts in failing])
     if j["flows"]:
         b += "<h2>Key journeys</h2><p>Each one walks through the app from start to end.</p>"
         b += "".join(f"<article>{test_html(t, '', age)}</article>" for t in j["flows"])
+    outside = services_table(code, profile)
+    b += outside and "<h2>Outside services</h2><p>We test our side of each connection. Where a stand-in answered, a failure may come from it and not from the app.</p>" + outside
     b += checks_beside(code, j["used"])
     b += '<h2>Requirement by requirement</h2><div class="pick" role="group" aria-label="Show">' + "".join(
         f'<button type="button" aria-pressed="{str(k == "all").lower()}" data-k="{k}">{w}</button>' for k, w in [("all", "All")] + [(k, RESULT[k][1]) for k in cols if count[k]]) + "</div>"
     for a, l in areas.items():
         b += f'<section><h2 id="{link[a]}">{e(a)}</h2>'
         for r in l:
-            b += f'<article data-r="{r["result"]}"><div class="head"><h3><span class="key">{e(r["key"])}</span>{e(r["title"])}</h3>{pill(*RESULT[r["result"]][:2])}</div>'
-            for c in r["checks"]:
+            b += f'<article id="{e(r["key"])}" data-r="{r["result"]}"><div class="head"><h3><span class="key">{e(r["key"])}</span>{e(r["title"])}</h3>{pill(*RESULT[r["result"]][:2])}</div>'
+            for c in sorted(r["checks"], key=lambda c: not any(t["status"] == "failed" for t in c["tests"])):      # what failed comes first
                 b += f'<div class="asked"><p><b>Asked:</b> {e(c["text"])}</p>'
                 b += f'<p class="note">Replaced by an approved change: see {e(c["replaced"])}.</p>' if c["replaced"] else "".join(test_html(t, c["text"], age) for t in c["tests"])
                 b += "</div>"
@@ -409,7 +498,7 @@ def problem(t: dict, asked: str, pictures: List[Path]) -> dict:
     bad = next((c for c in t.get("checks") or [] if not c.get("ok")), None)
     out = {"asked": asked or t["title"], "why": plain_error(t.get("error") or ""), "expected": None, "seen": None, "picture": None}
     if bad:
-        out.update(what=bad.get("what"), expected=str(bad.get("expected"))[:200], seen=str(bad.get("seen"))[:200])
+        out.update(what=said(bad.get("what"))[0] or None, expected=shown(bad.get("expected")), seen=shown(bad.get("seen")))
     if t.get("pictures"):
         pictures.append(Path(t["pictures"][-1]["path"]))
         out["picture"] = len(pictures) - 1
@@ -517,36 +606,75 @@ def vulnerability(code: Path, profile: dict, app: str) -> Tuple[Optional[str], d
         rows.append([what, pill("ok", "Scanned") if good else pill("part", "Not up to date" if old else "Not confirmed") if t.get("scanned") else pill("bad", "Not scanned"), note])
     finds = s.get("findings")
     listed = finds if finds is not None else (s.get("upgrade") or []) + (s.get("nofix") or [])
-    count = {k: int((s.get("counts") or {}).get(k, 0)) for k in SEVERITY}
-    total = sum(count.values())
-    words = ", ".join(f"{count[k]} {k.lower()}" for k in SEVERITY if count[k])
-    secrets = s.get("secrets") or []
-    b = "<h2>Summary</h2>"
-    if holes:
-        b += f'<p class="warn"><b>This scan is not complete.</b> {holes} of {len(targets)} parts were not scanned, or not in the version that was tested.</p>'
-    b += f"<p>{f'<b>{total} known weaknesses</b>: {words}.' if total else 'No known weakness was found in the parts that were scanned.'} " + (
-        f"<b>{len(secrets)} passwords or keys were found in the code.</b>" if secrets else "No passwords or keys were found in the code.") + "</p>"
-    b += table(["What was scanned", "Result", "Image"], rows)
-    if len(targets) == 1 and not named:
-        b += '<p class="note">The app runs without container images, so there are none to scan.</p>'
-    if secrets:
-        b += "<h2>Passwords or keys in the code</h2>" + table(["File", "#Line", "Kind"], [[e(x["file"]), x.get("line") or "", e(x.get("title") or x.get("rule"))] for x in secrets])
-    groups: Dict[tuple, list] = defaultdict(list)
+    count = {x: int((s.get("counts") or {}).get(x, 0)) for x in SEVERITY}
+    total, secrets, setup = sum(count.values()), s.get("secrets") or [], s.get("setup")
+    worst = lambda sev: SEVERITY.index(sev) if sev in SEVERITY else 9
+    # our own code first: what this build wrote and can change
+    static = (newest(code, "quality") or {}).get("static") or []
+    guards = [x for x in static if x.get("security")]
+    hard = [x for x in setup or [] if x["severity"] in ("CRITICAL", "HIGH")]
+    own = [["The code we wrote", *((pill("ok", "No findings") if all(x["status"] == "pass" for x in guards) else pill("bad", "Has findings"),
+                                   "Checked with security rules by " + e(", ".join(x["name"] for x in guards))
+                                   + ("" if len(guards) == len(static) else ". Not checked for security, only for style and faults: the part read by "
+                                      + e(", ".join(x["name"] for x in static if not x.get("security"))))) if guards else
+                                  (pill("part", "Not checked"), "No check with security rules is set up for this code"))],
+           ["Passwords or keys in the code", pill("bad", f"{len(secrets)} found") if secrets else pill("ok", "None"), "Every file git does not ignore"],
+           ["Our setup files", pill("part", "Not checked") if setup is None else pill("bad" if hard else "part", f"{len(setup)} findings") if setup else pill("ok", "No findings"), "How the app's containers are built and started"]]
+    # packages: one line per package that a newer version repairs; the rest is only listed
+    fixable, waiting = defaultdict(list), defaultdict(list)
     for v in listed:
-        groups[(str(v["severity"]).upper(), v["id"], re.sub(r"^[\w.@/-]+: ", "", v.get("title") or ""))].append(v)
-    for name, want in (("Critical and high: fix these first", ("CRITICAL", "HIGH")), ("Medium and low", ("MEDIUM", "LOW", "UNKNOWN"))):
-        g = sorted(((k, v) for k, v in groups.items() if k[0] in want), key=lambda kv: (SEVERITY.index(kv[0][0]) if kv[0][0] in SEVERITY else 9, kv[0][1]))
-        if g:
-            b += f"<h2>{name}</h2>" + table(["Weakness", "What it is", "Where, and the version that fixes it"], [
-                [f"{e(k[1])}<br>{pill('bad' if k[0] in ('CRITICAL', 'HIGH') else 'no', k[0].capitalize())}", e(k[2]),
-                 "<br>".join(sorted({f"{e(v['package'])} {e(v['installed'])} → {e(v['fixed']) if v.get('fixed') else 'no fixed version yet'}" for v in vs}))] for k, vs in g])
+        (fixable if v.get("fixed") else waiting)[(v["package"], v["installed"], v.get("target") or "")].append(v)
+    serious = [v for v in listed if v.get("fixed") and v["severity"] in ("CRITICAL", "HIGH")]
+    name_of = {t["target"]: "our app's libraries" if t["target"] == "repository" else e(t["target"]) + (" (ready-made)" if t.get("built") is False else "") for t in targets}
+
+    def packages(groups: dict, fix: bool) -> str:
+        out = []
+        for (name, have, where), vs in sorted(groups.items(), key=lambda kv: (kv[0][2] != "repository", min(worst(v["severity"]) for v in kv[1]), str(kv[0][0]))):
+            top = min((v["severity"] for v in vs), key=worst)
+            ids = sorted({str(v["id"]) for v in sorted(vs, key=lambda v: worst(v["severity"]))}, key=lambda i: min(worst(v["severity"]) for v in vs if str(v["id"]) == i))
+            out.append([f"{e(name)} {e(have)}"] + ([e(", ".join(sorted({v["fixed"] for v in vs}))[:120])] if fix else [])
+                       + [name_of.get(where, e(where)), pill("bad" if top in ("CRITICAL", "HIGH") else "no", top.capitalize()), len(vs), e(", ".join(ids[:3]) + (f" and {len(ids) - 3} more" if len(ids) > 3 else ""))])
+        return table(["Package"] + (["Repaired in"] if fix else []) + ["Where", "Worst", "#Weaknesses", "Which"], out)
+
+    b = "<h2>Our own code</h2>"
+    if holes:
+        b = f'<p class="warn"><b>This scan is not complete.</b> {holes} of {len(targets)} parts were not scanned, or not in the version that was tested.</p>' + b
+    b += "<p>What this build wrote, and so what it can put right itself.</p>" + table(["Part", "Result", "How it was checked"], own)
+    if secrets:
+        b += "<h3>Passwords or keys in the code</h3>" + table(["File", "#Line", "Kind"], [[e(x["file"]), x.get("line") or "", e(x.get("title") or x.get("rule"))] for x in secrets])
+    if setup:
+        b += "<h3>Findings in our setup files</h3>" + table(["File", "What was found", "What repairs it", "Weight"], [
+            [e(x["file"]) + (f", line {x['line']}" if x.get("line") else ""), e(x.get("title")), e(x.get("fix")), pill("bad" if x["severity"] in ("CRITICAL", "HIGH") else "no", x["severity"].capitalize())]
+            for x in sorted(setup, key=lambda x: (worst(x["severity"]), str(x["file"])))])
+    b += "<h2>Packages made by others</h2>"
+    b += (f"<p>{total} known weaknesses are in packages the app uses but this build did not write. "
+          f"{len(serious)} critical or high ones have a repaired version: choosing it is ours to do.</p>" if total else "<p>No known weakness was found in the packages.</p>")
+    up = {g: vs for g, vs in fixable.items() if any(v["severity"] in ("CRITICAL", "HIGH") for v in vs)}
+    rest = {g: vs for g, vs in fixable.items() if g not in up}
+    if up:
+        b += "<h3>Upgrade these</h3>" + packages(up, True)
+    if rest:
+        b += f"<details><summary>Medium and low, with a repaired version ({len(rest)} packages)</summary>{packages(rest, True)}</details>"
+    if waiting:
+        b += f"<details><summary>No repaired version yet, listed only ({len(waiting)} packages)</summary>{packages(waiting, False)}</details>"
     if finds is None and count["MEDIUM"] + count["LOW"]:
         b += '<p class="note">This scan only counted the medium and low ones.</p>'
-    b += "<h2>What this report does not cover</h2><p>It finds known weaknesses in libraries and images, and passwords or keys left in the code. It is not a penetration test: nobody tried to break into the running app.</p>"
+    b += "<h2>What was scanned</h2>" + table(["Part", "Result", "Image"], rows)
+    if len(targets) == 1 and not named:
+        b += '<p class="note">The app runs without container images, so there are none to scan.</p>'
+    outside = services_table(code, profile)
+    b += outside and "<h2>Outside services</h2><p>Run by others, so not scanned here. The app's side of each connection is part of our own code above.</p>" + outside
+    b += "<h2>What this report does not cover</h2><p>It is not a penetration test: nobody tried to break into the running app.</p>"
+    clean = not secrets and not hard and all(x["status"] == "pass" for x in guards)
+    unseen = not guards or len(guards) < len(static) or setup is None
+    words = "our own code: " + ("no finding" if clean else ", ".join(x for x in (
+        "security findings" if any(x["status"] != "pass" for x in guards) else "", f"{len(secrets)} passwords or keys" if secrets else "", f"{len(hard)} serious setup findings" if hard else "") if x))
+    words += " (not all of it checked)" if unseen else ""
+    words += f"; packages: {len(up)} to upgrade" if up else "; packages: none to upgrade"
     return page(app, "Vulnerability report", [("Scanned", day(s.get("at"))), ("Version of the code", str(s.get("commit") or "")[:7] or "not recorded"), ("Tool", str(s.get("tool") or "").replace("aquasec/trivy:", "Trivy "))],
-                "Known weaknesses in the code, its libraries and the images the app runs from, and what fixes each one.", b), {
-        "ok": not holes and not secrets and not count["CRITICAL"] and not count["HIGH"], "complete": not holes, "counts": count, "secrets": len(secrets),
-        "summary": ("not complete; " if holes else "") + (words or "no known weakness")}
+                "Our own code first, then the packages made by others.", b), {
+        "ok": not holes and clean and not unseen and not serious, "complete": not holes, "counts": count, "secrets": len(secrets), "setup": len(setup or []), "to_upgrade": len(up),
+        "summary": ("not complete; " if holes else "") + words}
 
 
 def pdf(files: List[Path]) -> List[Path]:
