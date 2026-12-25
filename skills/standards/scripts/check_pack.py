@@ -9,7 +9,9 @@ Checks, each reported as `FAIL <what>`:
   checks     every rule with a check (not "review") has checks/<check>.py (or .mjs/.sh); each runs on an empty
              folder and on a small sample tree, exits 0 or 1 (never 2, never a crash, within 120 s)
   defaults   no rule repeats a default rule's text under a new id (same id replaces; a new id adds)
-  answers    every architecture answer names a question that exists and has a why; a choice fits the options
+  answers    every architecture answer names a question that exists and has a why; a choice fits the options; an answer for
+             one environment (K1@env:test) only where the question may differ per environment
+  services   every shared service has a name of its own and a source whose quote is word for word in its text
 Writes <draft>/pack-check.json {ok, rules, checked, review, problems}. Exit 0 ok, 1 problems.
 """
 import json
@@ -52,7 +54,8 @@ def main() -> int:
         if spec.get("layer") not in ("org", "project"):
             problems.append(f"shape: layer is {spec.get('layer')!r}, not org or project")
     rules = spec.get("rules") or []
-    if spec and not rules:
+    services = spec.get("services") or []
+    if spec and not rules and not services and not spec.get("architecture"):
         problems.append("shape: no rules")
     texts = {}
     for t in (d / "text").glob("*.txt") if (d / "text").is_dir() else []:
@@ -110,7 +113,30 @@ def main() -> int:
         qs = {q["id"]: q for q in json.loads((d / "elixa" / "architecture-questions.json").read_text())}
     except (OSError, ValueError):
         qs = None
-    for qid, a in (spec.get("architecture") or {}).items():
+    seen = set()
+    for n, s in enumerate(services, 1):
+        name = s.get("name") if isinstance(s, dict) else None
+        if not name:
+            problems.append(f"services: number {n} has no name")
+            continue
+        if name.lower() in seen:
+            problems.append(f"services: {name} twice")
+        seen.add(name.lower())
+        src = s.get("source") or {}
+        body = texts.get(src.get("file", ""))
+        if body is None or norm(src.get("quote", "")) not in body or len(norm(src.get("quote", ""))) < 12:
+            problems.append(f"services: {name}'s quote is not word for word in {src.get('file')!r}")
+        if s.get("address") is not None and not isinstance(s["address"], dict):
+            problems.append(f"services: {name}'s address is an object, environment -> address")
+    answers = spec.get("architecture") or {}
+    if not isinstance(answers, dict):
+        problems.append("shape: architecture is an object, question -> {value, why}")
+        answers = {}
+    for fid, a in answers.items():
+        qid, _, where = fid.partition("@")
+        if "@" in fid and (not re.fullmatch(r"env:[^,:@]+", where) or (qs is not None and qid in qs and not qs[qid].get("per_environment"))):
+            problems.append(f"answers: {fid}: write K1@env:<one environment>, and only for a question that may differ per environment")
+            continue
         if qs is not None and qid not in qs:
             problems.append(f"answers: {qid} is not an architecture question")
             continue
@@ -120,7 +146,7 @@ def main() -> int:
         q = (qs or {}).get(qid) or {}
         if q.get("type") == "choice" and q.get("options") and a["value"] not in q["options"]:
             problems.append(f"answers: {qid} = {a['value']!r} is not one of {q['options']}")
-    res = {"ok": not problems, "rules": len(rules), "checked": checked, "review": review, "problems": problems}
+    res = {"ok": not problems, "services": len(services), "rules": len(rules), "checked": checked, "review": review, "problems": problems}
     (d / "pack-check.json").write_text(json.dumps(res, indent=1))
     for p in problems:
         print(f"FAIL {p}")

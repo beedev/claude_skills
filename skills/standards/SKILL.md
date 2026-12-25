@@ -1,6 +1,6 @@
 ---
 name: standards
-description: Drafts an Elixa standards pack from a customer's standards documents (coding standards, architecture guidelines, a design system or component kit, PDFs, Word, Markdown), for a person to approve on Elixa's Setup › Standards tab. Every rule quotes the sentence it came from; every rule a script can test gets a check script that scans the whole code; the answers the documents decide become locked architecture answers; what the customer says they do not use becomes the not-taken list. Launched by Elixa as "/standards draft" in a planning folder, after Elixa copied the documents to inputs/standards-draft/sources/.
+description: Drafts an Elixa standards pack from a customer's standards documents (coding standards, architecture guidelines, a platform or deployment guide, a design system or component kit, PDFs, Word, Markdown, settings files), for a person to approve on Elixa's Setup › Standards tab. Every rule quotes the sentence it came from; every rule a script can test gets a check script that scans the whole code; the answers the documents decide, also where the customer's apps run, become locked architecture answers; the services their apps share become a list projects pick from; what the customer says they do not use becomes the not-taken list. Launched by Elixa as "/standards draft" in a planning folder, after Elixa copied the documents to inputs/standards-draft/sources/.
 ---
 
 # /standards draft: from the customer's documents to a pack
@@ -29,7 +29,7 @@ command per call: no `cd`, no `&&`, no variable in front of the command. The cur
    does not mention is left out of the draft (the default stays in force).
 3. **Write the pack** in `inputs/standards-draft/pack/`:
    - `standards.json`: `{"name": "<customer> standards", "layer": "org", "about": "...", "rules": [...],
-     "architecture": {...}, "not_taken": [...]}`.
+     "architecture": {...}, "services": [...], "not_taken": [...]}`.
      - A rule is `{"id", "rule", "covers": [ui|backend|auth|data|docs|build ...], "check": "<check id>" or "review",
        "source": {"file": "<source file>", "quote": "<the sentence, word for word>"}}`. Only binding statements
        ("must", "always", "never", "use X", a table of required values) become rules; advice ("consider", "prefer
@@ -38,6 +38,15 @@ command per call: no `cd`, no `&&`, no variable in front of the command. The cur
        (B = pattern, H1 backend, H2 frontend, H3 build tools, J = security). The questions, with their
        options, are in `inputs/standards-draft/elixa/architecture-questions.json`. Each is `{"value": ..., "why": "<file>: <quote>"}`; the value
        must fit the question's options. Leave a question out when the documents do not decide it.
+       **Where the customer's apps run belongs here, never in `not_taken`**: the section K questions (hosting, environments, how a
+       version is released and who approves it, runtime platform, data services, network, sizing, backups) with J2 (secrets) and
+       A7 (regions). A platform guide, a pipeline or a values file decides them as much as a coding standard decides H1. When
+       test and production differ, one answer each, `"K1@env:test"`, only for questions with `per_environment` true.
+     - `services`: the shared services the customer's apps may use (payments, messages, sign-in, search):
+       `[{"name", "owner", "test_version": true | false, "exchange", "when_down", "address": {"test": "...", "production": "..."},
+       "source": {"file", "quote"}}]`. `exchange`: what is sent, what comes back, and how (in the same call, later as an event, as
+       a file). Leave out what the documents do not say. An address may name its secret, never the secret's value; `***` in a
+       source is a value Elixa hid. A system one application alone talks to is not a shared service.
      - `not_taken`: `[{"what", "why"}]`, what the customer says they do not use or have dropped.
    - `constraints.md`: the rules in plain English by area, each with its source.
    - `DESIGN.md`, only when the sources include a design system or UI guidelines: colours, type, spacing, components
@@ -56,7 +65,7 @@ command per call: no `cd`, no `&&`, no variable in front of the command. The cur
    `inputs/standards-draft/pack-check.json`; Elixa offers "Use this pack" only when it says ok. Fix what it reports
    and run it again until it passes.
 5. **Hand over.** One Elixa notification (codeloom_notify, kind report, skill standards): the number of rules (checked
-   by script and judged by a person), the answers it would lock, the not-taken items, whether it replaces the design,
+   by script and judged by a person), the answers it would lock (where their apps run apart from the rest), the shared services, the not-taken items, whether it replaces the design,
    and anything in the documents you could not turn into a rule. The person approves on Setup › Standards.
 
 Never write into `inputs/standards/` (the project's standards in force): only Elixa changes it, when the person

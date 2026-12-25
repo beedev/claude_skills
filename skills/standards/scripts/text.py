@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 TEXT = {".md", ".txt", ".markdown", ".rst", ".json", ".yaml", ".yml", ".csv", ".css", ".java", ".ts", ".tsx", ".js",
-        ".mjs", ".py", ".xml", ".properties", ".gradle", ".kts", ".sql"}
+        ".mjs", ".py", ".xml", ".properties", ".gradle", ".kts", ".sql", ".ini", ".conf", ".cfg", ".toml", ".tf", ".tfvars", ".env"}
 
 
 def pdf(f: Path) -> str:
@@ -51,7 +51,7 @@ def text_of(f: Path) -> str | None:
     if s in (".html", ".htm"):
         t = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", f.read_text(errors="replace"), flags=re.S | re.I)
         return html.unescape(re.sub(r"<[^>]+>", " ", t))
-    if s in TEXT:
+    if s in TEXT or f.name.lower().startswith((".env", "dockerfile")):
         return f.read_text(errors="replace")
     return None
 

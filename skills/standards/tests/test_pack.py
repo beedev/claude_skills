@@ -52,3 +52,17 @@ def test_what_must_never_reach_a_person_is_caught(tmp_path):
     for want in ("quote is not word for word", "boom.py exits 3", "no such script", "repeats the default rule secrets",
                  "'serverless' is not one of", "Z9 is not an architecture question"):
         assert want in out, (want, out)
+
+
+def test_where_apps_run_and_shared_services_need_their_sentence(tmp_path):
+    d = draft(tmp_path, [], {"K1@env:test": {"value": "on-premises", "why": "std.md: ..."}, "B1@env:test": {"value": "monolith", "why": "x"}})
+    (d / "elixa" / "architecture-questions.json").write_text(json.dumps([{"id": "K1", "type": "text", "per_environment": True},
+                                                                       {"id": "B1", "type": "choice", "options": ["monolith"]}]))
+    p = d / "pack" / "standards.json"
+    spec = json.loads(p.read_text())
+    ok = {"name": "Payments", "owner": "payments team", "source": {"file": "std.md", "quote": "Every service MUST log through SLF4J"}}
+    p.write_text(json.dumps({**spec, "services": [ok, {**ok, "name": "Mail", "source": {"file": "std.md", "quote": "Mail is sent by magic"}}]}))
+    code, out = check(d)
+    assert code == 1 and "Mail's quote" in out and "B1@env:test" in out and "K1@env:test" not in out and "Payments" not in out
+    p.write_text(json.dumps({**spec, "services": [ok], "architecture": {"K1@env:test": {"value": "on-premises", "why": "std.md: ..."}}}))
+    assert check(d)[0] == 0                                                 # a pack may hold only a platform
