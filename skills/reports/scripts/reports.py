@@ -202,7 +202,8 @@ def judge(code: Path, all_runs: Optional[List[dict]] = None) -> dict:
     rows, retired = boards(code)
     last = used[-1]["record"] if used else {}
     gone = {(t.get("story"), t.get("criterion")): t.get("retired_by") for t in retired}
-    parked = set(last.get("parked_before") or [])
+    parked = {**{k: "set aside by an earlier build" for k in last.get("parked_before") or []},
+              **{k: f"parked: {v}" for k, v in (last.get("parked_tests") or {}).items()}}
     by: Dict[tuple, List[dict]] = defaultdict(list)
     loose = []
     keys = {r["key"]: len(r["criteria"]) for r in rows}
@@ -224,8 +225,7 @@ def judge(code: Path, all_runs: Optional[List[dict]] = None) -> dict:
         checks = []
         for i, text in enumerate(r["criteria"], 1):
             replaced = gone.get((r["key"], f"AC-{i}"))
-            mine = by.get((r["key"], i)) or [{"title": "", "status": "not run", "why": "set aside by an earlier build"
-                                              if r["key"] in parked else "no test was run for this"}]
+            mine = by.get((r["key"], i)) or [{"title": "", "status": "not run", "why": parked.get(r["key"], "no test was run for this")}]
             checks.append({"n": i, "text": re.sub(r"^\(assumed\)\s*", "", str(text)), "replaced": replaced,
                            "tests": [] if replaced else sorted(mine, key=lambda t: t["title"])})
         state = [t["status"] for c in checks for t in c["tests"]]

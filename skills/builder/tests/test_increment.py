@@ -285,9 +285,36 @@ def test_a_tester_commit_that_touches_an_earlier_rows_test_is_reverted(tmp_path)
     before = snapshot(code)
     script("process_check.py", ["start", "BUILD"], code, env)
     r = script("run_session.py", ["blind", "BUILD"], code, env)
-    assert "weakened the tests and was reverted" in r.stdout, r.stdout + r.stderr
+    assert "changed tests outside its scope and was reverted" in r.stdout, r.stdout + r.stderr
     assert snapshot(code) == before
     assert "out of scope: tests/acceptance/BUILD/DR-001.spec.ts" in (code / ".elixa/test-changes.md").read_text()
+
+
+def test_a_questioned_test_of_an_earlier_row_may_be_corrected_but_never_weakened(tmp_path):
+    """CRM, 26 Dec: twelve corrections the tester had been asked for were thrown out as "out of scope", and lost."""
+    import run_session
+    code, board = finished_project(tmp_path)
+    script("process_check.py", ["start", "BUILD"], code, env_for(tmp_path, board))
+    t = code / "tests/acceptance/BUILD/DR-001.spec.ts"
+    sdir = code / ".elixa/sprints/BUILD"
+
+    def commit(text):
+        t.write_text(text)
+        (sdir / "verdicts.json").write_text('{"verdicts": [{"why": "the box is called Search"}]}')
+        subprocess.run(["git", "add", "-A"], cwd=code, check=True)
+        subprocess.run(["git", "commit", "-qm", "judged"], cwd=code, check=True)
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=code, capture_output=True, text=True).stdout.strip()
+        run_session.guard_session(code, "BUILD", "review", [sha])
+    before = t.read_text()
+    right = before + "\n// the box is called Search\n"
+    commit(right)
+    assert t.read_text() == before                      # nobody asked for it: the scope holds
+    assert "called Search" in (sdir / "verdicts.json").read_text()       # its reasons are kept
+    (sdir / "questioned-tests.md").write_text("- `tests/acceptance/BUILD/DR-001.spec.ts::AC-1` looks for a wrong name\n")
+    commit(right)
+    assert t.read_text() == right
+    commit("// no test any more\n")                     # asked for or not: a test that is taken away comes back
+    assert t.read_text() == right and "weakened the tests" in (code / ".elixa/test-changes.md").read_text()
 
 
 # ── 2. nothing is archived unless the build is finished; a new story with no slice is refused ─────────────────────

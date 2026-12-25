@@ -232,3 +232,11 @@ def test_the_fix_list_says_what_came_of_each_cause(tmp_path):
     rc, out, rec = report(code, "fixes")
     page = (code / rec["reports"]["fixes"]["file"]).read_text()
     assert rc == 0 and "1-C2" not in page and page.index("2-C1") < page.index("1-C1") and "not for the customer" in page, out
+
+
+def test_a_parked_requirement_is_not_proven_and_says_why(tmp_path):
+    code = folder(tmp_path)
+    round_(code, 1, [x for x in ALL if x[1] != "RQ-3"], parked_tests={"RQ-3": "the speed test comes later"})
+    report(code, "results")
+    q = next(x for x in json.loads((code / ".elixa/results/results.json").read_text())["requirements"] if x["key"] == "RQ-3")
+    assert q["result"] == "not proven" and any("parked: the speed test comes later" in w for w in q["not_run"]), q

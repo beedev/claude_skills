@@ -540,7 +540,8 @@ def merge_story(code: Path, st: dict, key: str) -> str:
     v = st["stories"][key]
     wt = tree_of(code, v["helper"])
     base = main_branch(code)
-    r = git(wt, "rebase", base)
+    # a record the worker's scripts touched after its last commit is no conflict: git refused five good fixes for it (CRM, 26 Dec 2026)
+    r = git(wt, "rebase", "--autostash", base)
     if r.returncode != 0:
         git(wt, "rebase", "--abort")
         if v["tries"] < 2:

@@ -201,13 +201,34 @@ def account(code: Path, sprint: str, key: str, commits: list) -> None:
 
 
 def revert(code: Path, sprint: str, commit: str) -> bool:
+    verdicts = f".elixa/sprints/{sprint}/verdicts.json"      # the tester's reasons outlive a change that is thrown out
+    said = _git(code, "show", f"{commit}:{verdicts}")
     r = subprocess.run(["git", "-C", str(code), "revert", "--no-edit", commit], capture_output=True, text=True)
     if r.returncode != 0:
         subprocess.run(["git", "-C", str(code), "revert", "--abort"], capture_output=True)
         return False
+    if said and not (code / verdicts).exists():
+        (code / verdicts).parent.mkdir(parents=True, exist_ok=True)
+        (code / verdicts).write_text(said + "\n")
     account(code, sprint, "adopted", [_git(code, "rev-parse", "HEAD")])
     account(code, sprint, "undone", [commit])
     return True
+
+
+def asked_for(code: Path, sprint: str, why: str) -> bool:
+    """True for an "out of scope" finding about a test this review was asked to judge (questioned-tests.md), or about a helper beside one.
+    CRM, 26 Dec 2026: 12 right corrections were thrown out, because an increment's scope is about writing its own tests and says nothing
+    about correcting one that was questioned. A LOOSENED finding is never excused here."""
+    m = re.match(r"out of scope: (\S+?):? ", why + " ")
+    if not m:
+        return False
+    try:
+        questioned = (code / ".elixa" / "sprints" / sprint / "questioned-tests.md").read_text()
+    except OSError:
+        return False
+    f = Path(m[1])
+    names = set(re.findall(r"[\w.-]+\.spec\.\w+", questioned))
+    return f.name in names or (".spec." not in f.name and any((code / f).parent.joinpath(n).is_file() for n in names))
 
 
 def guard_session(code: Path, sprint: str, mode: str, made: list) -> None:
@@ -215,13 +236,14 @@ def guard_session(code: Path, sprint: str, mode: str, made: list) -> None:
     its blind scope; log every commit's outcome."""
     scope = scope_file(code, sprint)
     for c in reversed(made):                         # newest first, so each revert applies cleanly
-        why = loosened(code, c, scope)
+        why = [w for w in loosened(code, c, scope) if not (mode == "review" and asked_for(code, sprint, w))]
+        what = "weakened the tests" if any(not w.startswith("out of scope") for w in why) else "changed tests outside its scope"
         subject = _git(code, "log", "-1", "--format=%s", c)
         if why:
             ok = revert(code, sprint, c)
-            test_log(code, f"{sprint} {mode}: {c[:7]} {subject} LOOSENED the tests ({'; '.join(why)}): "
+            test_log(code, f"{sprint} {mode}: {c[:7]} {subject} {what} ({'; '.join(why)}): "
                            + ("reverted" if ok else "could NOT be reverted automatically: a person must look"))
-            print(f"{mode} {sprint}: {c[:7]} weakened the tests and was " + ("reverted" if ok else "NOT reverted"))
+            print(f"{mode} {sprint}: {c[:7]} {what} and was " + ("reverted" if ok else "NOT reverted"))
         else:
             test_log(code, f"{sprint} {mode}: {c[:7]} {subject}")
 

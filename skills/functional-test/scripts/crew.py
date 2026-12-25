@@ -275,7 +275,7 @@ def fix(code: Path, sprint: str, sdir: Path) -> dict:
             elif {t.split("::")[0] for t in c["tests"]} <= moved:
                 c.update(state="changed", note=why or "the tester put the test right")
             else:
-                c.update(state="open", note=("the tester's correction did not go in: " + why) if mine else "the tester gave no verdict")
+                c.update(state="open", note=("the tester's correction did not go in: " + why) if mine else "the tester gave no verdict: read the last lines of .elixa/test-changes.md")
         wrong = [c for c in wrong if c["kind"] == "test"]
     todo = {}
     for c in causes:

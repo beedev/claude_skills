@@ -188,7 +188,10 @@ def main(argv: list) -> int:
     # rows that an earlier build left parked are not run (one rule with the sprint test: sprint_test.retired_grep)
     real_ai = service_check.real_ai_ready(code, profile)
     parked = increment.parked_before(code)
-    env["RETIRED_GREP"] = sprint_test.retired_grep(gone, real_ai, sorted(parked))
+    # builder.json "parkedTests" {KEY: why}: what a person put aside (a load test whose data would disturb every other test): never run,
+    # never counted as met, and named with its reason in the summary and the report
+    aside = {k: str(v) for k, v in (profile.get("parkedTests") or {}).items()}
+    env["RETIRED_GREP"] = sprint_test.retired_grep(gone, real_ai, sorted({*parked, *aside}))
     env["RETIRED_TESTS"] = str(sdir / "retired.json")
     if only:        # the same lever as for retired tests: skip every title (it starts with the file) that names none of the keys
         env["RETIRED_GREP"] += f"|^(?!.*\\b({'|'.join(only)})\\b)"
@@ -242,9 +245,11 @@ def main(argv: list) -> int:
         summary += f"; {len(tagged)} {sprint_test.needs_line(tagged)}"
     if parked:
         summary += f"; {increment.parked_line(parked)}"
+    if aside:
+        summary += f"; parked by a person, not run: {', '.join(sorted(aside))}"
     data = {"kind": "tests", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": ok,
             "commit": commit, "images": images, "blocker": blocker, "summary": summary, "suites": results, "retired": gone, "needs": tagged,
-            **({"only": only} if only else {}), "real_ai": real_ai, "parked_before": sorted(parked)}
+            **({"only": only} if only else {}), "real_ai": real_ai, "parked_before": sorted(parked), "parked_tests": aside}
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))
     print(f"full-run-{n} ({sprint}): {summary}. Written to {path}")

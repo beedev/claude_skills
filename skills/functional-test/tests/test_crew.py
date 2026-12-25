@@ -51,7 +51,7 @@ elif mode == "fix":
     n = (here / "src/shared.txt").read_text()
     time.sleep(1)
     (here / "src/shared.txt").write_text(n + args[0] + "\n" if how != "clash" else f"{args[0]} after {n.strip()}\n")
-    commit("fix " + args[0])
+    commit("fix " + args[0]); Path(".elixa/row.json").write_text(args[0])     # a record touched after the last commit
 '''
 
 
@@ -71,6 +71,7 @@ def folder(tmp_path):
     (s / "board.json").write_text(json.dumps({"rows": [{"key": k, "title": k, "status": "done", "criteria": ["a", "b"], "refs": {"design": f"SD-EP-{a}.md"}}
                                                        for k, a in AREAS.items()]}))
     (tmp_path / "fake.py").write_text(FAKE)
+    (code / ".elixa" / "row.json").write_text("{}")
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=code, check=True)
     sh(code, "config", "user.name", "t")
     sh(code, "config", "user.email", "t@t")
@@ -135,6 +136,7 @@ def test_one_cause_is_fixed_once_and_a_wrong_test_goes_to_the_tester_not_to_a_wo
     assert calls[:2] == ["causes BUILD", "review BUILD"], out
     # RQ-1 and RQ-3 fail by one cause: one worker. The lead passed RQ-5 over: its own story's worker takes it. RQ-4 has none
     assert sorted({c for c in calls if c.startswith("fix")}) == ["fix RQ-1 BUILD", "fix RQ-5 BUILD"]
+    assert "BRIEF RQ-1" in calls and "BRIEF RQ-1 retry" not in calls               # it went in the first time
     assert "says Close" in (code / ".elixa/sprints/BUILD/questioned-tests.md").read_text()
     assert set((code / "src/shared.txt").read_text().split()) >= {"RQ-1", "RQ-5"} and rc == 0, out
 
