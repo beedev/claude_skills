@@ -14,7 +14,7 @@ from pathlib import Path
 
 import boto3
 
-REGION, T0 = "eu-west-1", time.time()
+REGION, T0 = os.environ.get("AWS_REGION", "ap-south-1"), time.time()
 
 
 def say(*a):
