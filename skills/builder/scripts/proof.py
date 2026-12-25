@@ -18,6 +18,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import List, Optional
 
@@ -69,6 +70,16 @@ def folder(sdir: Path, label: str, kind: str) -> str:
     d.mkdir(parents=True, exist_ok=True)
     (root / ".gitignore").write_text("*\n")
     return str(d.resolve())
+
+
+def show_results(code: Path) -> None:
+    """After a test: the result per requirement for Elixa's Full test step, by the reports skill's own count. Never changes a test's outcome."""
+    script = Path(__file__).resolve().parents[2] / "reports" / "scripts" / "reports.py"
+    try:
+        r = subprocess.run([sys.executable, str(script), "results"], cwd=code, capture_output=True, text=True, timeout=120)
+        print((r.stdout or r.stderr).strip()[-300:])
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"results: not written ({e})")
 
 
 def head(code: Path) -> Optional[str]:

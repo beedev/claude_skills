@@ -179,6 +179,10 @@ def main(argv: list) -> int:
             if i and profile.get("refreshData"):
                 # fresh data before every suite, as a sprint round has: one suite's data never fails the next one
                 results.append(run(f"refresh before {name}", profile["refreshData"], sdir, n, env, timeout))
+                if st.get("start"):
+                    # a reset may restart the app; only the start waits until it is healthy (CRM, 26 Dec: four key journeys failed
+                    # against an app that was still starting)
+                    results.append(run(f"start before {name}", st["start"], sdir, n, env, timeout))
             results.append(run(name, cmd, sdir, n, {**env, **extra, "PROOF_DIR": proof.folder(sdir, f"full-run-{n}", name)},
                                timeout))
     if not blocker and any(isinstance(v, dict) and v.get("kind") == "enabler" for v in profile.get("services") or []):
@@ -188,7 +192,7 @@ def main(argv: list) -> int:
                        sdir, n, env, timeout)
         services["passed"], services["failed"], services["errors"] = None, 0, 0
         results.append(services)
-    tested = [r for r in results if not r["name"].startswith("refresh") and r["name"] not in ("start", "services")]
+    tested = [r for r in results if not r["name"].startswith(("refresh", "start before ")) and r["name"] not in ("start", "services")]
     passed = sum(r["passed"] or 0 for r in tested)
     unknown = [r["name"] for r in tested if r["failed"] == "unknown"]
     failed = sum((r["failed"] if isinstance(r["failed"], int) else 0) + (r["errors"] or 0) for r in tested)
@@ -214,6 +218,7 @@ def main(argv: list) -> int:
     path = sdir / f"full-run-{n}.json"
     path.write_text(json.dumps(data, indent=2))
     print(f"full-run-{n} ({sprint}): {summary}. Written to {path}")
+    proof.show_results(code)
     send_check(code, sprint, f"full-run-{n}", data)
     return 0 if ok else 1
 

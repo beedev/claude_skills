@@ -134,3 +134,25 @@ def test_nothing_to_report_on_leaves_no_old_report_standing(tmp_path):
     d.mkdir(parents=True)
     (d / "functional-test-report.html").write_text("an earlier build's")
     assert report(code)[0] == 2 and not (d / "functional-test-report.html").exists()
+
+
+def test_elixas_screen_gets_the_reports_own_count_after_every_test_with_the_picture_of_what_failed(tmp_path):
+    code = folder(tmp_path)
+    bad = {"what": "Total", "how": "toBe", "expected": "$70.00", "seen": "$65.00", "ok": False}
+    round_(code, 1, ALL, proof=[("✘", "RQ-3", 1, [bad])])
+    (code / "app/a.txt").write_text("2")
+    sh(code, "commit", "-qam", "fix")
+    round_(code, 2, [("✓", "RQ-2", 2), ("✘", "RQ-3", 1)], scope="failed-only", proof=[("✘", "RQ-3", 1, [bad])])
+    assert report(code, "results")[0] == 0
+    got = json.loads((code / ".elixa/results/results.json").read_text())
+    assert [h["counts"].get("met", 0) for h in got["history"]] == [1, 2] and got["final"] is False
+    p = next(r for r in got["requirements"] if r["key"] == "RQ-3")["problems"][0]
+    assert (p["expected"], p["seen"]) == ("$70.00", "$65.00") and (code / f".elixa/results/{p['picture']}.jpg").read_bytes() == PIXEL
+    assert "results" not in sh(code, "status", "--porcelain", "-uall")          # pictures of test data never enter git
+    count = report(code, "functional")[2]["reports"]["functional"]["results"]
+    assert {k: v for k, v in count.items() if v} == got["counts"]
+    # the last fix cycle, then nothing failing: both are final
+    round_(code, 3, [("✘", "RQ-3", 1)], scope="failed-only")
+    round_(code, 4, [("✘", "RQ-3", 1)], scope="failed-only")
+    report(code, "results")
+    assert json.loads((code / ".elixa/results/results.json").read_text())["final"] is True

@@ -180,4 +180,5 @@ export const test = baseTest.extend<{ proof: void }>({
   },
 });
 export type { APIRequestContext, APIResponse, Browser, BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
-export { request, devices } from '@playwright/test';
+// everything else the test tool offers (browsers, devices, request ...) as it is; `test` and `expect` above win over its own
+export * from '@playwright/test';

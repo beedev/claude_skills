@@ -342,6 +342,7 @@ def main(argv: list) -> int:
                                                              if r["kind"] in ORDER else 99)]}
     (sdir / f"round-{n}.json").write_text(json.dumps(out, indent=2) + "\n")
     keep_last_failed(code, st, sdir, n, restore=False)
+    proof.show_results(code)
     for r in results:
         print(f"{r['status'].upper():15s}{r['kind']:14s}{r.get('seconds', '-')}s")
     if gone:

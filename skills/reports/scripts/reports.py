@@ -5,6 +5,8 @@ what was asked (functional tests), how much of the code is tested (coverage), do
 
     python3 reports.py [functional|coverage|vulnerability|all]   write docs/reports/{functional-test,code-coverage,vulnerability}-report.html
                                        and docs/reports/reports.json (the counts the end review copies)
+    python3 reports.py results         only the result for Elixa's Full test step (.elixa/results/: results.json and the pictures of
+                                       what failed); the test scripts do this after every test
     python3 reports.py --pdf           also a PDF of each, made from the same page
     python3 reports.py --title "CRM"   the app's name on the first page (default: builder.json "title", else the folder)
 
@@ -26,6 +28,7 @@ import base64
 import html
 import json
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -34,6 +37,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 OUT = Path("docs") / "reports"
+RESULTS = Path(".elixa") / "results"
 SPRINTS = Path(".elixa") / "sprints"
 FILES = {"functional": "functional-test-report", "coverage": "code-coverage-report", "vulnerability": "vulnerability-report"}
 ROW = re.compile(r"^([A-Z]{2,3}-\d{1,4})\b")
@@ -100,7 +104,7 @@ def runs(code: Path) -> List[dict]:
         suites = [(r.get("kind") or r.get("name"), r) for r in d.get("results" if is_round else "suites") or []]
         if not is_round:
             suites = [("regression" if k == "regression" else "acceptance", {**r, "folder": r.get("name")}) for k, r in suites
-                      if not str(k).startswith("refresh") and k not in ("start", "services")]
+                      if not str(k).startswith(("refresh", "start before ")) and k not in ("start", "services")]
         suites = [(k, r) for k, r in suites if k in ("acceptance", "regression") and r.get("status") in ("pass", "fail")]
         if suites:
             out.append({"label": p.stem, "sprint": p.parent.name, "dir": p.parent, "at": str(d.get("at") or ""), "record": d,
@@ -157,9 +161,9 @@ def still_there(code: Path, t: dict, texts: dict) -> bool:
     return s is not None and ("${" in s or t["title"] in s.replace("\\'", "'").replace('\\"', '"').replace("\\`", "`"))
 
 
-def newest_results(code: Path) -> Tuple[List[dict], List[dict]]:
-    """(each test's newest result, the runs it was taken from)."""
-    all_runs = runs(code)
+def newest_results(code: Path, all_runs: Optional[List[dict]] = None) -> Tuple[List[dict], List[dict]]:
+    """(each test's newest result, the runs it was taken from). all_runs: only these, for the result as it stood earlier."""
+    all_runs = runs(code) if all_runs is None else all_runs
     start = max((i for i, r in enumerate(all_runs) if r["full"]), default=0)
     used, got = all_runs[start:], {}
     for r in used:
@@ -191,9 +195,9 @@ def area_of(row: dict) -> str:
 REASON = {"production": "needs the real production setup", "real-ai": "needs a real AI model"}
 
 
-def judge(code: Path) -> dict:
+def judge(code: Path, all_runs: Optional[List[dict]] = None) -> dict:
     """Every requirement with its checks, its tests and its result, and the tests that name no requirement."""
-    tests, used = newest_results(code)
+    tests, used = newest_results(code, all_runs)
     rows, retired = boards(code)
     last = used[-1]["record"] if used else {}
     gone = {(t.get("story"), t.get("criterion")): t.get("retired_by") for t in retired}
@@ -333,6 +337,16 @@ def checks_beside(code: Path, used: list) -> str:
     return "<h2>Checks of every screen</h2>" + table(["Check", "Result", "Not passing"], rows) if rows else ""
 
 
+def stand_ins(profile: dict, record: dict) -> List[str]:
+    """The outside services this test ran without: a stand-in answered for them, so a failure there may not be the app's."""
+    s = profile.get("services") or {}
+    out = [str(v.get("name") or k) for k, v in s.items() if isinstance(v, dict) and v.get("stub")] if isinstance(s, dict) else \
+        [str(v.get("name")) for v in s if isinstance(v, dict) and v.get("kind") == "gate" and v.get("status") != "connected"]
+    if record.get("real_ai") is False:
+        out.append("the AI model")
+    return sorted(set(out))
+
+
 def functional(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict]:
     j, age = judge(code), Age(code, profile)
     reqs, tests = j["requirements"], j["tests"]
@@ -379,16 +393,68 @@ def functional(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict
     if j["loose"]:
         b += f"<h2>Tests that name no requirement ({len(j['loose'])})</h2>" + table(["Test", "Result"], [[e(f"{Path(t['file']).name}: {t['title']}"), pill(*STATUS[t["status"]])] for t in j["loose"]])
     b += """<script>document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.pick button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('article[data-r]').forEach(a=>a.hidden=b.dataset.k!=='all'&&a.dataset.r!==b.dataset.k);document.querySelectorAll('section').forEach(s=>s.hidden=!s.querySelector('article:not([hidden])'))})</script>"""
-    stood = sorted(str(v.get("name") or k) for k, v in (profile.get("services") or {}).items() if isinstance(v, dict) and v.get("stub")) if isinstance(profile.get("services"), dict) else []
     last = j["used"][-1]
     head = git(code, "rev-parse", "--short", "HEAD")
     meta = [("Tested", day(last["at"])), ("Version of the code", (last["commit"] or "")[:7] or "not recorded"), ("Now at", head if last["commit"] and age.older(last["commit"]) else ""),
-            ("Where", "test setup, with test data"), ("Stand-ins for outside services", ", ".join(stood) or "")]
+            ("Where", "test setup, with test data"), ("Stand-ins, not the real service", ", ".join(stand_ins(profile, last["record"])))]
     out = page(app, "Functional test report", meta, "Each requirement: what was asked, what the app showed, and the result. The tests are written from the requirements by a tester that is not given the code.", b)
     return out, {"ok": count["met"] + count["replaced"] == len(reqs), "summary": f"{len(reqs)} requirements: {words}", "requirements": len(reqs),
                  "results": {k: count[k] for k in RESULT}, "tests": {"passed": ran["passed"], "failed": ran["failed"], "passed_before_last_change": n_old},
                  "journeys": {"passed": sum(t["status"] == "passed" for t in j["flows"]), "failed": sum(t["status"] == "failed" for t in j["flows"])},
                  "pictures": sum(len(t["pictures"]) for t in tests), "loose": len(j["loose"])}
+
+
+def problem(t: dict, asked: str, pictures: List[Path]) -> dict:
+    """One failed test as the screen shows it: what was asked, expected and seen, and the picture of the moment it failed."""
+    bad = next((c for c in t.get("checks") or [] if not c.get("ok")), None)
+    out = {"asked": asked or t["title"], "why": plain_error(t.get("error") or ""), "expected": None, "seen": None, "picture": None}
+    if bad:
+        out.update(what=bad.get("what"), expected=str(bad.get("expected"))[:200], seen=str(bad.get("seen"))[:200])
+    if t.get("pictures"):
+        pictures.append(Path(t["pictures"][-1]["path"]))
+        out["picture"] = len(pictures) - 1
+    return out
+
+
+def write_results(code: Path) -> Optional[dict]:
+    """The result of the newest test for Elixa's Full test step, in .elixa/results/: every number is the functional report's own.
+    The folder holds all it needs, so it can be shown for a test that ran in a copy. None when there is nothing to show."""
+    all_runs = runs(code)
+    j = judge(code, all_runs)
+    if not j["requirements"] or not j["tests"]:
+        return None
+    last = j["used"][-1]
+    # how the result moved from test to test, for the tests of this build only
+    mine = [i for i, r in enumerate(all_runs) if r["sprint"] == last["sprint"]]
+    history = []
+    for i in mine:
+        then = j if i == mine[-1] else judge(code, all_runs[:i + 1])
+        history.append({"test": all_runs[i]["label"], "at": all_runs[i]["at"], "counts": Counter(r["result"] for r in then["requirements"])})
+    profile = load(code / ".elixa" / "builder.json", {}) or {}
+    cycles = int((profile.get("testing") or {}).get("sprintRounds") or 3)
+    pictures: List[Path] = []
+    reqs = []
+    for r in j["requirements"]:
+        ts = [(c, t) for c in r["checks"] for t in c["tests"]]
+        reqs.append({"key": r["key"], "title": r["title"], "area": r["area"], "result": r["result"],
+                     "passed": sum(t["status"] == "passed" for _, t in ts), "failed": sum(t["status"] == "failed" for _, t in ts),
+                     "not_run": sorted({t.get("why") or "it did not run" for _, t in ts if t["status"] in ("not run", "skipped")}),
+                     "problems": [problem(t, c["text"], pictures) for c, t in ts if t["status"] == "failed"]})
+    rec = {"at": last["at"], "commit": last["commit"], "test": last["label"], "counts": history[-1]["counts"], "total": len(reqs),
+           # nothing follows: no requirement fails, or the fix cycles are used
+           "final": not any(r["result"] in ("partly", "not met") for r in reqs) or len(history) > cycles,
+           "history": history, "stand_ins": stand_ins(profile, last["record"]), "requirements": reqs,
+           "journeys": {"passed": sum(t["status"] == "passed" for t in j["flows"]), "failed": [
+               {"title": t["title"], **problem(t, "", pictures)} for t in j["flows"] if t["status"] == "failed"]}}
+    out = code / RESULTS
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    (out / ".gitignore").write_text("*\n")            # the pictures show test data: they stay on this computer
+    for n, p in enumerate(pictures):
+        if p.is_file():
+            shutil.copyfile(p, out / f"{n}.jpg")
+    (out / "results.json").write_text(json.dumps(rec, indent=1) + "\n")
+    return rec
 
 
 def newest(code: Path, kind: str) -> Optional[dict]:
@@ -499,6 +565,10 @@ def pdf(files: List[Path]) -> List[Path]:
 
 
 def main(argv: List[str]) -> int:
+    if argv == ["results"]:
+        got = write_results(Path.cwd())
+        print(f"results: {got['counts'].get('met', 0)} of {got['total']} requirements met" if got else "results: nothing to show yet")
+        return 0 if got else 2
     want_pdf = "--pdf" in argv
     argv = [a for a in argv if a != "--pdf"]
     which = argv.pop(0) if argv and argv[0] in (*FILES, "all") else "all"
@@ -512,6 +582,8 @@ def main(argv: List[str]) -> int:
     earlier = (load(code / OUT / "reports.json", {}) or {}).get("reports") or {}
     rec: Dict[str, Any] = {"at": datetime.now().isoformat(timespec="seconds"), "commit": git(code, "rev-parse", "HEAD") or None,
                            "reports": {} if which == "all" else earlier}
+    if which in ("all", "functional"):
+        write_results(code)                 # the screen and the report always show the same test
     files = []
     for name, make in (("functional", functional), ("coverage", coverage), ("vulnerability", vulnerability)):
         if which not in ("all", name):

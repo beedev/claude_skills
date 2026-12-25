@@ -52,6 +52,15 @@ def test_each_sprint_suite_gets_fresh_data_and_a_failure_is_never_written_as_zer
     assert "0 passed, 0 failed (and an unknown number in SL-01, SL-02)" in rec["summary"]
 
 
+def test_the_app_is_healthy_again_after_a_reset_between_two_suites(tmp_path):
+    code = code_folder(tmp_path, {"sprintTest": {"start": "touch up; echo start >> order.txt",
+                                                 "acceptance": "test -n \"$SPRINT\" && test -f up && echo tests >> order.txt && echo '  1 passed (1s)'"},
+                                  "refreshData": "touch up; rm -f up; echo reset >> order.txt"}, folders=("SL-01", "SL-02", "support"))
+    r = run("full_test.py", ["SL-02"], code)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (code / "order.txt").read_text().split() == ["reset", "start", "tests"] * 2
+
+
 def _state(code, stories):
     (code / ".elixa" / "build").mkdir(parents=True, exist_ok=True)
     (code / ".elixa" / "build" / "state.json").write_text(json.dumps({"stories": stories}))
