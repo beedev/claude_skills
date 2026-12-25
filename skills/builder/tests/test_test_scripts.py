@@ -75,13 +75,14 @@ def test_only_named_requirements_can_run_again_and_it_is_never_a_green_full_test
 
 
 def test_a_parked_requirement_is_not_run_and_is_named_with_its_reason(tmp_path):
-    code = code_folder(tmp_path, {"parkedTests": {"DN-003": "the speed test comes later"}, "sprintTest": {
+    code = code_folder(tmp_path, {"parkedTests": {"DN-003": "the speed test comes later", "DN-002 AC-3": "no Safari here"}, "sprintTest": {
         "start": "true", "acceptance": "printf '%s' \"$RETIRED_GREP\" > grep.txt; echo '  1 passed (1s)'"}}, folders=("BUILD",))
     r = run("full_test.py", ["BUILD"], code)
     skip = re.compile((code / "grep.txt").read_text())
     assert skip.search("acceptance/BUILD/DN-003.spec.ts AC-1 fast") and not skip.search("acceptance/BUILD/DN-004.spec.ts AC-1 up")
+    assert skip.search("acceptance/BUILD/DN-002.spec.ts AC-3 opens in Safari") and not skip.search("acceptance/BUILD/DN-002.spec.ts AC-1 installs")
     rec = json.loads((code / ".elixa/sprints/BUILD/full-run-1.json").read_text())
-    assert rec["parked_tests"] == {"DN-003": "the speed test comes later"} and "parked by a person, not run: DN-003" in r.stdout
+    assert rec["parked_tests"]["DN-003"] == "the speed test comes later" and "parked, not run: DN-002 AC-3, DN-003" in r.stdout
 
 
 def _state(code, stories):

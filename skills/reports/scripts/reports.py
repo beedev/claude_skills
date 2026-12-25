@@ -225,7 +225,7 @@ def judge(code: Path, all_runs: Optional[List[dict]] = None) -> dict:
         checks = []
         for i, text in enumerate(r["criteria"], 1):
             replaced = gone.get((r["key"], f"AC-{i}"))
-            mine = by.get((r["key"], i)) or [{"title": "", "status": "not run", "why": parked.get(r["key"], "no test was run for this")}]
+            mine = by.get((r["key"], i)) or [{"title": "", "status": "not run", "why": parked.get(f"{r['key']} AC-{i}") or parked.get(r["key"], "no test was run for this")}]
             checks.append({"n": i, "text": re.sub(r"^\(assumed\)\s*", "", str(text)), "replaced": replaced,
                            "tests": [] if replaced else sorted(mine, key=lambda t: t["title"])})
         state = [t["status"] for c in checks for t in c["tests"]]
@@ -524,12 +524,12 @@ def fixes(code: Path, tests: List[dict], sprint: str) -> List[dict]:
         out.append({**{k: i.get(k) for k in ("id", "cycle", "kind", "row", "where", "do", "size", "sure")}, "cause": hide(i.get("cause")), "note": hide(i.get("note")),
                     "requirements": rows, "tests": len(i.get("tests") or []), "failing": len(failing),
                     "outcome": "solved" if mine and not failing else "still" if failing and ran_since and i.get("state") == "changed" else i.get("state") or "open"})
-    rank = {"open": 0, "still": 1, "left": 2, "changed": 3, "solved": 4}
+    rank = {"open": 0, "still": 1, "left": 2, "changed": 3, "parked": 4, "solved": 5}
     return sorted(out, key=lambda i: (rank.get(i["outcome"], 9), -i["tests"], i["id"]))
 
 
 WHO = {"app": "The app", "test": "The test", "setup": "The test setup"}
-CAME = {"open": ("bad", "Nothing done yet"), "still": ("bad", "Changed, still fails"), "left": ("part", "Not fixed"), "changed": ("no", "Changed, not tested yet"), "solved": ("ok", "Solved")}
+CAME = {"open": ("bad", "Nothing done yet"), "still": ("bad", "Changed, still fails"), "left": ("part", "Not fixed"), "parked": ("no", "Parked, outside our control"), "changed": ("no", "Changed, not tested yet"), "solved": ("ok", "Solved")}
 
 
 def fix_page(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict]:
@@ -552,7 +552,7 @@ def fix_page(code: Path, profile: dict, app: str) -> Tuple[Optional[str], dict]:
                   + table(["", ""], [[f"<b>{e(k)}</b>", e(hide(v))] for k, v in facts if v]) + "</article>")
     words = ", ".join(f"{count[k]} {CAME[k][1].lower()}" for k in CAME if count[k])
     return page(app, "Fix list", [("After the test of", day(j["used"][-1]["at"]))], "Why each test failed, who must change what, and what came of it. One entry per cause: one cause often fails many tests.", b), {
-        "ok": count["solved"] == len(got), "summary": f"{len(got)} causes: {words}", "outcomes": dict(count)}
+        "ok": count["solved"] + count["parked"] == len(got), "summary": f"{len(got)} causes: {words}", "outcomes": dict(count)}
 
 
 def write_results(code: Path) -> Optional[dict]:

@@ -37,7 +37,9 @@ With 12 requirements or fewer one tester writes them all, with no lead.
      commands and the running note in `.elixa/builder.json`, the project's test settings file (not in git; make its values up, never print
      them) and stand-ins. Never app code, never a test, never a check made easier. A real key or account is a person's to give: say so and
      go on. **No test starts while a cause has no result:** the crew prints what still holds it. Settle each with
-     `python3 B/fix_list.py done ID "what you did"` or `leave ID "why not"` (a sentence a person understands). A test correction the tester
+     `python3 B/fix_list.py done ID "what you did"` or `leave ID "why not"` (a sentence a person understands). What
+     code can put right is fixed, functional or not. What depends on something outside our control (a browser this computer does not have, an
+     account only the customer can open, production) is parked, `park ID "what is missing"`: not run, shown as not proven, never as failed. A fault of the app is never parked. A test correction the tester
      worked out and could not put in: put in exactly that change, nothing else, then `done`. Then step 3 again.
    - Exit 0 or 6: go on.
 5. `python3 SKILL_DIR/../reports/scripts/reports.py functional --pdf`.

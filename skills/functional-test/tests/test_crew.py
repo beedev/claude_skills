@@ -238,3 +238,16 @@ def test_a_lead_that_cannot_work_starts_no_worker(tmp_path):
     code = folder(tmp_path)
     rc, out = run(code, "crew.py", "write", how="lead breaks")
     assert rc == 1 and "the allowance is used up" in out and (code / "calls.txt").read_text().splitlines() == ["testlead BUILD plan"]
+
+
+def test_what_is_outside_our_control_is_parked_and_a_fault_of_the_app_never_is(tmp_path):
+    code = folder(tmp_path)
+    write_tests(code)
+    full_run(code, 1, ("RQ-1", "RQ-5"))
+    run(code, "crew.py", "fix", how="setup")
+    fl = SCRIPTS.parents[1] / "builder" / "scripts" / "fix_list.py"
+    assert run(code, fl, "park", "1-C1", "we would rather not fix it")[0] == 2
+    rc, out = run(code, fl, "park", "1-C3", "the Safari test browser is not on this computer")
+    assert rc == 0 and "RQ-5 AC-1" in out, out
+    assert json.loads((code / ".elixa/builder.json").read_text())["parkedTests"] == {"RQ-5 AC-1": "the Safari test browser is not on this computer"}
+    assert "Nothing holds" in run(code, fl)[1]
