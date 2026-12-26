@@ -69,7 +69,7 @@ class Aws:
         return {"job": {"summary": {"status": "SUCCEED"}}}
 
     def get_branch(self, **_):
-        return {"branch": {"activeJobId": self.live}}
+        return {"branch": {"activeJobId": str(self.live).zfill(10) if self.live else self.live}}    # as the real one says it (26 Dec 2026)
 
 
 @pytest.fixture

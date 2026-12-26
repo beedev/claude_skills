@@ -282,9 +282,9 @@ def clean(p):
     for family in ("template", "backend", "keyflow"):
         for t in ecs.list_task_definitions(familyPrefix=f"{ID}-{family}")["taskDefinitionArns"]:
             ecs.deregister_task_definition(taskDefinition=t)
-    rds = aws.client("rds")                                    # nobody may delete an automatic backup: AWS does, a while after its database
+    # access is asked for at every look: a sign-in's keys may live 15 minutes only. Nobody may delete an automatic backup: AWS does, a while after its database
     for _ in range(30):
-        mine = [x for x in rds.describe_db_snapshots()["DBSnapshots"] if x["DBInstanceIdentifier"] == ID]
+        mine = [x for x in aws.client("rds").describe_db_snapshots()["DBSnapshots"] if x["DBInstanceIdentifier"] == ID]
         if not mine:
             break
         time.sleep(20)

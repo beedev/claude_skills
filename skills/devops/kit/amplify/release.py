@@ -297,35 +297,42 @@ def upload(r: Release, version: str) -> str:
     while time.time() < end:
         j = a.get_job(**at, jobId=d["jobId"])["job"]
         if j["summary"]["status"] == "SUCCEED":
-            return str(d["jobId"])
+            return str(int(d["jobId"])) if str(d["jobId"]).isdigit() else str(d["jobId"])
         if j["summary"]["status"] in ("FAILED", "CANCELLED"):
             raise Failed(f"Amplify could not take the files: {j['summary']['status']} {[x.get('statusReason') for x in j.get('steps') or []]}")
         time.sleep(2)
     raise Failed("Amplify did not finish in time")
 
 
+def live_job(r: Release) -> str:
+    """Amplify's number for the files that are live. It names one upload "1" when made and "0000000001" when live."""
+    n = str(r.aws("amplify").get_branch(appId=r.out("app"), branchName=r.env)["branch"].get("activeJobId"))
+    return str(int(n)) if n.isdigit() else n
+
+
 def serving(r: Release, version: str, job: str) -> str:
     """Is this version what people get? Amplify's word for which files are live, and the site itself when this computer may open it."""
-    a = r.aws("amplify")
     z = zipfile.ZipFile(io.BytesIO(r.read(f"builds/{version}-{r.env}.zip") or b""))
     page, url, end, wrong = z.read("index.html"), r.out("address"), time.time() + LIMIT, ""
+    good = 0                                                        # right three times in a row: a change reaches Amazon's edges one by one
     while True:
-        live = str(a.get_branch(appId=r.out("app"), branchName=r.env)["branch"].get("activeJobId"))
+        live = live_job(r)
         code, body, heads = fetch(f"{url}/{VERSION_FILE}?{time.time_ns()}")
         first = fetch(f"{url}/")
         if live != job:
-            wrong = f"Amplify serves its number {live}, not {job}"
+            good, wrong = 0, f"Amplify serves its number {live}, not {job}"
         elif r.e.get("allowed_cidrs") and code == 403 and first[0] == 403:
             said = "; the site refuses this computer, as it must, so its pages were not read"
             break
         elif code != 200 or body.decode(errors="replace").strip() != version or first[1] != page:
-            wrong = f"{url} answers {code} and is not this version"
+            good, wrong = 0, f"{url} answers {code} and is not this version"
         else:
             missing = [k for k, v in (r.s["web"].get("headers") or {}).items() if first[2].get(k.lower()) != v]
             deep = fetch(f"{url}/a-page/only-the-app-knows") if r.s["web"].get("fallback") else (200, page, {})
             wrong = f"these headers are missing: {', '.join(missing)}" if missing else "" if deep[0] == 200 and (deep[1] == page or r.s["web"]["fallback"] != "/index.html") \
                 else f"a page address inside the app answers {deep[0]}"
-            if not wrong:
+            good = 0 if wrong else good + 1
+            if good == 3:
                 said = f"; {url} gives exactly its files"
                 break
         if time.time() > end:
@@ -432,7 +439,7 @@ def status(r: Release) -> str:
     if not r.get(f"records/{r.env}/current.json").get("version"):
         return f"the web app is not released in {r.env}"
     now = recorded(r)
-    live = str(r.aws("amplify").get_branch(appId=r.out("app"), branchName=r.env)["branch"].get("activeJobId"))
+    live = live_job(r)
     r.serving = now["version"] if live == now["job"] else None
     return f"{now['version']} in {r.env}, since {now['at']}: {r.out('address')}" + ("" if r.serving else f"; BUT Amplify serves its number {live}, which no release made")
 
@@ -446,11 +453,25 @@ def preview(r: Release) -> str:
     return next((ln for ln in words.splitlines() if ln.startswith("Plan:")), "no change to the hosting")
 
 
+def tear_down(r: Release) -> None:
+    """Delete it all. Amplify limits how often a firewall is taken off an app and says "wait a few minutes"; so wait, up to 15."""
+    end = time.time() + 15 * 60
+    while True:
+        try:
+            r.terraform("destroy", "-auto-approve", "-input=false", "-no-color")
+            return
+        except Failed as e:
+            busy = "Rate exceeded" in str(e) or "Association for this resource is in progress" in str(e)
+            if not busy or time.time() > end:
+                raise
+            time.sleep(60)
+
+
 def destroy(r: Release) -> str:
     if r.env != "test":
         raise Refused("only the test environment can be deleted here. A person deletes production by hand")
     r.init()
-    r.step("delete everything", lambda: r.terraform("destroy", "-auto-approve", "-input=false", "-no-color") and None)
+    r.step("delete everything", lambda: tear_down(r))
     left = r.terraform("state", "list").split()
     if left:
         raise Failed("still there: " + ", ".join(left))
