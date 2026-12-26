@@ -51,6 +51,19 @@ def _json(p: Path, default: Any = None) -> Any:
         return default
 
 
+def same_elixa(root: Path, tmp: Path) -> Dict[str, str]:
+    """The planning folder asks the Elixa of this code folder. Without this, a run by hand asked the user-level server,
+    which can be another, older Elixa (the CRM, 26 Dec 2026: "Unknown tool")."""
+    own = ((_json(Path.home() / ".claude.json", {}) or {}).get("projects") or {})
+    servers = {str(f): (own.get(str(f)) or {}).get("mcpServers") or {} for f in (CODE, root)}
+    if os.environ.get("ELIXA_MCP_CONFIG") or (root / ".mcp.json").is_file() or "codeloom" in servers[str(root)] or "codeloom" not in servers[str(CODE)]:
+        return {}
+    f = tmp / "mcp.json"
+    f.touch(mode=0o600)
+    f.write_text(json.dumps({"mcpServers": servers[str(CODE)]}), encoding="utf-8")
+    return {"ELIXA_MCP_CONFIG": str(f)}
+
+
 def answers() -> Dict[str, Any]:
     """The deployment facts Elixa sent to the planning folder, brought up to date first when Elixa answers."""
     prof = _json(CODE / ".elixa/builder.json")
@@ -58,7 +71,9 @@ def answers() -> Dict[str, Any]:
         raise Refused("this is not a code folder Elixa knows (.elixa/builder.json is missing)")
     root = Path(prof.get("planningRoot") or ".").expanduser()
     if os.environ.get("ELIXA_SEND", "").lower() not in ("off", "0", "no"):
-        r = subprocess.run([sys.executable, str(SKILLS / "planner/scripts/elixa_upload.py"), "architecture"], cwd=root, capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sys.executable, str(SKILLS / "planner/scripts/elixa_upload.py"), "architecture"], cwd=root, capture_output=True, text=True,
+                               env={**os.environ, **same_elixa(root, Path(tmp))})
         if r.returncode:
             print("(Elixa did not answer, so these are the answers of the last planning run)")
     d = (_json(root / ".elixa/architecture.json", {}) or {}).get("deployment")

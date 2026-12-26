@@ -363,7 +363,8 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    failed"; a missing key is "not proven", never a failure.
    **An increment's known failures:** a row the archived build left parked (on the board now, and in
    `.elixa/build/BUILD-<n>/state.json`) is not run either: its key joins `$RETIRED_GREP` and the round says "N parked
-   in BUILD-<n>, not run". A change row of this build that changes such a story brings its tests back.
+   in BUILD-<n>, not run". A change row of this build that changes such a story brings its tests back, and so does a fix
+   to one of its tests (fix-list.json, `changed`) and `full_test.py --only <KEY>`.
    **Accessibility** runs in every round after the screens (`a11y_check.py`, on the app side of builder.json
    `screens`): every form control and button has a name, and every `<label for>` points at a control (CRM rerun 6:
    the pack's select took no id, and 10 tests failed late). A failure is fixed in the rows like any other; it is off

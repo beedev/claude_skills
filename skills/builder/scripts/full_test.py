@@ -187,7 +187,8 @@ def main(argv: list) -> int:
     # the tests tagged @needs-real-ai run when every AI enabler has a real key for the test stack; an increment's
     # rows that an earlier build left parked are not run (one rule with the sprint test: sprint_test.retired_grep)
     real_ai = service_check.real_ai_ready(code, profile)
-    parked = increment.parked_before(code)
+    # ... unless --only names the row: who asks for a row by its key gets it tested
+    parked = {k: v for k, v in increment.parked_before(code).items() if k not in (only or [])}
     # builder.json "parkedTests" {KEY or "KEY AC-n": why}: what is put aside (it depends on something outside our control, such as a browser
     # this computer does not have, or a load test whose data would disturb every other test): never run,
     # never counted as met, and named with its reason in the summary and the report

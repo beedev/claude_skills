@@ -395,7 +395,7 @@ def scan(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
     env_files = ignored_env_files(code)
     skips = [a for f in env_files for a in ("--skip-files", f"/src/{f}")]
     exit_code, text, secs = docker_trivy(["fs", "--scanners", "vuln,secret,misconfig", "--skip-check-update", "--format", "json", "--quiet",
-                                          "--skip-dirs", "/src/.elixa", *skips, "/src"], folder=code,
+                                          "--skip-dirs", "/src/.elixa", "--skip-dirs", "/src/.elixa-worktrees", *skips, "/src"], folder=code,
                                          maven=maven_cache(code, profile))
     try:
         targets.append({**parse_trivy(text, "repository"), "seconds": secs,

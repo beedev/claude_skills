@@ -269,6 +269,14 @@ def test_a_second_increment_builds_and_tests_only_the_new_story_beside_the_archi
         and not re.search(grep, f"{NEW} AC-1 the new thing works")
     assert "1 parked in BUILD-1, not run: DR-003" in r.stdout
 
+    # a fix to one of its tests brings the row back into the next round; a cause left as it is does not
+    fixes, look = new / "fix-list.json", "import sys, pathlib; sys.path.insert(0, sys.argv[1]); import increment; print(sorted(increment.parked_before(pathlib.Path('.'))))"
+    for state, parked in (("left", "['DR-003']"), ("changed", "[]")):
+        fixes.write_text(json.dumps({"items": [{"id": "1-C1", "cycle": 1, "state": state, "tests": ["DR-003.spec.ts::AC-1 works"]}]}))
+        got = subprocess.run([sys.executable, "-c", look, str(SCRIPTS)], cwd=code, capture_output=True, text=True)
+        assert got.stdout.strip() == parked, got.stdout + got.stderr
+    fixes.unlink()
+
     # the end check: the blind tester's checks pass, the archive commit is no unrecorded test change
     board.write_text(json.dumps({"rows": board_rows(d_status="done")}))
     r = script("process_check.py", ["end", "BUILD"], code, env)

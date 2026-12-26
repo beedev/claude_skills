@@ -274,12 +274,15 @@ def out_of_scope_files(code: Path) -> List[str]:
 def parked_before(code: Path) -> dict:
     """{key: "BUILD-<n>"}: the rows parked on the current board that an archived build had, whose tests are known to
     fail and are not run in this increment's rounds, unless a change row of this build changes the story (its new
-    criteria bring the story's tests back; the criteria it supersedes stay retired by Elixa)."""
+    criteria bring the story's tests back; the criteria it supersedes stay retired by Elixa) or the fix list says a
+    test of the row was put right since (the CRM, 26 Dec 2026: three rows fixed in the last round were not tested)."""
     if not increment(code):
         return {}
     board = _load(code / SPRINTS / BUILD / "board.json") or {}
     rows = [r for r in board.get("rows") or [] if isinstance(r, dict)]
     changed = {r.get("changes") or r.get("changes_key") for r in rows} - {None, ""}
+    fixes = (_load(code / SPRINTS / BUILD / "fix-list.json") or {}).get("items") or []
+    changed |= {str(t).split(".spec")[0] for i in fixes if i.get("state") == "changed" for t in i.get("tests") or []}
     where = {}
     for n in archives(code):
         for k in (archived_state(code, n).get("stories") or {}):
