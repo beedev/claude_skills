@@ -262,7 +262,8 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    `~/.m2` is, so the repository scan reads the libraries instead of asking Maven Central, which answers 429),
    adjusted to the folders you made. **One coverage entry for every part that has its own tests**, the frontend as
    much as the backend (the CRM App reported backend coverage only for 17 sprints, 2026-12-04); prove it once with
-   `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean).
+   `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT` (coverage measured, static analysis clean). It also runs `code_scan.py` (Opengrep
+   with the pinned security rules in `SKILL_DIR/opengrep`) over all of the project's own code; nothing has to be wired for it.
 2. **Blind tests, every story in one pass, while nothing is built yet.** `CREW = python3 SKILL_DIR/../functional-test/scripts/crew.py`: `CREW start
    write BUILD`, then `CREW wait` again and again while it exits 3. The testers' lead sets the shared ground, one tester per area
    writes at the same time, the lead checks the whole (12 stories or fewer: one tester); all of them blind. It writes `expected.json` and `tests/acceptance/BUILD/` from the requirements without seeing the code.

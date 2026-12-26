@@ -58,6 +58,7 @@ from typing import Any, Dict, List, Optional, Tuple
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from sprint_keys import PROJECT_KEY, is_key, latest as _latest, order as _order  # noqa: E402 - one definition
+import code_scan  # noqa: E402 - unsafe patterns in the code itself
 TRIVY = "aquasec/trivy:0.76.2"   # 2026-11-05; 0.77.0 was a day old when this was written
 SERIOUS = ("CRITICAL", "HIGH")
 TIMEOUT = 1800
@@ -235,16 +236,19 @@ def slice_check(code: Path, profile: dict, sprint: str) -> Dict[str, Any]:
         static.append({"name": s.get("name") or s["command"], "security": bool(s.get("security")), "command": s["command"], "exit": exit_code,
                        "seconds": secs, "status": "pass" if exit_code == 0 else "fail",
                        **({"tail": tail(text)} if exit_code else {})})
+    wired = bool(static)
+    static.append(code_scan.scan(code))                             # unsafe patterns, for every project: nobody has to wire it
     problems = []
     if not cov:
         problems.append("no coverage is wired (builder.json quality.coverage is empty)")
-    if not static:
+    if not wired:
         problems.append("no static analysis is wired (builder.json quality.static is empty)")
-    problems += [f"{s['name']} found problems (exit {s['exit']})" for s in static if s["status"] != "pass"]
+    problems += [f"{s['name']} did not run: {s.get('tail')}" if s["status"] == "notrun" else f"{s['name']} found problems (exit {s['exit']})"
+                 for s in static if s["status"] != "pass"]
     measured = [c for c in cov if c.get("measured")]
     words = ", ".join(f"{c['part']} {c['percent']}%" for c in measured) or "not measured"
     summary = f"line coverage {words}; static analysis " + (
-        "clean" if static and all(s["status"] == "pass" for s in static) else "has findings" if static else "not wired")
+        "clean" if static and all(s["status"] == "pass" for s in static) else "has findings" if any(s["status"] == "fail" for s in static) else "not complete")
     return {"commit": git_head(code), "kind": "quality", "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"),
             "ok": not problems, "summary": summary, "coverage": cov, "static": static, "problems": problems}
 

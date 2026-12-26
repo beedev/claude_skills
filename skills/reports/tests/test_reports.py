@@ -207,6 +207,21 @@ def test_our_own_code_comes_first_and_packages_are_a_list(tmp_path):
     (s / "quality-1.json").write_text(json.dumps({**quality, "static": [{"name": "Style", "status": "pass"}]}))
     got = report(code, "vulnerability")[2]["reports"]["vulnerability"]
     assert not got["ok"] and "not all of it checked" in got["summary"]
+    # one check that reads all of the code: the style check beside it is no gap; a helper script's finding is listed, and is no fault of the app
+    f = {"rule": "r1", "file": "scripts/x.py", "line": 3, "weight": "ERROR", "what": "Helper trouble. More words", "helper": True}
+    every = {"name": "Opengrep", "status": "pass", "security": True, "whole": True, "unread": [], "partly": [], "findings": [f]}
+    both = lambda x: (s / "quality-1.json").write_text(json.dumps({**quality, "static": [{"name": "Style", "status": "pass"}, x]}))
+    both(every)
+    got, page = report(code, "vulnerability")[2]["reports"]["vulnerability"], (code / "docs/reports/vulnerability-report.html").read_text()
+    assert got["ok"] and "not all of it" not in got["summary"] and "Not checked for security" not in page and "not in the app" in page and "Helper trouble" in page
+    both({**every, "unread": [".swift"]})
+    assert "not all of it checked" in report(code, "vulnerability")[2]["reports"]["vulnerability"]["summary"]
+    both({**every, "status": "fail", "findings": [{**f, "file": "src/a.tsx", "helper": False}]})
+    got = report(code, "vulnerability")[2]["reports"]["vulnerability"]
+    assert not got["ok"] and "security findings" in got["summary"]
+    both({**every, "status": "notrun", "findings": []})
+    assert "not all of it checked" in report(code, "vulnerability")[2]["reports"]["vulnerability"]["summary"]
+    (s / "quality-1.json").write_text(json.dumps(quality))
     # a serious finding in our own setup files is ours
     bad = {"file": "Dockerfile", "line": 1, "rule": "DS-1", "title": "runs as root", "fix": "add a user", "severity": "HIGH"}
     (s / "scan-1.json").write_text(json.dumps({**scan, "setup": [bad]}))

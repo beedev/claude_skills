@@ -661,12 +661,15 @@ def vulnerability(code: Path, profile: dict, app: str) -> Tuple[Optional[str], d
     worst = lambda sev: SEVERITY.index(sev) if sev in SEVERITY else 9
     # our own code first: what this build wrote and can change
     static = (newest(code, "quality") or {}).get("static") or []
-    guards = [x for x in static if x.get("security")]
+    guards = [x for x in static if x.get("security") and x.get("status") != "notrun"]
+    whole = next((x for x in guards if x.get("whole")), None)       # one check that reads every part of the code (code_scan.py)
+    blind = [f"files of the kind {', '.join(whole['unread'])}"] if whole and whole.get("unread") else [] if whole else \
+        [f"the part read by {x['name']}" for x in static if not x.get("security")]
     hard = [x for x in setup or [] if x["severity"] in ("CRITICAL", "HIGH")]
     own = [["The code we wrote", *((pill("ok", "No findings") if all(x["status"] == "pass" for x in guards) else pill("bad", "Has findings"),
                                    "Checked with security rules by " + e(", ".join(x["name"] for x in guards))
-                                   + ("" if len(guards) == len(static) else ". Not checked for security, only for style and faults: the part read by "
-                                      + e(", ".join(x["name"] for x in static if not x.get("security"))))) if guards else
+                                   + (f". Not checked for security: {e(', '.join(blind))}" if blind else "")
+                                   + (f". Read only in part by {e(whole['name'])}: {e(', '.join(Path(f).name for f in whole['partly']))}" if whole and whole.get("partly") else "")) if guards else
                                   (pill("part", "Not checked"), "No check with security rules is set up for this code"))],
            ["Passwords or keys in the code", pill("bad", f"{len(secrets)} found") if secrets else pill("ok", "None"), "Every file git does not ignore"],
            ["Our setup files", pill("part", "Not checked") if setup is None else pill("bad" if hard else "part", f"{len(setup)} findings") if setup else pill("ok", "No findings"), "How the app's containers are built and started"]]
@@ -690,6 +693,14 @@ def vulnerability(code: Path, profile: dict, app: str) -> Tuple[Optional[str], d
     if holes:
         b = f'<p class="warn"><b>This scan is not complete.</b> {holes} of {len(targets)} parts were not scanned, or not in the version that was tested.</p>' + b
     b += "<p>What this build wrote, and so what it can put right itself.</p>" + table(["Part", "Result", "How it was checked"], own)
+    found = [f for x in guards for f in x.get("findings") or []]
+    for title, note, part in (("Findings in the code we wrote", "", [f for f in found if not f.get("helper")]),
+                              ("In helper scripts, not in the app", "<p>Small programs used to build and test the app. They are not in what people use, so they do not count against it.</p>",
+                               [f for f in found if f.get("helper")])):
+        if part:
+            b += f"<h3>{title}</h3>{note}" + table(["File", "What was found", "Rule", "Weight"], [
+                [f"{e(f['file'])}, line {f['line']}", e(f["what"].split(". ")[0]), e(f["rule"]), pill("bad" if f["weight"] == "ERROR" else "part", {"ERROR": "High", "WARNING": "Medium"}.get(f["weight"], "Low"))]
+                for f in sorted(part, key=lambda f: (f["weight"] != "ERROR", f["file"]))])
     if secrets:
         b += "<h3>Passwords or keys in the code</h3>" + table(["File", "#Line", "Kind"], [[e(x["file"]), x.get("line") or "", e(x.get("title") or x.get("rule"))] for x in secrets])
     if setup:
@@ -716,7 +727,7 @@ def vulnerability(code: Path, profile: dict, app: str) -> Tuple[Optional[str], d
     b += outside and "<h2>Outside services</h2><p>Run by others, so not scanned here. The app's side of each connection is part of our own code above.</p>" + outside
     b += "<h2>What this report does not cover</h2><p>It is not a penetration test: nobody tried to break into the running app.</p>"
     clean = not secrets and not hard and all(x["status"] == "pass" for x in guards)
-    unseen = not guards or len(guards) < len(static) or setup is None
+    unseen = not guards or bool(blind) or any(x.get("status") == "notrun" for x in static) or setup is None
     words = "our own code: " + ("no finding" if clean else ", ".join(x for x in (
         "security findings" if any(x["status"] != "pass" for x in guards) else "", f"{len(secrets)} passwords or keys" if secrets else "", f"{len(hard)} serious setup findings" if hard else "") if x))
     words += " (not all of it checked)" if unseen else ""
