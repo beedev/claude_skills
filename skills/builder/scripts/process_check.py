@@ -719,14 +719,21 @@ def main(argv: list) -> int:
         check("23", "every row session recorded its outcome",
               [f"{g.stem} ended without its outcome: {g.read_text().strip()}" for g in guards])
     failed = [c for c in checks if not c["ok"]]
+    # what stories left for each other is said, never failed: a failed end check stops full auto (handoff.py)
+    warn = []
+    if phase == "end" and sprint == BUILD:
+        import handoff  # noqa: E402
+        warn = handoff.warnings(code)
     out = {"phase": phase, "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": not failed,
-           "checks": checks, **({"blind_scope": scope} if scope is not None else {})}
+           "checks": checks, **({"warnings": warn} if warn else {}), **({"blind_scope": scope} if scope is not None else {})}
     sdir.mkdir(parents=True, exist_ok=True)
     (sdir / f"process-{phase}.json").write_text(json.dumps(out, indent=2) + "\n")
     for c in checks:
         print(f"{'PASS' if c['ok'] else 'FAIL'}  item {c['item']:6s} {c['check']}")
         for p in c["problems"]:
             print(f"        - {p}")
+    for w in warn:
+        print(f"NOTE  {w}")
     print(f"\nprocess check {phase} {sprint}: {'OK' if not failed else f'{len(failed)} FAILED'}")
     # Elixa's Build tab shows the check (tasks/todo.md 5c item 1); sending never changes the check's result
     try:

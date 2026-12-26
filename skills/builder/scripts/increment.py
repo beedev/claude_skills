@@ -46,7 +46,7 @@ BUILD_DIR = Path(".elixa/build")
 SPRINTS = Path(".elixa/sprints")
 MARK = BUILD_DIR / "increment.json"
 MOVED = ("state.json", "lead-journal.md", "decisions", "helpers", "checks", "run.pid", "run.log", "run.exit",
-         "increment.json")
+         "increment.json", "handoff.json")
 SCOPE = "blind-scope.json"
 ARCHIVE = re.compile(r"^BUILD-(\d+)$")
 DONE = ("merged", "parked")

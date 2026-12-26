@@ -359,6 +359,9 @@ def check() -> str:
     if wrong:
         raise Refused("values without a true source:\n  - " + "\n  - ".join(wrong))
     d = answers()
+    import handoff
+    for x in handoff.for_release(CODE):
+        print(f"NOTE  left for the release by the build: {x}")
     codes = [kit("check") for _ in parts(d)]
     print(send())
     if any(codes):

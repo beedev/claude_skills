@@ -128,6 +128,25 @@ def standards_breach(code: Path, planning: str, base) -> str:
             + (f" (+{len(lines) - 15} more)" if len(lines) > 15 else ""))
 
 
+def left_unsaid(code: Path, key: str) -> str:
+    """The handoff record's two fields (scripts/handoff.py): who settles each departure, and what became of each thing
+    another story left for this one. Only in a build that keeps the record. Asked for once: it is never written down as
+    a failed guard, because that fails the end check and stops full auto."""
+    try:
+        given = json.loads((code / ".elixa/build/left-for-you.json").read_text())
+        r = json.loads((code / ".elixa" / "rows" / f"{key}.json").read_text())
+        if given.get("story") != key or r.get("status") != "done":
+            return ""
+        out = [f"the departure \"{str(d.get('what'))[:80]}\" does not say who settles it: \"settledBy\": \"nobody\" (a lasting "
+               "difference), a story's key, or \"release\"" for d in r["asBuilt"]["departures"] if not d.get("settledBy")]
+        done = {str(s.get("id")) for s in r.get("settled") or [] if s.get("file") and s.get("test")}
+        out += [f"{i['id']} was left for this story and \"settled\" does not name its file and test: {i['what']}"
+                for i in given.get("items") or [] if i["id"] not in done]
+        return "; ".join(out)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+
+
 def main() -> None:
     hook = json.load(sys.stdin)
     code = Path(hook.get("cwd") or ".")
@@ -146,6 +165,9 @@ def main() -> None:
         if breach:
             problems[keys[0]] = problems.get(keys[0], "") + ("; " if keys[0] in problems else "") + breach
     if not problems:
+        ask = "" if hook.get("stop_hook_active") or slice_mode else left_unsaid(code, keys[0])
+        if ask:
+            block("Before ending, complete .elixa/rows/" + keys[0] + ".json: " + ask)
         sys.exit(0)
     if hook.get("stop_hook_active"):
         (code / ".elixa" / "rows").mkdir(parents=True, exist_ok=True)

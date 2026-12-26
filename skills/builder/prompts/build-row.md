@@ -20,6 +20,11 @@ checks all four after your merge). Run `python3 {SKILL_DIR}/scripts/service_chec
 key empty (`wires.json` "empty") it records "wired-not-proven-no-key", which is right; never put a key anywhere, and
 never make the feature answer from the stand-in when the key is empty. Every later story that uses the service calls
 the seam.
+**What other stories left for this one** (BUILD): `.elixa/build/left-for-you.json` lists each thing an earlier story could
+not finish without yours (`items`: id, who left it, what). Do each one as part of this story and prove it with a test
+that goes through your code, then name it in the row's `settled` (step 6). With `"only": true` your story is built
+already: do these items and nothing else. An item that says a planning document changed: read the story pack again and
+bring this story's code and tests up to date with it.
 **A story built again** (BUILD): when `.elixa/build/previous-try.md` exists, read it before anything else. It
 says why your last try did not merge (the failing tests and where the full output is, or a conflict with main):
 the story is not merged, whatever the board says, so build it again on the current code and answer that failure
@@ -88,10 +93,15 @@ demo seed or another test's data (counts, phone numbers, names); the demo reset 
    - done: evidence names the commit, the test file and its result, and the **as-built note**: `asBuilt` =
      {"design": the refs "design" you followed, "criteria": [{"criterion": the WHEN/THEN text, "files": [the code
      files that implement it, paths from the code folder], "tests": [the tests that prove it, `path::name`]}],
-     "departures": [{"what": where the code differs from the design, "why"}] ([] when it does not)}, one entry
+     "departures": [{"what": where the code differs from the design, "why", "settledBy": who finishes it: "nobody" (a
+     lasting difference, nothing is missing), a story's key ("DR-003": it must still do something for this to work),
+     or "release" (known only when the app is released, such as an address)}] ([] when it does not)}, one entry
      per criterion of the row; and one evidence item {"kind": "as-built", "ref": ".elixa/rows/{KEY}.json", "note":
      one line per criterion, "<criterion> -> <files> -> <tests>", then the departures}. This closes the chain
      requirement -> design -> code -> test; the session cannot end without it (the Stop hook checks every file).
+     `"settled"` = [{"id", "file": the code file that does it, "test": the test that proves it, `path::name`, "note"}], one per
+     item of `left-for-you.json` you finished; leave out one you could not, and say why in "reason". Anything your
+     code only offers for others to call, or that a later story must connect, is a departure with that story's key.
    - parked: a question only a person can answer. Write the question as the reason and stop; never wait.
    - failed: what you tried and why it did not work.
 7. A planning document turns out wrong or unclear: still finish what you can, then `codeloom_board_update` with

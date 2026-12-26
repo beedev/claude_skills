@@ -40,9 +40,12 @@ NAMES = ("planner", "builder", "resolver", "discovery", "prototype", "standards"
 # others, and Elixa's tests check it offers their tools, but a misfit never stops a launched run (needs_here leaves
 # them out). The Elixa helper (Elixa docs/elixa/ELIXA-HELPER-CONSOLE-DESIGN-2026-12-15.md) is the first.
 OPTIONAL = ("elixa-helper",)
+# Tools the skills do without when Elixa does not have them yet: never a reason to refuse a run (the handoff record
+# informs a build and never holds it, builder/scripts/handoff.py)
+SOFT = {"codeloom_builder_plan_documents"}
 CONTRACT = 1                                     # the Elixa contract these skills are written for
 FILE = "elixa-requires.json"
-TOOL = re.compile(r"\bcodeloom_[a-z0-9_]*[a-z0-9]\b")
+TOOL = re.compile(r"(?<![.\w])codeloom_[a-z0-9_]*[a-z0-9]\b")      # not a function of a module (run_session.codeloom_server)
 MCP_PREFIX = re.compile(r"mcp__[A-Za-z0-9-]+__")    # how Claude Code names a server's tool
 OWN_DEF = re.compile(r"\b(?:def|function|const|let|var)\s+(codeloom_[a-z0-9_]+)")
 TEXT = {".md", ".py", ".js", ".json", ".txt", ".yaml", ".yml", ".sh"}
@@ -62,7 +65,7 @@ def required(skill: Path) -> Dict:
         found |= set(TOOL.findall(text))
         own |= set(OWN_DEF.findall(text))
     return {"generatedBy": "planner/scripts/elixa_compat.py generate", "contract": CONTRACT,
-            "tools": sorted(found - own)}
+            "tools": sorted(found - own - SOFT)}
 
 
 def _render(data: Dict) -> str:

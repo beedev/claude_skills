@@ -127,7 +127,7 @@ def send_check(code: Path, sprint: str, name: str, data: Any, screens: Any = Non
     return True
 
 
-def read_tool(code: Path, tool: str, args: dict) -> Any:
+def read_tool(code: Path, tool: str, args: dict, timeout: float = TIMEOUT_SEC) -> Any:
     """Call one Elixa read tool for the code folder's project (builder.json elixaProjectId is added to `args`).
 
     Used by process_check.py to read what a person recorded in Elixa (5c item 19). Unlike send_check this one raises
@@ -142,9 +142,9 @@ def read_tool(code: Path, tool: str, args: dict) -> Any:
                                              {"project_id": profile["elixaProjectId"], **args}, answer, tool),
                          daemon=True)
     t.start()
-    t.join(TIMEOUT_SEC)
+    t.join(timeout)
     if t.is_alive():
-        raise RuntimeError(f"no answer in {TIMEOUT_SEC} s")
+        raise RuntimeError(f"no answer in {timeout} s")
     out = answer.get("out")
     if out is None or (isinstance(out, dict) and "error" in out):
         why = answer.get("error") or (out or {}).get("detail") or (out or {}).get("error") or "no answer"

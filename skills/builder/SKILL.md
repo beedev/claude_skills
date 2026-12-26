@@ -315,6 +315,10 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    board, send the report and `RUN finish stopped "<stories merged, left>"`. Lines "NEEDS A PERSON <KEY>: <why>"
    are stories flagged twice or with no outcome: in full auto, park each with its why (`codeloom_board_update`); a
    story that needs a parked one was parked by the script. Never build a story by hand around the conductor.
+   **What stories leave for each other** (`scripts/handoff.py`, `.elixa/build/handoff.json`): the conductor records which
+   version of each planning document the build uses, hands what one story left to the story that must finish it, and
+   after the last wave runs one small fix story, one try, for each story with something open. **It never holds the
+   build**: nothing is flagged, parked or asked because of it. Never write the file yourself.
    **A target row gets a time budget** (Bharath 2026-12-05; the CRM App's RQ-113 "reach 90% line coverage" took most
    of SL-16's 4h40 and was carried anyway). A row whose "done" is a measured number rather than a behaviour (line
    coverage at least N%, a response time, a bundle size, a score) gets **45 minutes** of work: measure first, work on
@@ -405,7 +409,9 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
      waiting for a result a person would only confirm. When the last round has failures but **no blocker**, and each
      failing row was parked (step 4): record the rows that passed as accepted, each failing row
      as rejected with the note "parked after the full test: <the failure>", and approve the build with
-     by_name "PO agent (full auto)". The builder's own exceptions take the safe side instead of waiting: an amendment
+     by_name "PO agent (full auto)". A requirement with a "Not settled" line in `python3 SKILL_DIR/scripts/handoff.py show`
+     is recorded as rejected with that line as its note (Elixa records it so even when accepted is sent); the build is
+     still approved. The report notification holds what `handoff.py show` prints, except the settled lines. The builder's own exceptions take the safe side instead of waiting: an amendment
      (a known vulnerability accepted, a stack change, a requirement read differently) is not made, the decided
      version or requirement is kept and the row is parked with the question; a manual item is parked.
      **A reversible open question is decided, not parked** (Bharath 2026-12-13): a label, a default value, a layout

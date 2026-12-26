@@ -63,6 +63,7 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
+import handoff  # noqa: E402 - what stories leave for each other; it never holds the build
 import increment  # noqa: E402 - a second increment on a finished build (one definition with process_check.py)
 RUN_SESSION = SKILL / "scripts" / "run_session.py"
 GATE = SKILL / "scripts" / "standards_gate.py"
@@ -75,6 +76,7 @@ CONTRACT_DEFAULT = ["**/openapi*.yaml", "**/openapi*.yml", "**/openapi*.json", "
 SHARED_DEPS = ["node_modules", "frontend/node_modules", "web/node_modules", "ui/node_modules"]
 TICK = float(os.environ.get("BUILDER_TICK") or 5)
 NOTE_EVERY = 60
+PLAN_EVERY = float(os.environ.get("BUILDER_PLAN_EVERY") or 300)        # did a finished planner run change a document this build uses?
 STORY_MINUTES = 60      # a helper on one story longer than this is stuck: stopped, the story goes back once
 MAX_TRIES = 4           # tries of one story over the whole build; `retry` never resets the count (CRM rerun 6)
 UNION_DEFAULT = ["docs/changes/*.md", "CHANGELOG.md"]       # append-only logs every story writes: keep both sides
@@ -321,6 +323,7 @@ def prepare_tree(code: Path, helper: str, key: str, base: str) -> Path:
         git(wt, "reset", "--hard", check=True)
         git(wt, "clean", "-fdq", "-e", "node_modules")
         git(wt, "checkout", "-B", branch, base, check=True)
+    (wt / handoff.HANDED).unlink(missing_ok=True)       # git-excluded, so a clean keeps the last story's
     for d in profile(code).get("sharedDeps") or SHARED_DEPS:
         src, dst = code / d, wt / d
         if src.is_dir() and not dst.exists():
@@ -349,6 +352,7 @@ def start_helper(code: Path, st: dict, helper: str, key: str, n: int) -> subproc
     else:
         prev.unlink(missing_ok=True)
     wiring(code, st, key, wt)
+    handoff.hand(code, key, wt)
     v.update(status=BUILDING, helper=helper, since_head=git(code, "rev-parse", "HEAD").stdout.strip(),
              started=now(), tries=v["tries"] + 1, attempts=v.get("attempts", 0) + 1)
     done = sum(1 for x in st["stories"].values() if x["status"] == MERGED)
@@ -684,6 +688,60 @@ def stack_problems(code: Path):
     return out
 
 
+def settle(code: Path, st: dict, names: list, limit: float) -> bool:
+    """After the last wave: one small fix story, with one try, for each story something was left to (handoff.py). It is
+    merged by the same rules on a state of its own, so a failed one is left out and never flags or parks a built story.
+    True when a person asked the run to stop."""
+    queue = handoff.to_fix(code, st)
+    if not queue:
+        return False
+    journal(code, f"what stories left for each other: {', '.join(queue)} get one small fix story each")
+    own = {"stories": {}, "merges": []}
+    live, stop, last_note = {}, False, 0.0
+    while True:
+        for h, (key, p, began) in list(live.items()):
+            if p.poll() is None and time.monotonic() - began > limit * 60:
+                p.kill()
+                p.wait()
+            if p.poll() is None:
+                continue
+            del live[h]
+            wt, v = tree_of(code, h), own["stories"][key]
+            res, files = outcome(wt, key), changed_files(wt, main_branch(code))
+            why = "the fix story did not settle it"
+            if files and res.get("status") != "done":
+                why = f"the fix story did not finish: {res.get('reason') or res.get('note') or res.get('status') or 'no outcome'}"
+            elif files and merge_story(code, own, key) != MERGED:
+                why = f"the fix was not merged: {v['why']}"
+            else:
+                handoff.merged(code, st, key, wt, res, fixed=True)
+            handoff.close(code, key, why)
+            journal(code, f"the fix story of {key} ended; the build goes on")
+        if time.monotonic() - last_note > NOTE_EVERY:
+            stop = note(code, "settling what stories left for each other: "
+                              + (", ".join(k for k, *_ in live.values()) or ", ".join(queue))) or stop
+            last_note = time.monotonic()
+        for h in names:
+            if stop or not queue or h in live:
+                continue
+            key = queue.pop(0)
+            wt = prepare_tree(code, h, key, main_branch(code))
+            handoff.hand(code, key, wt, only=True)
+            for f in (wt / ".elixa/build/previous-try.md", wt / ".elixa/build/wires.json",
+                      code / ".elixa/build/decisions" / f"{key}.json"):       # of the story's own build
+                f.unlink(missing_ok=True)
+            own["stories"][key] = {**st["stories"][key], "status": BUILT, "helper": h, "tries": 2, "why": "",
+                                   "merges_seen": len(own["merges"])}
+            log = code / ".elixa" / "build" / "helpers" / f"{h}-{key}-fix-{datetime.now():%H%M%S}.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "w") as fh:
+                live[h] = (key, subprocess.Popen(helper_cmd("fix", key, ""), cwd=wt, stdout=fh, stderr=subprocess.STDOUT,
+                                                 stdin=subprocess.DEVNULL), time.monotonic())
+        if not live:
+            return stop
+        time.sleep(TICK)
+
+
 def summary(st: dict) -> str:
     c = {}
     for v in st["stories"].values():
@@ -727,9 +785,10 @@ def run(code: Path, helpers: int) -> int:
             st["stack_ok"] = now()
             save(code, st)
             journal(code, "the test stack works: it starts and the stack smoke passes")
+    handoff.start(code, st)
     live = {}                                    # helper -> Popen
     names = [f"h{i + 1}" for i in range(helpers)]
-    stop, last_note = False, 0.0
+    stop, last_note, plan_seen = False, 0.0, time.monotonic()
     limit = float(profile(code).get("storyMinutes") or os.environ.get("BUILDER_STORY_MINUTES") or STORY_MINUTES)
     while True:
         # a stuck helper (the watcher sees one heartbeat for the build, so the conductor watches each helper itself)
@@ -753,7 +812,14 @@ def run(code: Path, helpers: int) -> int:
             if status == "done":
                 v["status"] = BUILT
                 v["merges_seen"] = v.get("merges_seen", 0)
-                merge_story(code, st, key)
+                wt = tree_of(code, h)
+                left = handoff.not_answered(code, key, wt, res)
+                if left and v["tries"] < 2 and not v.get("handed_back"):
+                    # once, and not one of its tries: a conflict afterwards must still have its second try
+                    v.update(status=WAITING, why=left, handed_back=True, tries=v["tries"] - 1)
+                    journal(code, f"{key}: sent back once: {left}")
+                elif merge_story(code, st, key) == MERGED:
+                    handoff.merged(code, st, key, wt, res)
             elif status == "parked":
                 v.update(status=PARKED, why=res.get("note") or res.get("why") or "parked by its helper")
                 journal(code, f"{key} parked by {h}: {v['why']}")
@@ -769,6 +835,9 @@ def run(code: Path, helpers: int) -> int:
             merged = sum(1 for v in st["stories"].values() if v["status"] == MERGED)
             stop = note(code, f"{merged} of {len(st['order'])} merged; building {busy}") or stop
             last_note = time.monotonic()
+        if time.monotonic() - plan_seen > PLAN_EVERY:
+            handoff.refresh(code, st)
+            plan_seen = time.monotonic()
         if not stop:
             for h in names:
                 if h in live:
@@ -785,6 +854,12 @@ def run(code: Path, helpers: int) -> int:
     for k in blocked(st):
         st["stories"][k].update(status=PARKED, why="a story it needs was parked or flagged")
     save(code, st)
+    if not stop:
+        handoff.refresh(code, st)
+        try:
+            stop = settle(code, st, names, limit)
+        except Exception as e:  # noqa: BLE001 - the record informs the build and never holds it
+            journal(code, f"handoff record: the fix stories did not work ({type(e).__name__}: {e}); the build goes on")
     left = [k for k, v in st["stories"].items() if v["status"] in (WAITING, FLAGGED)]
     journal(code, f"run ends: {summary(st)}" + (" (stopped by a person)" if stop else ""))
     print(f"build: {summary(st)}")
