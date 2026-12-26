@@ -36,9 +36,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, List, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import titles  # noqa: E402 - which requirement a test file is for
 
 BUILD = "BUILD"
 STATE = Path(".elixa/build/state.json")
@@ -235,7 +239,8 @@ def write_scope(code: Path) -> Optional[List[str]]:
         return None
     old = archived_ids(code)
     acc = code / "tests" / "acceptance" / BUILD
-    scope = [k for k in waves_ids(code) if k not in old or not any(acc.glob(f"{k}.*"))]
+    tested = {titles.row_of(p.name) for p in acc.glob("*")}
+    scope = [k for k in waves_ids(code) if k not in old or k not in tested]
     f = code / SPRINTS / BUILD / SCOPE
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"sprint": BUILD, "archive": mark.get("archive"), "at": now(), "rows": scope,
@@ -260,10 +265,9 @@ def out_of_scope_files(code: Path) -> List[str]:
     keep = set(rows)
     out = []
     acc = code / "tests" / "acceptance"
-    row = re.compile(r"^([A-Z]{2,3}-\d{1,4})\.")
     for f in sorted((acc / BUILD).glob("*")) if (acc / BUILD).is_dir() else []:
-        m = row.match(f.name)
-        if f.is_file() and m and m.group(1) not in keep:
+        row = titles.row_of(f.name)
+        if f.is_file() and row and row not in keep:
             out.append(str(f.relative_to(code)))
     for f in sorted((acc / "regression").rglob("*")) if (acc / "regression").is_dir() else []:
         if f.is_file() and "node_modules" not in f.parts and "__pycache__" not in f.parts:

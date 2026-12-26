@@ -21,8 +21,8 @@ increment the rows an earlier build left parked are not run (scripts/increment.p
 Retired tests (Elixa design 2026-12-06 section 9.6): an approved change story retires the acceptance tests of the
 criteria it supersedes; Elixa writes that list (codeloom_board_get `retired_tests`, kept in the sprint's board.json by
 process_check.py start). They are skipped, never edited: every command gets RETIRED_GREP (a regular expression that
-matches a retired test's title, "<row key> ... <AC-n>", for `--grep-invert` in Playwright or a filter in the
-project's runner; it matches nothing when none is retired) and RETIRED_TESTS (the list as a JSON file), and the round
+matches a retired test's title, "<row key> ... <AC-n>", for `--grep-invert` in Playwright, the plugin elixa_retired in
+$ELIXA_PYTEST for pytest, or a filter in the project's runner; it matches nothing when none is retired) and RETIRED_TESTS (the list as a JSON file), and the round
 reports them apart ("2 retired, superseded by RQ-120").
 Nothing is rebuilt from zero here. Each result keeps its exit code, seconds and the last 60 lines of its log; the
 failures are listed worst harm first (start, architecture, acceptance, regression, screens, accessibility, unit).
@@ -31,7 +31,8 @@ and 3 took 247 of 443 test minutes, rerunning everything). The round after a fai
 that failed, with RERUN_FAILED=1 in the environment (the project's commands pass it to the runner as its "last
 failed" option: pytest `--lf`, Playwright `--last-failed`); every other kind is recorded "passed-earlier" with the
 round it passed in, never "pass". When such a round passes, one **confirming full round** runs (exit 5 says so); it
-may be one over the limit. No round runs after a full pass. A sprint is green only when its last round is a full
+may be one over the limit. No round runs after a full pass while the code is the same; when it changed since (a fix of
+the quality check), one full round runs on the new code and does not count towards the limit. A sprint is green only when its last round is a full
 round that passed.
 Writes `.elixa/sprints/<S-n>/round-N.json` and `evidence/round-N-<kind>.log`. Exit 0 all pass, 1 a failure,
 3 the fix cycles are used up, 4 a person asked in Elixa to stop (no round is run), 5 the failures are fixed: run the
@@ -86,6 +87,7 @@ def retired(sdir: Path) -> list:
             and re.fullmatch(r"AC-\d+", str(t.get("criterion") or ""))]
 
 
+PYTEST_KIT = HERE.parent / "kit" / "pytest"          # elixa_retired.py: pytest's reading of RETIRED_GREP
 NOTHING = r"\b\B"     # a pattern that matches no title: an empty --grep-invert would skip every test
 # a test whose criterion holds only in production mode or needs a real AI model's judgment, which the test stack
 # (demo mode, an AI stand-in) cannot give: the blind tester tags its title, and it is not run, never a pass or a
@@ -143,7 +145,8 @@ def retired_env(sdir: Path, real_ai: bool = False, parked: list = ()) -> tuple:
     items = retired(sdir)
     f = sdir / "retired.json"
     f.write_text(json.dumps(items, indent=2) + "\n")
-    return {"RETIRED_GREP": retired_grep(items, real_ai, parked), "RETIRED_TESTS": str(f)}, items
+    return {"RETIRED_GREP": retired_grep(items, real_ai, parked), "RETIRED_TESTS": str(f),
+            "ELIXA_PYTEST": str(PYTEST_KIT)}, items
 
 
 def retired_line(items: list) -> str:
@@ -259,11 +262,16 @@ def main(argv: list) -> int:
     limit = rounds_limit(profile)
     n = len(list(sdir.glob("round-*.json"))) + 1
     prev = _load(sdir / f"round-{n - 1}.json") if n > 1 else {}
-    scope = scope_of(prev)
+    scope, after_change = scope_of(prev), []
     if scope == "done":
-        print(f"Round {n - 1} passed in full: no round runs after a pass.")
-        return 0
-    if n > limit and not (scope == "confirm" and n == limit + 1):
+        after_change = changed_since(code, prev.get("commit"))
+        if not after_change:
+            print(f"Round {n - 1} passed in full and the code is the same: no round runs after a pass.")
+            return 0
+        scope = "confirm"       # the quality check's fixes came after the pass: one full round on the new code
+        print(f"The code changed since round {n - 1} passed ({', '.join(after_change[:5])}): one full round confirms it.")
+    turn = len(counted([_load(sdir / f"round-{i}.json") for i in range(1, n)])) + 1
+    if not after_change and turn > limit and not (scope == "confirm" and turn == limit + 1):
         print(f"The {limit - 1} fix cycles are used ({limit} rounds). What still fails becomes rows at the top of the next sprint "
               f"(codeloom_board_update carry_over, with the evidence of round-{limit}.json); a blocker means the "
               f"sprint is not approved.")
@@ -338,7 +346,7 @@ def main(argv: list) -> int:
             images = proof.images(code, st["start"])       # what the app under test really runs from
     fails = [r for r in results if r["status"] not in ("pass", "passed-earlier")]
     out = {"sprint": sprint, "round": n, "at": datetime.now().isoformat(timespec="seconds"),
-           "scope": scope, "commit": commit, "images": images, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
+           "scope": scope, **({"after_change": after_change[:50]} if after_change else {}), "commit": commit, "images": images, "ok": not fails, "blocker": any(r.get("blocker") for r in results), "results": results,
            # skipped on purpose, reported apart: never a pass and never a failure (design 9.6)
            "retired": gone, "retired_note": retired_line(gone),
            "needs": needs(code, real_ai), "needs_note": needs_line(needs(code, real_ai)), "real_ai": real_ai,
@@ -357,7 +365,8 @@ def main(argv: list) -> int:
     if parked:
         print(f"\n{out['parked_note']}: " + ", ".join(sorted(parked)))
     verdict = ("PASS" if not fails else "FAIL: " + ", ".join(out["failures_worst_first"]))
-    print(f"\nround {n} of at most {limit} (the first test and {limit - 1} fix cycles; {scope}): {verdict}")
+    print(f"\nround {n} (after a change of the code; full): {verdict}" if after_change else
+          f"\nround {turn} of at most {limit} (the first test and {limit - 1} fix cycles; {scope}): {verdict}")
     if not fails and scope == "failed-only":
         print("The failures are fixed. Run the confirming full round next (sprint_test.py again): it may be one over "
               "the limit, and the sprint is green only when it passes.")
@@ -391,6 +400,21 @@ def _load(f: Path) -> dict:
         return json.loads(f.read_text())
     except (OSError, ValueError):
         return {}
+
+
+def counted(rounds: list) -> list:
+    """The rounds that count towards the limit: all but the full rounds run because the code changed after a pass."""
+    return [r for r in rounds if not r.get("after_change")]
+
+
+def changed_since(code: Path, commit) -> list:
+    """The code and test files that differ from the commit a round ran on; [] when nothing does or git cannot say.
+    Elixa's own records, documents and the test helper it puts in place are not the app."""
+    if not commit:
+        return []
+    r = subprocess.run(["git", "diff", "--name-only", str(commit), "--", ".", ":(exclude).elixa", ":(exclude)docs",
+                        ":(exclude)*.md", ":(exclude)tests/support/proof.ts"], cwd=code, capture_output=True, text=True)
+    return r.stdout.splitlines() if r.returncode == 0 else []
 
 
 def scope_of(prev: dict) -> str:

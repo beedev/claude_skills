@@ -696,8 +696,18 @@ def settle(code: Path, st: dict, names: list, limit: float) -> bool:
     if not queue:
         return False
     journal(code, f"what stories left for each other: {', '.join(queue)} get one small fix story each")
+    live = {}
+    try:
+        return settle_each(code, st, names, limit, queue, live)
+    finally:
+        for _, p, _ in live.values():           # it broke: no fix session goes on while the full test runs
+            p.kill()
+            p.wait()
+
+
+def settle_each(code: Path, st: dict, names: list, limit: float, queue: list, live: dict) -> bool:
     own = {"stories": {}, "merges": []}
-    live, stop, last_note = {}, False, 0.0
+    stop, last_note = False, 0.0
     while True:
         for h, (key, p, began) in list(live.items()):
             if p.poll() is None and time.monotonic() - began > limit * 60:
@@ -706,17 +716,24 @@ def settle(code: Path, st: dict, names: list, limit: float) -> bool:
             if p.poll() is None:
                 continue
             del live[h]
-            wt, v = tree_of(code, h), own["stories"][key]
-            res, files = outcome(wt, key), changed_files(wt, main_branch(code))
-            why = "the fix story did not settle it"
-            if files and res.get("status") != "done":
-                why = f"the fix story did not finish: {res.get('reason') or res.get('note') or res.get('status') or 'no outcome'}"
-            elif files and merge_story(code, own, key) != MERGED:
-                why = f"the fix was not merged: {v['why']}"
-            else:
-                handoff.merged(code, st, key, wt, res, fixed=True)
+            before = git(code, "rev-parse", "HEAD").stdout.strip()
+            try:
+                wt, v = tree_of(code, h), own["stories"][key]
+                res, files = outcome(wt, key), changed_files(wt, main_branch(code))
+                why = "the fix story did not settle it"
+                if files and res.get("status") != "done":
+                    why = f"the fix story did not finish: {res.get('reason') or res.get('note') or res.get('status') or 'no outcome'}"
+                elif files and merge_story(code, own, key) != MERGED:
+                    why = f"the fix was not merged: {v['why']}"
+                else:
+                    handoff.merged(code, st, key, wt, res, fixed=True)
+            except Exception as e:  # noqa: BLE001 - one fix story that breaks costs only itself (a check that timed out)
+                why = f"the fix story broke: {type(e).__name__}: {e}"
+                if git(code, "rev-parse", "HEAD").stdout.strip() != before:
+                    git(code, "reset", "--hard", before)        # merged, and its last check never answered
             handoff.close(code, key, why)
-            journal(code, f"the fix story of {key} ended; the build goes on")
+            journal(code, f"the fix story of {key} ended ({why}); the build goes on" if "broke" in why else
+                    f"the fix story of {key} ended; the build goes on")
         if time.monotonic() - last_note > NOTE_EVERY:
             stop = note(code, "settling what stories left for each other: "
                               + (", ".join(k for k, *_ in live.values()) or ", ".join(queue))) or stop
@@ -725,18 +742,22 @@ def settle(code: Path, st: dict, names: list, limit: float) -> bool:
             if stop or not queue or h in live:
                 continue
             key = queue.pop(0)
-            wt = prepare_tree(code, h, key, main_branch(code))
-            handoff.hand(code, key, wt, only=True)
-            for f in (wt / ".elixa/build/previous-try.md", wt / ".elixa/build/wires.json",
-                      code / ".elixa/build/decisions" / f"{key}.json"):       # of the story's own build
-                f.unlink(missing_ok=True)
-            own["stories"][key] = {**st["stories"][key], "status": BUILT, "helper": h, "tries": 2, "why": "",
-                                   "merges_seen": len(own["merges"])}
-            log = code / ".elixa" / "build" / "helpers" / f"{h}-{key}-fix-{datetime.now():%H%M%S}.log"
-            log.parent.mkdir(parents=True, exist_ok=True)
-            with open(log, "w") as fh:
-                live[h] = (key, subprocess.Popen(helper_cmd("fix", key, ""), cwd=wt, stdout=fh, stderr=subprocess.STDOUT,
-                                                 stdin=subprocess.DEVNULL), time.monotonic())
+            try:
+                wt = prepare_tree(code, h, key, main_branch(code))
+                handoff.hand(code, key, wt, only=True)
+                for f in (wt / ".elixa/build/previous-try.md", wt / ".elixa/build/wires.json",
+                          code / ".elixa/build/decisions" / f"{key}.json"):       # of the story's own build
+                    f.unlink(missing_ok=True)
+                own["stories"][key] = {**st["stories"][key], "status": BUILT, "helper": h, "tries": 2, "why": "",
+                                       "merges_seen": len(own["merges"])}
+                log = code / ".elixa" / "build" / "helpers" / f"{h}-{key}-fix-{datetime.now():%H%M%S}.log"
+                log.parent.mkdir(parents=True, exist_ok=True)
+                with open(log, "w") as fh:
+                    live[h] = (key, subprocess.Popen(helper_cmd("fix", key, ""), cwd=wt, stdout=fh, stderr=subprocess.STDOUT,
+                                                     stdin=subprocess.DEVNULL), time.monotonic())
+            except Exception as e:  # noqa: BLE001 - as above
+                handoff.close(code, key, f"the fix story did not start: {type(e).__name__}: {e}")
+                journal(code, f"the fix story of {key} did not start ({type(e).__name__}: {e}); the build goes on")
         if not live:
             return stop
         time.sleep(TICK)
@@ -860,6 +881,8 @@ def run(code: Path, helpers: int) -> int:
             stop = settle(code, st, names, limit)
         except Exception as e:  # noqa: BLE001 - the record informs the build and never holds it
             journal(code, f"handoff record: the fix stories did not work ({type(e).__name__}: {e}); the build goes on")
+        if not stop:            # stopped by a person: the next run goes on with what is open
+            handoff.finish(code, st, "the step that settles it did not finish")
     left = [k for k, v in st["stories"].items() if v["status"] in (WAITING, FLAGGED)]
     journal(code, f"run ends: {summary(st)}" + (" (stopped by a person)" if stop else ""))
     print(f"build: {summary(st)}")

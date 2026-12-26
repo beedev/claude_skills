@@ -27,6 +27,10 @@ import argparse
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import titles  # noqa: E402 - which requirement a test file is for
 
 GUARDED = ("tests/acceptance", ".elixa/sprints")
 TEST_FILE = re.compile(r"(^|/)tests/acceptance/|expected\.json$")
@@ -78,7 +82,7 @@ def problems(code, a, b):
     return out
 
 
-ROW_FILE = re.compile(r"^tests/acceptance/BUILD/([A-Z]{2,3}-\d{1,4})\.")
+OF_THE_BUILD = "tests/acceptance/BUILD/"
 
 
 def scope_problems(code, a, b, rows):
@@ -91,9 +95,9 @@ def scope_problems(code, a, b, rows):
         if status.startswith("A"):
             continue                            # a new file: a new row's tests or a new key flow
         what = "deleted" if status.startswith("D") else "changed"
-        m = ROW_FILE.match(path)
-        if m and m.group(1) not in keep:
-            out.append(f"{path}: {what}, and {m.group(1)} is not in this increment's blind scope")
+        row = titles.row_of(path[len(OF_THE_BUILD):]) if path.startswith(OF_THE_BUILD) else ""
+        if row and row not in keep:
+            out.append(f"{path}: {what}, and {row} is not in this increment's blind scope")
         elif path.startswith("tests/acceptance/regression/"):
             out.append(f"{path}: {what}; in an increment the key-flow tests may only gain new flows")
     return out

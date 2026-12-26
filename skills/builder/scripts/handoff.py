@@ -67,7 +67,18 @@ def load(code: Path) -> dict:
         d = json.loads((code / RECORD).read_text())
     except (OSError, ValueError):
         return {}
-    return d if isinstance(d, dict) and isinstance(d.get("items"), list) else {}
+    return d if sound(d) else {}
+
+
+def sound(d) -> bool:
+    """Whether every entry has what the functions here read. One damaged entry makes the whole record "not recorded": the
+    build then works as before the record existed, instead of stopping on it."""
+    def all_have(name, *keys):
+        rows = d.get(name)
+        return isinstance(rows, list) and all(isinstance(r, dict) and all(isinstance(r.get(k), str) for k in keys) for r in rows)
+    return (isinstance(d, dict) and all_have("items", "id", "from", "for", "owner", "state", "what")
+            and all(i["state"] in (OPEN, SETTLED, UNSETTLED, RELEASE, LASTING) for i in d["items"])
+            and ("documents" not in d or all_have("documents", "path", "sha256")) and ("changes" not in d or all_have("changes")))
 
 
 def save(code: Path, rec: dict) -> None:
@@ -278,12 +289,29 @@ def close(code: Path, key: str, why: str) -> None:
         save(code, rec)
 
 
+@harmless(None)
+def finish(code: Path, st: dict, why: str) -> None:
+    """After the fix stories, whatever became of them: nothing stays open. What nobody settled is not settled, so full
+    auto cannot accept its requirement (a crash in this step once left it open, which read as fine)."""
+    to_fix(code, st)                    # an item of a story that was never built falls back to the story that left it
+    rec = load(code)
+    left = [i for i in rec.get("items") or [] if i["state"] == OPEN]
+    for i in left:
+        i.update(state=UNSETTLED, note=why[:500])
+    if left:
+        save(code, rec)
+
+
 # ── for the end check, the report and the release ───────────────────────────────────────────────────────────────────
+NOT_RECORDED = "The handoff from the plan was not recorded."
+
+
+@harmless(lambda: [NOT_RECORDED])
 def lines(code: Path) -> list:
     """The record in plain words, one fact a line."""
     rec = load(code)
     if not rec:
-        return ["The handoff from the plan was not recorded."]
+        return [NOT_RECORDED]
     docs = rec.get("documents") or []
     last = max(docs, key=lambda d: str(d.get("approved_at") or ""), default={})
     out = [f"Built from {len(docs)} planning documents, run {last.get('run')}, approved by {last.get('approved_by') or 'nobody named'}"
@@ -300,6 +328,7 @@ def lines(code: Path) -> list:
     return out
 
 
+@harmless(lambda: [NOT_RECORDED])
 def warnings(code: Path) -> list:
     return [x for x in lines(code) if x.startswith(("Not settled", "Still open", "The handoff", "Which plan"))]
 

@@ -91,7 +91,8 @@ make, so it is fixed in the skills repository for everyone.
    because any later run overwrites it; without it a failed kind reruns whole. The `acceptance` command runs one
    sprint's folder, `tests/acceptance/$SPRINT` (full_test.py runs it once per sprint folder; one that ignores
    `$SPRINT` runs once for all). The `acceptance` and `regression` commands pass `$RETIRED_GREP` to the test
-   runner as its exclude filter (Playwright `--grep-invert "$RETIRED_GREP"`, or the runner's equivalent):
+   runner as its exclude filter (Playwright `--grep-invert "$RETIRED_GREP"`; pytest, whose `-k` takes no regular expression:
+   `PYTHONPATH="$ELIXA_PYTEST${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -p elixa_retired ...`; or the runner's equivalent):
    sprint_test.py and full_test.py set it to the tests Elixa retired, and to a pattern that matches nothing when none
    is.
 4. Record the project's facts in **the running memory** (Elixa, 2026-12-07; RESOLVER-DESIGN section 6.4), one
@@ -352,7 +353,8 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    sign-in button). A cause it calls the test setup is yours, before the next round (`../functional-test/SKILL.md` step 4 says what you may change). What only the screens, accessibility, architecture or unit check found is not in it: fix that with
    `run_session.py fix <KEY> BUILD`, by the row it belongs to. Then run the next round. **The next round reruns only what failed** (with RERUN_FAILED=1) and records the rest "passed-earlier";
    when it passes the script exits 5: run it once more for the **confirming full round**, which may be one over the
-   limit. No round after a full pass; the sprint is green only when a full round passed. **At most 3 fix cycles** (Bharath
+   limit. No round after a full pass while the code is the same; when a later fix (the code quality check below)
+   changed it, the script runs one full round on the new code, which counts for no cycle. The sprint is green only when a full round passed. **At most 3 fix cycles** (Bharath
    26 Dec 2026): the first test, then up to three times fix and test again; the script refuses more, except that confirming round. What still fails after the last round is parked with the round file as evidence
    (`codeloom_board_update` status parked, the failure as note): there is no next sprint to carry it to. A **blocker** (the stack does not start; a security or money rule broken) means the sprint is not
    approvable: say so first.
@@ -378,7 +380,7 @@ folder has no `build-waves.json` (a plan made before 14 Dec), run the planner's
    **Then code quality:** `RUN check "code quality"`, `python3 SKILL_DIR/scripts/quality_check.py slice SPRINT`.
    Coverage is reported, never a target: do not write tests to raise the number. A static analysis finding is a
    defect: fix it (in the row it belongs to, or here) and run the slice check again; when the fix changed code, the
-   sprint test runs again first (it counts as a round). Turning a rule off needs the person's yes, asked once in the
+   sprint test runs again first (one full round on the new code; it counts for no fix cycle). Turning a rule off needs the person's yes, asked once in the
    ask notification, with the rule and why.
    **A finding in `tests/acceptance/` is the blind tester's, never yours:** run
    `python3 SKILL_DIR/scripts/run_session.py tidy SPRINT` (the tester fixes the static-analysis findings in its own

@@ -232,3 +232,69 @@ def test_the_session_is_asked_once_who_settles_it_and_never_failed_for_it(tmp_pa
     row["asBuilt"]["departures"][0]["settledBy"], row["settled"] = "nobody", [{"id": "H-1", "file": "a.py", "test": "a.py::t"}]
     f.write_text(json.dumps(row))
     assert hook(tmp_path) == ""
+
+
+HANGS = '''
+import subprocess
+real = subprocess.run
+def run(cmd, *a, **k):
+    from pathlib import Path
+    if k.get("shell") and "UNIT" in str(cmd) and (Path(k["cwd"]) / "src/B-fix.txt").exists() and not (Path(k["cwd"]) / "src/C-fix.txt").exists():
+        raise subprocess.TimeoutExpired(cmd, 1800)
+    return real(cmd, *a, **k)
+subprocess.run = run
+'''
+WHOLE_STEP = '''
+import sys
+sys.path.insert(0, {scripts!r})
+import build_run
+def broken(*a, **k): raise OSError("disk full")
+build_run.{what} = broken
+sys.argv = ["build_run.py", "run", "--helpers", "2"]
+sys.exit(build_run.main(sys.argv[1:]))
+'''
+
+
+def test_a_fix_story_that_crashes_costs_only_itself(go, tmp_path):
+    """The review of 26 Dec 2026: a unit test that timed out ended the whole step and left its items open, which read as fine."""
+    def unit(code):
+        p = code / ".elixa/builder.json"
+        p.write_text(json.dumps({**json.loads(p.read_text()), "unitTest": "true # UNIT"}))
+        sh(code, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "unit")
+    (tmp_path / "sitecustomize.py").write_text(HANGS)
+    stories = A_THEN_B + [{"id": "C", "needs": ["A"], "area": "Z"}]
+    both = {"leaves": A_LEAVES["leaves"] + [{"what": "C must call it", "why": "w", "settledBy": "C"}]}
+    r, st, rec, log, code = go(stories, {"A": both, "B": {"fix": {"settles": True}}, "C": {"fix": {"settles": True, "sleep": 1.5}}}, before=unit, PYTHONPATH=str(tmp_path))
+    ended_by_itself(r, st)
+    assert states(rec) == [("A", "B", "unsettled"), ("A", "C", "settled")] and "TimeoutExpired" in rec["items"][0]["note"]
+    assert not (code / "src/B-fix.txt").exists() and (code / "src/C-fix.txt").exists()
+
+
+@pytest.mark.parametrize("what", ["settle", "settle_each", "prepare_tree_of_fix", "handoff.to_fix"])
+def test_nothing_stays_open_when_the_step_that_settles_it_breaks(go, tmp_path, monkeypatch, what):
+    if what == "prepare_tree_of_fix":           # only the fix story's own copy of the code cannot be made
+        body = WHOLE_STEP.replace("build_run.{what} = broken", "real = build_run.settle_each\ndef each(*a, **k):\n    build_run.prepare_tree = broken\n    return real(*a, **k)\nbuild_run.settle_each = each")
+    elif what == "handoff.to_fix":              # as its own guard leaves it: nothing to do
+        body = WHOLE_STEP.replace("= broken", "= lambda *a, **k: []")
+    else:
+        body = WHOLE_STEP
+    f = tmp_path / "conductor.py"
+    f.write_text(body.format(scripts=str(SCRIPTS), what=what))
+    monkeypatch.setitem(globals(), "CONDUCTOR", f)
+    r, st, rec, log, _ = go(A_THEN_B, {"A": A_LEAVES})
+    ended_by_itself(r, st)
+    assert states(rec) == [("A", "B", "unsettled")] and rec["items"][0]["note"], rec["items"]
+
+
+GOOD = {"id": "H-1", "from": "A", "for": "B", "owner": "B", "state": "open", "what": "w"}
+
+
+@pytest.mark.parametrize("bad", [{"items": [{k: v for k, v in GOOD.items() if k != "state"}]}, {"items": ["junk"]}, {"items": [{**GOOD, "state": "odd"}]},
+                                 {"items": [{**GOOD, "what": None}]}, {"items": [GOOD], "documents": ["junk"]}, {"items": [GOOD], "changes": [3]}],
+                         ids=["no state", "a string", "an unknown state", "no words", "a broken document", "a broken change"])
+def test_a_damaged_entry_never_stops_the_end_check_or_the_build(go, bad):
+    r, st, rec, log, code = go(A_THEN_B, {"A": A_LEAVES}, before=lambda c: (c / ".elixa/build/handoff.json").write_text(json.dumps(bad)))
+    ended_by_itself(r, st)
+    end = subprocess.run([sys.executable, str(SCRIPTS / "process_check.py"), "end", "BUILD"], cwd=code, capture_output=True, text=True, timeout=100,
+                         env={**os.environ, "ELIXA_SEND": "off", "ELIXA_RUN": "off", "ELIXA_MCP_CONFIG": str(code / ".mcp.json"), "ELIXA_FILE": str(code.parent / "elixa.json")})
+    assert "Traceback" not in end.stderr and "NOTE  The handoff from the plan was not recorded" in end.stdout, end.stdout[-800:] + end.stderr[-800:]

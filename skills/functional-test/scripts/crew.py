@@ -40,6 +40,7 @@ import proof  # noqa: E402
 import reports  # noqa: E402
 import fix_list  # noqa: E402 - every cause, who acts, and what came of it
 import run_session  # noqa: E402
+import titles  # noqa: E402 - which requirement and criterion a test is for
 
 GROUP = 12              # requirements one tester holds (builder.json "testerRows" changes it)
 MINUTES = 60            # a worker silent past this is stopped as stuck
@@ -147,9 +148,10 @@ def test_check(code: Path, sprint: str, rows: list) -> dict:
     acc, none, bare = code / "tests" / "acceptance" / sprint, [], []
     keeps = (code / proof.HELPER).is_file()
     for r in rows:
-        files = [p for p in acc.glob(f"{r['key']}*") if re.match(re.escape(r["key"]) + r"\b", p.name)]
+        files = [p for p in sorted(acc.glob("*")) if p.is_file() and titles.row_of(p.name) == r["key"]]
         s = "\n".join(p.read_text(errors="replace") for p in files)
-        none += [f"{r['key']} AC-{i}" for i in range(1, len(r["criteria"]) + 1) if not re.search(rf"\bAC-{i}\b", s)]
+        named = {int(n) for n in titles.CRITERION.findall(s)}          # AC-1, or test_AC_1_... in Python
+        none += [f"{r['key']} AC-{i}" for i in range(1, len(r["criteria"]) + 1) if i not in named]
         bare += [str(p.relative_to(code)) for p in files if keeps and "support/proof" not in p.read_text(errors="replace")]
     return {"criteria_without_a_test": none, "tests_that_keep_no_proof": bare}
 

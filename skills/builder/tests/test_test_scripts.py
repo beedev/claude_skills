@@ -449,3 +449,94 @@ def test_a_reset_that_needs_the_running_app_works_on_a_computer_where_it_never_r
 def test_a_reset_that_is_broken_still_stops_the_full_test(tmp_path):
     code = code_folder(tmp_path, {"sprintTest": {"start": "true", "acceptance": "echo tests >> ran.txt"}, "refreshData": "false"})
     assert run("full_test.py", ["BUILD"], code).returncode == 1 and not (code / "ran.txt").exists()
+
+
+def git(code, *a):
+    return subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=code, capture_output=True, text=True, check=True).stdout
+
+
+def test_after_a_pass_a_round_runs_only_when_the_code_changed_and_uses_no_fix_cycle(tmp_path):
+    """The loans desk, 26 Dec 2026: the skill said to test again after a quality fix, and the script refused."""
+    code = code_folder(tmp_path, {"testing": {"sprintRounds": 1}, "sprintTest": {k: "test ! -f broken" for k in ("start", "acceptance", "architecture")}})
+    (code / "app.py").write_text("one")
+    (code / ".gitignore").write_text(".elixa/sprints\n")
+    git(code, "init", "-q")
+    save = lambda: (git(code, "add", "-A"), git(code, "commit", "-qm", "x"))
+    rounds = lambda: [json.loads(p.read_text()) for p in sorted((code / ".elixa/sprints/BUILD").glob("round-*.json"))]
+    save()
+    assert run("sprint_test.py", ["BUILD"], code).returncode == 0
+    r = run("sprint_test.py", ["BUILD"], code)
+    assert r.returncode == 0 and "no round runs after a pass" in r.stdout and len(rounds()) == 1
+    (code / "notes.md").write_text("words")                              # a document is not the app
+    (code / ".elixa" / "note.json").write_text("{}")
+    save()
+    assert "no round runs after a pass" in run("sprint_test.py", ["BUILD"], code).stdout and len(rounds()) == 1
+    for text in ("two", "three", "four"):                                # more often than the limit of rounds
+        (code / "app.py").write_text(text)
+        save()
+        assert run("sprint_test.py", ["BUILD"], code).returncode == 0
+    assert [(x["scope"], x.get("after_change")) for x in rounds()] == [("full", None)] + [("confirm", ["app.py"])] * 3
+    import sprint_test
+    assert len(sprint_test.counted(rounds())) == 1
+    (code / "app.py").write_text("five")
+    (code / "broken").write_text("")
+    save()
+    assert run("sprint_test.py", ["BUILD"], code).returncode == 1        # the change broke it: said, and the one fix cycle is still there
+    (code / "broken").unlink()
+    save()
+    assert run("sprint_test.py", ["BUILD"], code).returncode in (0, 5)
+
+
+PY_TESTS = '''
+import pytest
+def test_AC_1_the_book_is_lent(): pass
+def test_AC_2_a_lent_book_is_refused(): assert False, "retired"
+def test_AC_21_another(): pass
+def test_AC_3_the_real_payment():
+    """AC-3 the payment
+    is taken @needs-production"""
+    assert False
+'''
+
+
+def test_pytest_leaves_out_exactly_the_tests_that_are_not_to_run(tmp_path):
+    """The loans desk, 26 Dec 2026: pytest's -k cannot read the pattern, so round 1 ran no acceptance test."""
+    cmd = f'PYTHONPATH="$ELIXA_PYTEST" {sys.executable} -m pytest -v -p elixa_retired -p no:cacheprovider tests/acceptance/$SPRINT'
+    code = code_folder(tmp_path, {"sprintTest": {"start": "true", "architecture": "true", "acceptance": cmd}, "parkedTests": {"DR-002": "needs a browser"}})
+    acc = code / "tests/acceptance/BUILD"
+    (acc / "test_DR-001.py").write_text(PY_TESTS)
+    (acc / "test_DR_002.py").write_text("def test_AC_1_x(): pass\n")
+    sdir = code / ".elixa/sprints/BUILD"
+    sdir.mkdir(parents=True)
+    (sdir / "board.json").write_text(json.dumps({"retired_tests": [{"story": "DR-001", "criterion": "AC-2", "retired_by": "RQ-9"}]}))
+    assert run("sprint_test.py", ["BUILD"], code).returncode == 0
+    said = (sdir / "evidence/round-1-acceptance.log").read_text()
+    assert "3 passed, 2 deselected" in said and "AC_21" in said, said     # AC-21 is not AC-2
+    run("full_test.py", ["BUILD"], code)
+    log = "".join(p.read_text() for p in sdir.rglob("full-run-1*acceptance*.log")) or "".join(p.read_text() for p in sdir.rglob("*full*.log"))
+    assert "2 passed, 3 deselected" in log, log                            # the parked requirement is left out as well
+
+
+def test_a_python_test_switched_off_or_removed_is_seen_by_the_end_check(tmp_path):
+    import process_check
+    code = code_folder(tmp_path, {})
+    f = code / "tests/acceptance/BUILD/test_DR-001.py"
+    f.write_text("def test_AC_1_a(): pass\ndef test_AC_2_b(): pass\n")
+    git(code, "init", "-q"), git(code, "add", "-A"), git(code, "commit", "-qm", "x")
+    assert process_check.retired_problems(code, {}) == []
+    f.write_text("import pytest\n@pytest.mark.skip\ndef test_AC_1_a(): pass\n")
+    said = " ".join(process_check.retired_problems(code, {}))
+    assert "skips DR-001 AC-1" in said and "no longer tests DR-001 AC-2" in said
+    f.unlink()
+    git(code, "add", "-A"), git(code, "commit", "-qm", "y")
+    assert "was deleted" in " ".join(process_check.retired_problems(code, {}))
+
+
+def test_a_rule_file_is_run_when_the_command_names_its_folder(tmp_path):
+    import layer_check
+    (tmp_path / "tests/architecture").mkdir(parents=True)
+    (tmp_path / "frontend/tests").mkdir(parents=True)
+    runs = lambda cmd, f="tests/architecture/test_rules.py": layer_check.in_a_folder_of(tmp_path, cmd, f)
+    assert runs("python -m pytest -q tests/architecture") and runs("pytest ./tests/") and runs("pytest -q tests/architecture; true")
+    assert not runs("pytest -q tests/unit") and not runs("ruff check .") and not runs("pytest")
+    assert not runs("cd frontend && npx eslint .", "frontend/tests/rules.spec.ts") and not runs("npm --prefix frontend run lint", "frontend/tests/rules.spec.ts")

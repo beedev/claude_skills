@@ -251,3 +251,15 @@ def test_what_is_outside_our_control_is_parked_and_a_fault_of_the_app_never_is(t
     assert rc == 0 and "RQ-5 AC-1" in out, out
     assert json.loads((code / ".elixa/builder.json").read_text())["parkedTests"] == {"RQ-5 AC-1": "the Safari test browser is not on this computer"}
     assert "Nothing holds" in run(code, fl)[1]
+
+
+def test_python_tests_name_their_criterion_with_an_underscore(tmp_path):
+    sys.path.insert(0, str(SCRIPTS))
+    import crew
+    acc = tmp_path / "tests/acceptance/BUILD"
+    acc.mkdir(parents=True)
+    (acc / "test_DR-001.py").write_text("def test_AC_1_lent(): pass\ndef test_AC_21_other(): pass\n")
+    (acc / "DR-002.spec.ts").write_text("test('AC-1 a')")
+    (acc / "test_DR-0011.py").write_text("def test_AC_2_x(): pass\n")
+    rows = [{"key": "DR-001", "criteria": ["a", "b"]}, {"key": "DR-002", "criteria": ["a"]}]
+    assert crew.test_check(tmp_path, "BUILD", rows)["criteria_without_a_test"] == ["DR-001 AC-2"]

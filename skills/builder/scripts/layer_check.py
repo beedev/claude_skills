@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -92,6 +93,21 @@ def planned_layers(planning: Path, profile: dict) -> tuple:
     elif not (planning / src).exists() and not Path(src).expanduser().exists():
         probs.append(f"builder.json layersSource {src!r} does not exist")
     return own, probs
+
+
+def in_a_folder_of(code: Path, cmd: str, rule: str) -> bool:
+    """Whether the command names a folder the rule file is in (`pytest tests/architecture` runs every rule file there).
+    The whole code folder, and a folder the command only works in (`cd frontend`), say nothing about what runs."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        words = cmd.split()
+    file = (code / rule).resolve()
+    for before, w in zip(["", *words], words):
+        d = (code / w.strip(";&|()")).resolve() if w.strip(";&|()") else None
+        if d and before not in ("cd", "pushd", "-C", "--prefix", "--cwd", "--dir") and d != code.resolve() and d.is_dir() and d in file.parents:
+            return code.resolve() in d.parents
+    return False
 
 
 def problems(code: Path, profile: dict, done_rows: set = None) -> list:
@@ -172,7 +188,7 @@ def problems(code: Path, profile: dict, done_rows: set = None) -> list:
                 out.append(f"{label}: rule file {f} does not exist")
             elif name not in text:
                 out.append(f"{label}: rule {name!r} is not in {f}")
-            elif _stem(f) not in arch_cmd and Path(f).name not in arch_cmd:
+            elif _stem(f) not in arch_cmd and Path(f).name not in arch_cmd and not in_a_folder_of(code, arch_cmd, f):
                 out.append(f"{label}: rule file {f} is not run by sprintTest.architecture ({arch_cmd!r})")
     return out
 

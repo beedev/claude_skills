@@ -22,6 +22,7 @@ BUILDER = Path(__file__).resolve().parents[2] / "builder" / "scripts"
 REPORTS = Path(__file__).resolve().parents[2] / "reports" / "scripts"
 sys.path[:0] = [str(BUILDER), str(REPORTS)]
 import increment  # noqa: E402 - the blind tester's scope file
+import titles  # noqa: E402 - which requirement a test file is for
 import sprint_test  # noqa: E402 - unmerged stories, the number of fix cycles
 from sprint_keys import BUILD, latest  # noqa: E402
 
@@ -75,8 +76,7 @@ def ready(code: Path, fix: bool) -> int:
     if not rows:
         print("Not possible: no approved requirement with criteria was found for this build.")
         return 2
-    have = {m[1] for p in (code / "tests" / "acceptance").rglob("*") if "node_modules" not in p.parts
-            and (m := re.match(r"([A-Z]{2,3}-\d{1,4})\b", p.name))}
+    have = {titles.row_of(p.name) for p in (code / "tests" / "acceptance").rglob("*") if not {"node_modules", "__pycache__"} & set(p.parts)}
     # a parked story was not built: its missing test is no work for the tester, and the report shows it as not proven
     missing = [r["key"] for r in rows if r["key"] not in have and r.get("status") not in ("parked", "dropped")]
     print(f"{len(rows)} requirements, from {source}; {len(rows) - len([r for r in rows if r['key'] not in have])} have tests.")

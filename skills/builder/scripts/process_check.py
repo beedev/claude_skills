@@ -29,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sprint_test  # noqa: E402 - the round limit, one rule for both scripts
+import titles  # noqa: E402 - which requirement and criterion a test is for
 
 
 def load(p: Path, default=None):
@@ -441,13 +442,11 @@ def test_change_problems(code: Path) -> list:
 SKIP_MARK = re.compile(r"(\b(?:test|it|describe)\.(?:skip|fixme)\b|\bx(?:it|describe|test)\s*\(|"
                        r"@pytest\.mark\.(?:skip|skipif|xfail)\b|\bpytest\.skip\s*\(|@Disabled\b|@Ignore\b|"
                        r"\[Ignore\b|\bSkip\s*=)")
-CRITERION_ID = re.compile(r"\bAC-(\d+)\b")
-ROW_FILE = re.compile(r"^([A-Z]{2,3}-\d{1,4})\b")
+CRITERION_ID = titles.CRITERION
 
 
 def _row_of(path: str) -> str:
-    m = ROW_FILE.match(Path(path).name)
-    return m.group(1) if m else ""
+    return titles.row_of(Path(path).name)
 
 
 def retired_problems(code: Path, board: dict) -> list:
@@ -498,7 +497,7 @@ def retired_problems(code: Path, board: dict) -> list:
         row = _row_of(rel)
         if not row or (code / rel).exists() or "__pycache__" in rel:
             continue
-        if any((code / "tests" / "acceptance").rglob(f"{row}.*")):
+        if any(_row_of(p.name) == row for p in (code / "tests" / "acceptance").rglob("*") if "__pycache__" not in p.parts):
             continue                                     # moved or renamed: the file still exists
         hist = subprocess.run(["git", "log", "--format=", "-p", "--", rel], capture_output=True, text=True,
                               cwd=code).stdout
@@ -683,9 +682,11 @@ def main(argv: list) -> int:
         limit = sprint_test.rounds_limit(profile)
         last = load(rounds[-1], {}) if rounds else {}
         # the confirming full round after a failed-only pass may be one over the limit (design B2, 2026-12-13)
-        over = len(rounds) - limit - (1 if last.get("scope") == "confirm" else 0)
+        # a full round after a later change of the code is no fix cycle and does not count (sprint_test.counted)
+        mine = sprint_test.counted([load(r, {}) for r in rounds])
+        over = len(mine) - limit - (1 if mine and mine[-1].get("scope") == "confirm" else 0)
         if over > 0:
-            probs.append(f"{len(rounds)} rounds ran; the limit is {limit}")
+            probs.append(f"{len(mine)} rounds ran; the limit is {limit}")
         if rounds:
             if last.get("ok") and last.get("scope") == "failed-only":
                 probs.append("the last round reran only what failed and passed, but the confirming full round did "
@@ -722,8 +723,11 @@ def main(argv: list) -> int:
     # what stories left for each other is said, never failed: a failed end check stops full auto (handoff.py)
     warn = []
     if phase == "end" and sprint == BUILD:
-        import handoff  # noqa: E402
-        warn = handoff.warnings(code)
+        try:
+            import handoff  # noqa: E402
+            warn = handoff.warnings(code)
+        except Exception as e:  # noqa: BLE001 - said, never failed
+            warn = [f"The handoff from the plan was not recorded ({type(e).__name__})."]
     out = {"phase": phase, "sprint": sprint, "at": datetime.now().isoformat(timespec="seconds"), "ok": not failed,
            "checks": checks, **({"warnings": warn} if warn else {}), **({"blind_scope": scope} if scope is not None else {})}
     sdir.mkdir(parents=True, exist_ok=True)

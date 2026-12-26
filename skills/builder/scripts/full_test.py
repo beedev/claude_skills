@@ -196,6 +196,7 @@ def main(argv: list) -> int:
     env["RETIRED_GREP"] = sprint_test.retired_grep(gone, real_ai, sorted({*parked, *aside}))
     env["RETIRED_GREP"] += "".join(rf"|\b{m[1]}\b.*\b{m[2]}\b" for k in sorted(aside) if (m := re.fullmatch(r"([A-Z]{2,3}-\d{1,4}) (AC-\d+)", k)))
     env["RETIRED_TESTS"] = str(sdir / "retired.json")
+    env["ELIXA_PYTEST"] = str(sprint_test.PYTEST_KIT)
     if only:        # the same lever as for retired tests: skip every title (it starts with the file) that names none of the keys
         env["RETIRED_GREP"] += f"|^(?!.*\\b({'|'.join(only)})\\b)"
     proof.install(code)

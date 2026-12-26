@@ -28,8 +28,9 @@ write every expected result from the requirements BEFORE anything is run.
 2. Write `.elixa/sprints/{SPRINT}/expected.json` first: for every criterion of every row, {"row", "criterion", "given",
    "when", "expected"}, the expected values taken from the requirement text, never guessed. Where the requirement does
    not say, write "unspecified" and the question; do not invent a value.
-3. Write the tests in `tests/acceptance/{SPRINT}/`, one file per row, named by the row key, each test named by its
-   criterion id first (`AC-2 the discount is capped at 30%`; AC-n is the row's n-th criterion), so Elixa can retire
+3. Write the tests in `tests/acceptance/{SPRINT}/`, one file per row, named by the row key (`DR-001.spec.ts`; in Python `test_DR-001.py`), each test named by its
+   criterion id first (`AC-2 the discount is capped at 30%`; AC-n is the row's n-th criterion; in Python
+   `def test_AC_2_the_discount_is_capped(...)` with a docstring that starts `AC-2 ...` and holds any `@needs-...` tag), so Elixa can retire
    exactly one test when an approved change supersedes that criterion: through the API for rules and data, through the browser (Playwright) for what a person sees. Each test
    asserts the expected value from expected.json. **The proof** (when `tests/support/proof.ts` exists; it is Elixa's, do
    not change it): import `test`, `expect` and `picture` from it, never from '@playwright/test'. The customer reads
