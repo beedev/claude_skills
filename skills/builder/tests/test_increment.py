@@ -276,6 +276,11 @@ def test_a_second_increment_builds_and_tests_only_the_new_story_beside_the_archi
         got = subprocess.run([sys.executable, "-c", look, str(SCRIPTS)], cwd=code, capture_output=True, text=True)
         assert got.stdout.strip() == parked, got.stdout + got.stderr
     fixes.unlink()
+    for run, parked in (({"only": ["DR-001"]}, "['DR-003']"), ({"only": ["DR-003"]}, "[]")):      # it was tested by name: it stays tested
+        (new / "full-run-1.json").write_text(json.dumps(run))
+        got = subprocess.run([sys.executable, "-c", look, str(SCRIPTS)], cwd=code, capture_output=True, text=True)
+        assert got.stdout.strip() == parked, got.stdout + got.stderr
+    (new / "full-run-1.json").unlink()
 
     # the end check: the blind tester's checks pass, the archive commit is no unrecorded test change
     board.write_text(json.dumps({"rows": board_rows(d_status="done")}))
